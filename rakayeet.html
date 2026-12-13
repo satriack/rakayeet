@@ -206,10 +206,18 @@ const add=(g,m,x,y,z,ry=0,cast=true)=>{const o=new THREE.Mesh(g,m);o.position.se
 function inst(g,m,list,cast=true){if(list.some(p=>p[6]!=null)){const by={};list.forEach(p=>(by[p[6]]=by[p[6]]||[]).push(p));for(const c in by)inst(g,L(+c),by[c].map(p=>p.slice(0,6)),cast);return}const im=new THREE.InstancedMesh(g,m,list.length),o=new THREE.Object3D();list.forEach((p,i)=>{o.position.set(p[0],p[1],p[2]);o.rotation.set(0,p[3]||0,0);const s=p[4]||1;o.scale.set(s,p[5]||s,s);o.updateMatrix();im.setMatrixAt(i,o.matrix)});im.castShadow=cast;im.receiveShadow=true;im.frustumCulled=false;S.add(im);return im}
 const BASES=[{n:'Kastil Barat',x:-48,z:15},{n:'Kastil Timur',x:48,z:0},{n:'Kastil Utara',x:0,z:-38}];
 const BOSSP={x:0,z:-78};
+/* balok membulat: sudut & rusuk dibulatkan jari-jari rx/ry/rz (elips), normal dihitung dari permukaan
+   bulat supaya pencahayaan mulus. seg genap: separuh langkah untuk bagian datar, separuh untuk lengkung. */
+function RBox(w,h,d,rx,ry,rz,seg=8){const g=new THREE.BoxGeometry(2,2,2,seg,seg,seg),P=g.attributes.position,N=g.attributes.normal,H=[w/2,h/2,d/2],R=[Math.min(rx,w/2),Math.min(ry,h/2),Math.min(rz,d/2)],I=H.map((v,k)=>v-R[k]),v=[0,0,0],c=[0,0,0],q=[0,0,0];
+ for(let i=0;i<P.count;i++){v[0]=P.getX(i);v[1]=P.getY(i);v[2]=P.getZ(i);
+  for(let k=0;k<3;k++){const t=Math.abs(v[k]),sg=Math.sign(v[k]);v[k]=sg*(t<=.5?t/.5*I[k]:I[k]+(t-.5)/.5*R[k]);c[k]=Math.max(-I[k],Math.min(I[k],v[k]));q[k]=R[k]?(v[k]-c[k])/R[k]:0}
+  const l=Math.hypot(q[0],q[1],q[2]);if(l>1e-6){for(let k=0;k<3;k++)v[k]=c[k]+q[k]/l*R[k];const nx=q[0]/l/(R[0]||1),ny=q[1]/l/(R[1]||1),nz=q[2]/l/(R[2]||1),nl=Math.hypot(nx,ny,nz);N.setXYZ(i,nx/nl,ny/nl,nz/nl)}
+  P.setXYZ(i,v[0],v[1],v[2])}
+ return g}
 // jalan setapak oranye dengan pinggiran abu-abu
 const pathM=L(0xe39a5c),curbM=L(0xd8dbe0),ROADS=[];
 function road(x1,z1,x2,z2){const dx=x2-x1,dz=z2-z1,len=Math.hypot(dx,dz),a=Math.atan2(dx,dz),cx=(x1+x2)/2,cz=(z1+z2)/2;ROADS.push([x1,z1,x2,z2]);
- add(new THREE.BoxGeometry(7.2,.12,len+1.2),curbM,cx,.06,cz,a,false);add(new THREE.BoxGeometry(6,.14,len),pathM,cx,.07,cz,a,false)}
+ add(RBox(7.2,.12,len+1.2,2.6,.05,2.6),curbM,cx,.06,cz,a,false);add(RBox(6,.14,len,2.2,.06,2.2),pathM,cx,.07,cz,a,false)}
 road(0,80,0,-80);BASES.forEach(b=>{if(b.x)road(0,b.z,b.x,b.z)});
 function segD(x,z,[x1,z1,x2,z2]){const dx=x2-x1,dz=z2-z1,l2=dx*dx+dz*dz,t=l2?Math.max(0,Math.min(1,((x-x1)*dx+(z-z1)*dz)/l2)):0;return Math.hypot(x-x1-t*dx,z-z1-t*dz)}
 const BUSY=[];const free=(x,z,pad=2)=>Math.abs(x)<112&&Math.abs(z)<112&&ROADS.every(r=>segD(x,z,r)>4.5+pad)&&[...BASES,BOSSP].every(b=>Math.hypot(b.x-x,b.z-z)>17+pad)&&Math.hypot(x,z-62)>9+pad&&BUSY.every(([bx,bz,br])=>Math.hypot(bx-x,bz-z)>br+pad);
@@ -260,7 +268,7 @@ const white=L(0xffffff),tint=L(0xffffff);
 inst(new THREE.CylinderGeometry(.25,.35,2,6).translate(0,1,0),L(0x8d5a34),TR);
 inst(new THREE.IcosahedronGeometry(1.7,1),tint,CR);
 inst(new THREE.IcosahedronGeometry(1,1).scale(1,.8,1),tint,BU);
-inst(new THREE.BoxGeometry(1.4,1.1,8),tint,HE);
+inst(RBox(1.4,1.1,8,.5,.4,.9),tint,HE);
 inst(new THREE.DodecahedronGeometry(.8,0),L(0xa7aeb6),RO);
 inst(new THREE.SphereGeometry(.18,6,4),white,FL,false);
 inst(new THREE.CylinderGeometry(.1,.14,3.2,6),L(0x546e7a),LP);
