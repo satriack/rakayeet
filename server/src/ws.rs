@@ -26,6 +26,7 @@ use tokio::{
 };
 
 use crate::{
+    config::TrustedProxy,
     lobby::{Cmd, JoinError},
     protocol::{self, err, ClientMsg},
 };
@@ -43,7 +44,7 @@ pub struct AppState {
     pub game_tx: mpsc::Sender<Cmd>,
     pub ip_conns: Arc<Mutex<HashMap<IpAddr, u32>>>,
     pub max_conns_per_ip: u32,
-    pub trusted_proxy: Option<IpAddr>,
+    pub trusted_proxy: TrustedProxy,
     pub idle_timeout: Duration,
     /// Origin tambahan yang diizinkan (selain host yang sama), mis. "https://rakayeet.id".
     pub allowed_origins: Arc<Vec<String>>,
@@ -80,8 +81,8 @@ fn allow_new_conn(state: &AppState) -> bool {
 
 /// IP pemain untuk batas koneksi. Di belakang proxy tepercaya (Caddy), pakai entri
 /// terakhir X-Forwarded-For (yang ditambahkan proxy itu sendiri, jadi tidak bisa dipalsukan client).
-pub fn client_ip(peer: IpAddr, headers: &HeaderMap, trusted: Option<IpAddr>) -> IpAddr {
-    if trusted != Some(peer) {
+pub fn client_ip(peer: IpAddr, headers: &HeaderMap, trusted: TrustedProxy) -> IpAddr {
+    if !trusted.trusts(peer) {
         return peer;
     }
     headers
@@ -326,21 +327,27 @@ mod tests {
         let other: IpAddr = "10.0.0.9".parse().unwrap();
         let mut h = HeaderMap::new();
         h.insert("x-forwarded-for", "6.6.6.6, 203.0.113.7".parse().unwrap());
+        let only = TrustedProxy::Ip(proxy);
         assert_eq!(
-            client_ip(proxy, &h, Some(proxy)),
+            client_ip(proxy, &h, only),
             "203.0.113.7".parse::<IpAddr>().unwrap()
         );
         assert_eq!(
-            client_ip(other, &h, Some(proxy)),
+            client_ip(other, &h, only),
             other,
             "bukan dari proxy → abaikan header"
         );
         assert_eq!(
-            client_ip(proxy, &h, None),
+            client_ip(proxy, &h, TrustedProxy::None),
             proxy,
             "tanpa TRUSTED_PROXY → abaikan header"
         );
-        assert_eq!(client_ip(proxy, &HeaderMap::new(), Some(proxy)), proxy);
+        assert_eq!(client_ip(proxy, &HeaderMap::new(), only), proxy);
+        assert_eq!(
+            client_ip(other, &h, TrustedProxy::Any),
+            "203.0.113.7".parse::<IpAddr>().unwrap(),
+            "proxy hosting (Render): IP proxy berubah-ubah, header selalu dipakai"
+        );
     }
 
     #[test]

@@ -15,21 +15,42 @@ cargo run                 # dev
 cargo test                # unit + integration test
 ```
 
-`/` menyajikan `../rakayeet.html`. `rakayeet.html` **belum** tersambung ke server (langkah 2).
+`/` menyajikan `../rakayeet.html` (game online, tersambung ke server lewat `/ws`).
 
 ### Environment variable
 
 | Nama | Default | Keterangan |
 |---|---|---|
-| `TRUSTED_PROXY` | — | IP reverse proxy (mis. `127.0.0.1` untuk Caddy di mesin yang sama). Hanya dari IP ini X-Forwarded-For dipakai (entri terakhir) |
+| `TRUSTED_PROXY` | — | IP reverse proxy (mis. `127.0.0.1` untuk Caddy di mesin yang sama); hanya dari IP ini X-Forwarded-For dipakai (entri terakhir). `any` = semua koneksi lewat proxy hosting yang IP-nya berubah-ubah (Render); **jangan** dipakai kalau server bisa diakses langsung |
 | `ALLOWED_ORIGINS` | — | Origin lain yang boleh membuka WebSocket (koma). Origin dari host yang sama selalu boleh; situs lain ditolak 403 |
 | `MAX_NEW_CONNS_PER_SEC` | `30` | Batas total koneksi WebSocket baru per detik (anti-banjir), lebih dari itu 503 |
 | `IDLE_TIMEOUT_S` | `30` | Koneksi diputus kalau tidak ada pesan/pong selama ini; server ping tiap ⅓-nya |
 | `APP_ENV` | `dev` | `dev` atau `prod`. Prod menolak start sampai MFA admin dibuat |
 | `BIND_ADDR` | `127.0.0.1:8765` | Pakai `0.0.0.0:8765` supaya bisa diakses dari HP/teman di jaringan yang sama |
+| `PORT` | — | Diisi hosting (Render). Kalau ada dan `BIND_ADDR` kosong → bind `0.0.0.0:$PORT` |
 | `CLIENT_DIR` | `..` | Folder berisi `rakayeet.html` dan asset |
 | `MAX_CONNS_PER_IP` | `3` | Batas koneksi WebSocket per IP |
 | `RUST_LOG` | `info` | Level log, misalnya `debug` |
+
+## Deploy
+
+### Docker
+
+```bash
+# dari root repo
+docker build -f server/Dockerfile -t rakayeet .
+docker run --rm -p 127.0.0.1:8765:8765 rakayeet     # http://127.0.0.1:8765/
+```
+
+Image berisi binary + file game yang ada di `PUBLIC_FILES` saja (±157 MB, Debian slim, user non-root).
+
+### Render (gratis)
+
+1. Dashboard Render → **New → Blueprint** → repo `satriack/rakayeet` → Render membaca `render.yaml` di root.
+2. Service `rakayeet`: Docker, plan free, region Singapore, auto-deploy dari `main`, env `APP_ENV=dev`, `TRUSTED_PROXY=any`.
+3. Buka `https://<nama>.onrender.com/` (client otomatis pakai `wss://`).
+
+Batasan paket gratis: service tidur setelah ±15 menit tanpa trafik (pemain pertama menunggu ±1 menit), CPU/RAM kecil, satu instance. Semua room disimpan di memori, jadi deploy/restart mengakhiri permainan yang sedang berjalan.
 
 ## Protokol (`/ws`)
 

@@ -1,0 +1,23 @@
+# Render Blueprint: Dashboard Render → New → Blueprint → pilih repo satriack/rakayeet.
+services:
+  - type: web
+    name: rakayeet
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+    autoDeploy: true
+    dockerfilePath: ./server/Dockerfile
+    dockerContext: .
+    healthCheckPath: /
+    envVars:
+      # prod sengaja ditolak server sampai 2FA admin dibuat; uji coba jalan sebagai dev.
+      - key: APP_ENV
+        value: dev
+      # Semua koneksi lewat proxy Render (IP berubah-ubah) → IP pemain dari X-Forwarded-For.
+      - key: TRUSTED_PROXY
+        value: any
+      - key: MAX_CONNS_PER_IP
+        value: "3"
+      - key: RUST_LOG
+        value: info

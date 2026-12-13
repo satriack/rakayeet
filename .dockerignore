@@ -1,0 +1,8 @@
+.git
+server/target
+unused-sounds
+cube-guy.glb
+au_*.png
+.env
+.env.*
+**/.DS_Store

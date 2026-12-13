@@ -14,6 +14,28 @@ pub enum AppEnv {
     Prod,
 }
 
+/// Proxy di depan server yang dipercaya mengisi X-Forwarded-For.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrustedProxy {
+    /// Tidak ada proxy: IP koneksi = IP pemain.
+    None,
+    /// Satu proxy dengan IP tetap (mis. Caddy di 127.0.0.1).
+    Ip(IpAddr),
+    /// Semua koneksi lewat proxy hosting yang IP-nya berubah-ubah (mis. Render).
+    /// Hanya aman kalau server TIDAK bisa diakses langsung tanpa proxy itu.
+    Any,
+}
+
+impl TrustedProxy {
+    pub fn trusts(&self, peer: IpAddr) -> bool {
+        match self {
+            TrustedProxy::None => false,
+            TrustedProxy::Ip(ip) => *ip == peer,
+            TrustedProxy::Any => true,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct ServerConfig {
     pub app_env: AppEnv,
@@ -22,7 +44,7 @@ pub struct ServerConfig {
     pub client_dir: PathBuf,
     pub max_conns_per_ip: u32,
     /// IP reverse proxy (mis. Caddy) yang dipercaya mengisi X-Forwarded-For.
-    pub trusted_proxy: Option<IpAddr>,
+    pub trusted_proxy: TrustedProxy,
     /// Koneksi diputus kalau tidak ada pesan/pong selama ini (detik).
     pub idle_timeout_s: u64,
     /// Origin lain yang boleh membuka WebSocket (pisahkan koma).
@@ -44,10 +66,14 @@ impl ServerConfig {
             Some("prod") => AppEnv::Prod,
             Some(other) => bail!("APP_ENV tidak dikenal: {other} (pakai dev atau prod)"),
         };
-        let bind_addr = get("BIND_ADDR")
-            .unwrap_or_else(|| "127.0.0.1:8765".into())
-            .parse()
-            .context("BIND_ADDR tidak valid")?;
+        // Hosting seperti Render memberi port lewat PORT dan butuh bind ke semua interface.
+        let bind_addr = match (get("BIND_ADDR"), get("PORT")) {
+            (Some(b), _) => b,
+            (None, Some(port)) => format!("0.0.0.0:{port}"),
+            (None, None) => "127.0.0.1:8765".into(),
+        }
+        .parse()
+        .context("BIND_ADDR/PORT tidak valid")?;
         let client_dir = PathBuf::from(get("CLIENT_DIR").unwrap_or_else(|| "..".into()));
         let max_conns_per_ip = match get("MAX_CONNS_PER_IP") {
             Some(v) => v.parse().context("MAX_CONNS_PER_IP harus angka")?,
@@ -58,9 +84,13 @@ impl ServerConfig {
             bind_addr,
             client_dir,
             max_conns_per_ip,
-            trusted_proxy: match get("TRUSTED_PROXY") {
-                Some(v) => Some(v.parse().context("TRUSTED_PROXY harus alamat IP")?),
-                None => None,
+            trusted_proxy: match get("TRUSTED_PROXY").as_deref() {
+                None | Some("") => TrustedProxy::None,
+                Some("any") => TrustedProxy::Any,
+                Some(v) => TrustedProxy::Ip(
+                    v.parse()
+                        .context("TRUSTED_PROXY harus alamat IP atau \"any\"")?,
+                ),
             },
             allowed_origins: get("ALLOWED_ORIGINS")
                 .map(|v| {
@@ -262,6 +292,23 @@ mod tests {
         assert_eq!(c.bind_addr.to_string(), "127.0.0.1:8765");
         assert_eq!(c.max_conns_per_ip, 3);
         assert!(c.check_prod().is_ok());
+    }
+
+    #[test]
+    fn hosting_port_and_proxy_settings() {
+        let c = ServerConfig::from_lookup(lookup(&[("PORT", "10000"), ("TRUSTED_PROXY", "any")]))
+            .unwrap();
+        assert_eq!(c.bind_addr.to_string(), "0.0.0.0:10000");
+        assert_eq!(c.trusted_proxy, TrustedProxy::Any);
+        let c = ServerConfig::from_lookup(lookup(&[
+            ("PORT", "10000"),
+            ("BIND_ADDR", "127.0.0.1:9000"),
+            ("TRUSTED_PROXY", "127.0.0.1"),
+        ]))
+        .unwrap();
+        assert_eq!(c.bind_addr.to_string(), "127.0.0.1:9000", "BIND_ADDR menang");
+        assert_eq!(c.trusted_proxy, TrustedProxy::Ip("127.0.0.1".parse().unwrap()));
+        assert!(ServerConfig::from_lookup(lookup(&[("TRUSTED_PROXY", "x")])).is_err());
     }
 
     #[test]
