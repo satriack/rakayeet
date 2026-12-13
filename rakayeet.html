@@ -446,7 +446,7 @@ function wMesh(ci,T){const t=Math.max(0,T-1),g=new THREE.Group(),mt=new THREE.Me
   A(new THREE.BoxGeometry(.012,2*e,.012),L(0xffffff),0,0,-r-r*Math.cos(Math.PI*.45));A(new THREE.CylinderGeometry(.06,.06,.22,6),t>=3?acc:hd,0,0,0);
   if(t>=2)[-1,1].forEach(s=>A(new THREE.ConeGeometry(.05,.16,4).rotateX(s>0?0:Math.PI),acc,0,s*e,-r*1.15));if(t>=4)A(new THREE.OctahedronGeometry(.08),gem,0,0,.08);g.userData.half=e+.1;break}
  case 'gun':{const sp=new THREE.Group(),n=t>=3?8:6,rr=.09+t*.01,l=.9+t*.08;for(let i=0;i<n;i++){const a=i/n*Math.PI*2,o=new THREE.Mesh(cz(.03,.03,l,5),mt);o.position.set(Math.cos(a)*rr,Math.sin(a)*rr,0);sp.add(o)}
-  const ring=new THREE.Mesh(cz(rr+.05,rr+.05,.08,8),acc);ring.position.z=l*.3;sp.add(ring);sp.position.z=l/2+.25;g.add(sp);g.userData.spin=sp;
+  const ring=new THREE.Mesh(cz(rr+.05,rr+.05,.08,8),acc);ring.position.z=l*.3;sp.add(ring);sp.position.z=l/2+.25;g.add(sp);g.userData.spin=sp;g.userData.muzzle=l/2;
   A(new THREE.BoxGeometry(.28,.28,.45),hd,0,0,.05);A(new THREE.CylinderGeometry(.04,.04,.3,5),hd,0,-.22,-.05);if(t>=2)A(new THREE.BoxGeometry(.06,.18,.3),acc,0,.22,0);if(t>=4)A(new THREE.SphereGeometry(.07,8,6),gem,.17,0,.05);break}}
  if(T>=3){const col=[0,0,0,0xffffff,0xffc93c,0x6ff6ff][T],am=new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.3,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.BackSide});
   /* aura = cangkang tipis: tiap mesh digembungkan tebal tetap d sepanjang normal halus (rata-rata normal di posisi yang sama, supaya sudut kotak tidak retak), ditempel sebagai anak mesh itu */
@@ -535,8 +535,11 @@ function showArea(Lr,Wd,Rr,col,d){if(!DEBUG)return;AR.geometry=areaGeo(Lr,Wd,Rr)
 const ARW=[],arrowG=new THREE.BoxGeometry(.06,.06,1).translate(0,0,-.5),arrowM=new THREE.MeshBasicMaterial({color:0xfff3c0});for(let i=0;i<16;i++){const o=new THREE.Mesh(arrowG,arrowM);o.visible=false;S.add(o);ARW.push({o,l:0})}
 const TRC=[],trG=new THREE.BoxGeometry(.05,.05,1).translate(0,0,.5),trM=new THREE.MeshBasicMaterial({color:0xffe08a});for(let i=0;i<16;i++){const o=new THREE.Mesh(trG,trM);o.visible=false;S.add(o);TRC.push({o,l:0})}
 function shootArrow(Lr){const a=ARW.find(a=>a.l<=0)||ARW[0];a.l=.2;a.sx=P.x;a.sz=P.z;a.fx=P.fx;a.fz=P.fz;a.L=Lr;a.o.rotation.y=Math.atan2(P.fx,P.fz);a.o.visible=true}
-function tracer(Lr,Wd){const tr=TRC.find(a=>a.l<=0)||TRC[0],s=(Math.random()-.5)*Wd*.8,ex=P.x+P.fx*Lr+P.fz*s,ez=P.z+P.fz*Lr-P.fx*s,mx=P.x+P.fx*1.2,mz=P.z+P.fz*1.2;
- tr.o.position.set(mx,1,mz);tr.o.rotation.y=Math.atan2(ex-mx,ez-mz);tr.o.scale.set(1,1,Math.hypot(ex-mx,ez-mz));tr.o.visible=true;tr.l=.05;sparks(ex+(Math.random()-.5)*2,.5,ez+(Math.random()-.5)*2,1,5)}
+/* ujung laras gatling di koordinat dunia (null kalau model belum siap) */
+const MZ=new THREE.Vector3();function muzzle(b){const w=b&&b.w,sp=w&&w.userData.spin;if(!sp)return null;b.h.updateMatrixWorld(true);return sp.localToWorld(MZ.set(0,0,w.userData.muzzle||.5))}
+function tracer(Lr,Wd,b){const tr=TRC.find(a=>a.l<=0)||TRC[0],s=(Math.random()-.5)*Wd*.8,ex=P.x+P.fx*Lr+P.fz*s,ez=P.z+P.fz*Lr-P.fx*s,m=muzzle(b),mx=m?m.x:P.x+P.fx*1.2,mz=m?m.z:P.z+P.fz*1.2,my=m?m.y:1;
+ /* garis peluru dari ujung laras turun ke ketinggian sasaran (0,5 m) */
+ tr.o.position.set(mx,my,mz);const hd=Math.hypot(ex-mx,ez-mz);tr.o.rotation.set(Math.atan2(my-.5,hd),Math.atan2(ex-mx,ez-mz),0,'YXZ');tr.o.scale.set(1,1,Math.hypot(hd,my-.5));tr.o.visible=true;tr.l=.05;sparks(ex+(Math.random()-.5)*2,.5,ez+(Math.random()-.5)*2,1,5)}
 // ---- aura karakter: emas = jurus siap, merah-oranye = buff serangan, biru = buff pertahanan
 const auG=new THREE.Group(),auM=new THREE.MeshBasicMaterial({color:0xffd23f,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide});
 const pillT=tex((g,w,h)=>{const gr=g.createLinearGradient(0,0,0,h);gr.addColorStop(0,'rgba(255,255,255,0)');gr.addColorStop(.6,'rgba(255,255,255,.35)');gr.addColorStop(1,'rgba(255,255,255,.9)');g.fillStyle=gr;g.fillRect(0,0,w,h)},8,64);pillT.magFilter=THREE.LinearFilter;
@@ -559,7 +562,7 @@ function aimAt(moving){if(moving)return;const R_=W.k=='bow'?BOW.L[TI]:GUN.L[TI]+
  if(best){const d=bd||.01;P.fx=(best.x-P.x)/d;P.fz=(best.z-P.z)/d}}
 function fire(dt,moving){aimAt(moving);
  if(W.k=='bow'){if(P.shCd>0)return;P.shCd=BOW.cd[TI];P.fireT=.3;P.shotN++;const Lr=BOW.L[TI],Wd=BOW.W[TI],n=areaHit(BOW.dmg[TI]*1,Lr,Wd,0,5);if(n)hitVox();shootArrow(Lr);showArea(Lr,Wd,0,0xffd54f,.3);sfx('bow');if(n){sfx('hit');shake=Math.max(shake,.12)}}
- else{if(P.fireT<=0)P.gunRolled=false;/* undian di awal tiap rentetan */P.fireT=.15;P.gunT-=dt;if(P.gunT>0)return;P.gunT=GUN.tk;const Lr=GUN.L[TI],Wd=GUN.W[TI],Rr=GUN.R[TI],n=areaHit(GUN.dmg[TI],Lr,Wd,Rr,1.5);if(n&&!P.gunRolled){P.gunRolled=true;hitVox()}/* gatling: sekali undian per rentetan */tracer(Lr,Wd);showArea(Lr,Wd,Rr,0xff7043,.14);sfx('gun');if(n)shake=Math.max(shake,.06)}}
+ else{if(P.fireT<=0)P.gunRolled=false;/* undian di awal tiap rentetan */P.fireT=.15;P.gunT-=dt;if(P.gunT>0)return;P.gunT=GUN.tk;const Lr=GUN.L[TI],Wd=GUN.W[TI],Rr=GUN.R[TI],n=areaHit(GUN.dmg[TI],Lr,Wd,Rr,1.5);if(n&&!P.gunRolled){P.gunRolled=true;hitVox()}/* gatling: sekali undian per rentetan */tracer(Lr,Wd,P.b);showArea(Lr,Wd,Rr,0xff7043,.14);sfx('gun');if(n)shake=Math.max(shake,.06)}}
 function hurt(e){return hurtFx(e)}
 function strike(c){const sp=Math.sin(c.a),cx=P.x+P.fx*(c.off||0),cz=P.z+P.fz*(c.off||0),circ=c.a<=-.99;let n=0;
  const inside=(x,z,rad)=>{const dx=x-cx,dz=z-cz,d=Math.hypot(dx,dz)||.01;return d<c.r+rad&&(circ||d<1.3||(dx*P.fx+dz*P.fz)/d>sp)};
@@ -718,7 +721,7 @@ function remoteFx(r,shots,strikes){const ci=r.wpn>>4,ti=r.wpn&15,k=(WCLS[ci]||{}
  const ns=(strikes-r.strikes+256)%256,nf=(shots-r.shots+256)%256;r.strikes=strikes;r.shots=shots;
  if(ns&&MOVES[k]&&r.combo<4){const c0=MOVES[k][r.combo],c={...c0,r:c0.r*(ti==0?.9:1)};asActor(r,()=>slashFx(c))}
  if(nf&&k=='bow')asActor(r,()=>{for(let i=0;i<Math.min(nf,3);i++)shootArrow(BOW.L[ti])});
- if(nf&&k=='gun')asActor(r,()=>{for(let i=0;i<Math.min(nf,4);i++)tracer(GUN.L[ti],GUN.W[ti])})}
+ if(nf&&k=='gun')asActor(r,()=>{for(let i=0;i<Math.min(nf,4);i++)tracer(GUN.L[ti],GUN.W[ti],r.b)})}
 const RCLIP=[['Idle',1],['Run',1.25],['Run',2.2],['Run_Attack',2],['Death',.9,1],null,null];
 function netTick(dt){if(!ONLINE||!NET.ws||NET.ws.readyState!==1)return;
  if(P.pcx||P.pcz){const a=Math.min(1,dt*12),ax=P.pcx*a,az=P.pcz*a;P.x+=ax;P.z+=az;P.pcx-=ax;P.pcz-=az}
