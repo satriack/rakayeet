@@ -103,12 +103,12 @@ async fn player_joins_and_receives_snapshots() {
     assert_eq!(u16::from_be_bytes([w[19], w[20]]), 1000, "hp penuh");
     let near = u16::from_be_bytes([w[11 + PLAYER_BYTES], w[12 + PLAYER_BYTES]]);
     assert!(
-        near > 0 && near < 99,
+        near > 0 && near < 195,
         "WORLD hanya berisi semut di sekitar pemain: {near}"
     );
     let mini = recv_kind(&mut ws, s2c::MINIMAP).await;
     let all = u16::from_be_bytes([mini[1], mini[2]]);
-    assert_eq!(all, 3 * 22 + 3 + 30, "MINIMAP berisi semua semut + kapten");
+    assert_eq!(all, 3 * 44 + 3 + 60, "MINIMAP berisi semua semut + kapten");
 }
 
 #[tokio::test]

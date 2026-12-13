@@ -21,7 +21,11 @@ const HERO_MAX_HP: f32 = 1000.0;
 const DASH_CD: f32 = 5.0;
 const CAP_GIVEUP: f32 = 34.0;
 const CAP_LEASH: f32 = 70.0;
-const MAX_ALIVE: usize = 170;
+const MAX_ALIVE: usize = 340;
+/// Jumlah semut prajurit (digandakan 13 Des 2026; kapten tetap 1 per kastil).
+const SOL_PER_BASE: usize = 44;
+const SOL_CENTER: usize = 60;
+const BOSS_ESCORT: usize = 60;
 const WORLD_LIMIT: f32 = 110.0;
 /// Musuh dalam radius ini (m) dikirim di WORLD; kamera melihat ±45 m.
 const VIEW_RADIUS: f32 = 60.0;
@@ -413,23 +417,23 @@ impl Sim {
         sim
     }
 
-    /// Port `reset()`: 22 semut + 1 kapten per kastil, 30 semut di tengah.
+    /// Port `reset()`: SOL_PER_BASE semut + 1 kapten per kastil, SOL_CENTER semut di tengah.
     fn populate(&mut self) {
         for b in 0..self.map.bases.len() {
             let (bx, bz) = (self.map.bases[b].x, self.map.bases[b].z);
-            self.base_init[b] = 22;
-            for _ in 0..22 {
+            self.base_init[b] = SOL_PER_BASE as u32;
+            for _ in 0..SOL_PER_BASE {
                 let (x, z) = (
-                    bx + (self.rand() - 0.5) * 26.0,
-                    bz + (self.rand() - 0.5) * 26.0,
+                    bx + (self.rand() - 0.5) * 34.0,
+                    bz + (self.rand() - 0.5) * 34.0,
                 );
                 self.spawn(Kind::Sol, x, z, (bx, bz));
             }
             let cap = self.spawn(Kind::Cap, bx, bz - 2.0, (bx, bz));
             self.enemy_mut(cap).base = Some(b);
         }
-        for _ in 0..30 {
-            let (x, z) = ((self.rand() - 0.5) * 16.0, 30.0 - self.rand() * 40.0);
+        for _ in 0..SOL_CENTER {
+            let (x, z) = ((self.rand() - 0.5) * 24.0, 34.0 - self.rand() * 50.0);
             self.spawn(Kind::Sol, x, z, (x, z));
         }
     }
@@ -1028,10 +1032,10 @@ impl Sim {
         let id = self.spawn(Kind::Boss, bx, bz + 4.0, (bx, bz));
         self.boss_id = Some(id);
         self.boss_spawn_t = 10.0;
-        for _ in 0..30 {
+        for _ in 0..BOSS_ESCORT {
             let (x, z) = (
-                bx + (self.rand() - 0.5) * 24.0,
-                bz + (self.rand() - 0.5) * 20.0,
+                bx + (self.rand() - 0.5) * 32.0,
+                bz + (self.rand() - 0.5) * 26.0,
             );
             let a = self.spawn(Kind::Sol, x, z, (bx, bz));
             self.enemy_mut(a).hunt = true;
@@ -1115,7 +1119,7 @@ impl Sim {
             self.boss_spawn_t -= dt;
             if self.boss_spawn_t <= 0.0 {
                 self.boss_spawn_t = 10.0;
-                spots.push((30, self.map.boss.x, self.map.boss.z));
+                spots.push((BOSS_ESCORT, self.map.boss.x, self.map.boss.z));
             }
         }
         for (init, bx, bz) in spots {
@@ -1792,7 +1796,7 @@ mod tests {
     fn world_starts_like_single_player() {
         let (s, _) = sim_with(1);
         let count = |k| s.enemies.iter().filter(|e| e.kind == k).count();
-        assert_eq!(count(Kind::Sol), 3 * 22 + 30);
+        assert_eq!(count(Kind::Sol), 3 * SOL_PER_BASE + SOL_CENTER);
         assert_eq!(count(Kind::Cap), 3);
         assert_eq!(count(Kind::Boss), 0);
     }
