@@ -2,6 +2,11 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
+<meta name="theme-color" content="#0e151d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Rakayeet</title>
 <meta name="claude:search" content="Rakayeet is a 2.5D musou-style action game prototype played in the browser, themed as a kids' playground. The player controls a low-poly kid hero clearing crowds of giant ants from a park with slides and swings, capturing three toy castles and defeating the Ant Queen. It has combo attacks with hitstop, sparks and sound, a special area attack, a dash, a KO and hit counter, a minimap and touch controls for phones. Hack-and-slash, beat 'em up, warriors genre.">
@@ -56,15 +61,16 @@ button.go:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .coarse #touch{display:block}
 /* mode mobile: zona analog = separuh kiri layar; analog muncul di titik jempol */
 #tzone{position:fixed;left:0;top:0;width:50%;height:100%;z-index:3;touch-action:none}
-#stick{position:fixed;left:calc(28px + env(safe-area-inset-left));bottom:calc(28px + env(safe-area-inset-bottom));width:130px;height:130px;border-radius:50%;background:#ffffff1a;border:2px solid #ffffff40;z-index:3;pointer-events:none;opacity:.45;transition:opacity .15s}
+#stick{position:fixed;left:calc(28px + env(safe-area-inset-left));bottom:calc(28px + env(safe-area-inset-bottom));width:58px;height:58px;border-radius:50%;background:#ffffff1a;border:2px solid #ffffff40;z-index:3;pointer-events:none;opacity:.45;transition:opacity .15s;box-sizing:border-box}
 #stick.on{opacity:1;transition:none}
-#knob{position:absolute;left:40px;top:40px;width:50px;height:50px;border-radius:50%;background:#f4ead8cc}
+#knob{position:absolute;left:16px;top:16px;width:22px;height:22px;border-radius:50%;background:#f4ead8cc}
 .tb{position:fixed;z-index:3;border-radius:50%;border:3px solid #0008;font:800 14px Rubik;color:#fff;display:grid;place-items:center}
-#bA{right:calc(26px + env(safe-area-inset-right));bottom:calc(26px + env(safe-area-inset-bottom));width:100px;height:100px;background:var(--ver);font-size:16px}
-#bM{right:calc(140px + env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom));width:70px;height:70px;background:#8a6a1e}
+#bA{right:calc(18px + env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom));width:50px;height:50px;background:var(--ver);font-size:9px}
+#bM{right:calc(76px + env(safe-area-inset-right));bottom:calc(12px + env(safe-area-inset-bottom));width:44px;height:44px;background:#8a6a1e;font-size:8px}
 #bM.full{background:var(--gold);color:#16202c}
 #bW{display:none}
-#bD{right:calc(40px + env(safe-area-inset-right));bottom:calc(140px + env(safe-area-inset-bottom));width:70px;height:70px;background:#2c5d7a}
+#bD{right:calc(22px + env(safe-area-inset-right));bottom:calc(76px + env(safe-area-inset-bottom));width:44px;height:44px;background:#2c5d7a;font-size:8px}
+.tb{border-width:2px}
 .tb.down{filter:brightness(1.35);transform:scale(.94)}
 .kbd #touch{display:none}
 /* wajib mendatar */
@@ -108,6 +114,9 @@ button.go:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
  .card h1{font-size:34px}.card p{margin:4px 0;font-size:14px}.ov{padding:10px}
  #pick{margin:8px 0}
 }
+.mobile #stat{transform:scale(.6);transform-origin:top left;top:calc(8px + env(safe-area-inset-top));left:calc(8px + env(safe-area-inset-left))}
+.mobile #mapw{top:calc(8px + env(safe-area-inset-top));right:calc(8px + env(safe-area-inset-right))}
+.mobile #boss{bottom:auto;top:calc(62px + env(safe-area-inset-top));width:min(320px,42vw);font-size:12px}
 .coarse #ko{bottom:auto;top:calc(4px + env(safe-area-inset-top));font-size:30px}.coarse #ko small{font-size:14px}.coarse #obj{top:46px}
 .coarse #hits{top:30%}
 #lobby ul{list-style:none;padding:0;margin:14px auto;max-width:320px;text-align:left}
@@ -207,14 +216,16 @@ const rnd=(a,b)=>a+Math.random()*(b-a),pick=a=>a[Math.floor(Math.random()*a.leng
 // kastil mainan warna-warni (tetap pakai nama fort agar logika game tidak berubah)
 const PAST=[0xff8a80,0x80d8ff,0xffe082,0xb9f6ca,0xd1b3ff],roofC=[0xef5350,0x42a5f5,0xab47bc];
 const towerG=new THREE.CylinderGeometry(1.5,1.6,4.2,10),roofG=new THREE.ConeGeometry(2,2.4,10),plazaG=new THREE.CylinderGeometry(1,1,.1,24);
-function fort(x,z,r){add(plazaG,L(0xf7d08a),x,.08,z,0,false).scale.set(r+4,1,r+4);
- [[0,-r,2*r,1.4],[-r,0,1.4,2*r],[r,0,1.4,2*r],[-r*.6,r,r*.8,1.4],[r*.6,r,r*.8,1.4]].forEach(([dx,dz,w,d],i)=>{add(new THREE.BoxGeometry(w,2.6,d),L(PAST[i%5]),x+dx,1.3,z+dz);colB(x+dx,z+dz,w/2,d/2);
-  const n=Math.max(2,Math.round(Math.max(w,d)/1.6));for(let k=0;k<n;k++){const f=(k+.5)/n-.5;add(new THREE.BoxGeometry(.8,.7,.8),L(PAST[(i+k+1)%5]),x+dx+(w>d?f*w:0),2.95,z+dz+(w>d?0:f*d))}});
- const rc=roofC[Math.abs(Math.round(x+z))%3];[[-r,-r],[r,-r],[-r,r],[r,r]].forEach(([dx,dz])=>{add(towerG,L(0xfff3e0),x+dx,2.1,z+dz);colC(x+dx,z+dz,1.6);add(roofG,L(rc),x+dx,5.4,z+dz)});
- add(new THREE.BoxGeometry(3.6,3,3.6),L(0xfff3e0),x,1.5,z-r+.2);colB(x,z-r+.2,1.8,1.8);add(new THREE.ConeGeometry(3,2.6,4),L(rc),x,4.3,z-r+.2,Math.PI/4)}
+/* kastil: gerbang (celah dinding depan, sumbu +z lokal) diputar `a` supaya menghadap jalan */
+function fort(x,z,r,a=0){add(plazaG,L(0xf7d08a),x,.08,z,0,false).scale.set(r+4,1,r+4);
+ const ca=Math.cos(a),sa=Math.sin(a),P=(dx,dz)=>[x+dx*ca+dz*sa,z-dx*sa+dz*ca];
+ [[0,-r,2*r,1.4],[-r,0,1.4,2*r],[r,0,1.4,2*r],[-r*.6,r,r*.8,1.4],[r*.6,r,r*.8,1.4]].forEach(([dx,dz,w,d],i)=>{const [wx,wz]=P(dx,dz);add(new THREE.BoxGeometry(w,2.6,d),L(PAST[i%5]),wx,1.3,wz,a);colB(wx,wz,w/2,d/2,a);
+  const n=Math.max(2,Math.round(Math.max(w,d)/1.6));for(let k=0;k<n;k++){const f=(k+.5)/n-.5,[mx,mz]=P(dx+(w>d?f*w:0),dz+(w>d?0:f*d));add(new THREE.BoxGeometry(.8,.7,.8),L(PAST[(i+k+1)%5]),mx,2.95,mz,a)}});
+ const rc=roofC[Math.abs(Math.round(x+z))%3];[[-r,-r],[r,-r],[-r,r],[r,r]].forEach(([dx,dz])=>{const [tx,tz]=P(dx,dz);add(towerG,L(0xfff3e0),tx,2.1,tz);colC(tx,tz,1.6);add(roofG,L(rc),tx,5.4,tz)});
+ const [kx,kz]=P(0,-r+.2);add(new THREE.BoxGeometry(3.6,3,3.6),L(0xfff3e0),kx,1.5,kz,a);colB(kx,kz,1.8,1.8,a);add(new THREE.ConeGeometry(3,2.6,4),L(rc),kx,4.3,kz,Math.PI/4+a)}
 const bannerT=c=>tex(g=>{g.fillStyle='#ffffff';g.fillRect(4,0,3,80);g.fillStyle=c;g.beginPath();g.moveTo(7,4);g.lineTo(40,4);g.lineTo(40,40);g.lineTo(24,32);g.lineTo(7,40);g.fill();g.strokeStyle='#0004';g.lineWidth=2;g.stroke();g.fillStyle='#fff9';g.beginPath();g.arc(23,18,6,0,7);g.fill()},44,80);
 const BLUE=bannerT('#2f8ae0'),RED=bannerT('#ff5a3c'),BLACK=bannerT('#5b3a7a');
-BASES.forEach(b=>{fort(b.x,b.z,8);b.flag=new THREE.Sprite(new THREE.SpriteMaterial({map:BLUE}));b.flag.center.set(.5,0);b.flag.scale.set(3.3,6,1);b.flag.position.set(b.x,0,b.z);S.add(b.flag);b.taken=false;b.spawnT=0});
+BASES.forEach(b=>{fort(b.x,b.z,8,b.x?Math.atan2(-Math.sign(b.x),0):0);b.flag=new THREE.Sprite(new THREE.SpriteMaterial({map:BLUE}));b.flag.center.set(.5,0);b.flag.scale.set(3.3,6,1);b.flag.position.set(b.x,0,b.z);S.add(b.flag);b.taken=false;b.spawnT=0});
 fort(BOSSP.x,BOSSP.z,10);{const f=new THREE.Sprite(new THREE.SpriteMaterial({map:BLACK}));f.center.set(.5,0);f.scale.set(4,7.3,1);f.position.set(BOSSP.x,0,BOSSP.z);S.add(f)}
 // wahana bermain
 const metal=L(0xb0bec5),red=L(0xff5252),blu=L(0x40a4ff),yel=L(0xffd740),wood=L(0xc98b4e),sand=L(0xf3dc9a);
@@ -390,8 +401,9 @@ const key={},press={};addEventListener('keydown',e=>{const k=e.key.toLowerCase()
 const releaseAll=()=>{for(const k in key)key[k]=0;for(const k in press)delete press[k];jx=jz=0;if(typeof touchAtk!=='undefined')touchAtk=false};addEventListener('blur',releaseAll);document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseAll()});
 let jx=0,jz=0,jid=null,jcx=0,jcy=0,touchAtk=false,atkRep=0;const st=$('stick'),kn=$('knob'),tz=$('tzone');
 /* analog dinamis: sentuh di mana saja pada separuh kiri → pusat analog pindah ke titik itu */
-function jm(e){let dx=e.clientX-jcx,dz=e.clientY-jcy;const d=Math.hypot(dx,dz);if(d>50){dx*=50/d;dz*=50/d}jx=dx/50;jz=dz/50;kn.style.transform=`translate(${dx}px,${dz}px)`}
-tz.addEventListener('pointerdown',e=>{if(jid!=null)return;jid=e.pointerId;tz.setPointerCapture(jid);jcx=e.clientX;jcy=e.clientY;st.style.left=(jcx-65)+'px';st.style.top=(jcy-65)+'px';st.style.bottom='auto';st.classList.add('on');jm(e)});
+const JR=22;/* jangkauan knob (px) */
+function jm(e){let dx=e.clientX-jcx,dz=e.clientY-jcy;const d=Math.hypot(dx,dz);if(d>JR){dx*=JR/d;dz*=JR/d}jx=dx/JR;jz=dz/JR;kn.style.transform=`translate(${dx}px,${dz}px)`}
+tz.addEventListener('pointerdown',e=>{if(jid!=null)return;jid=e.pointerId;tz.setPointerCapture(jid);jcx=e.clientX;jcy=e.clientY;st.style.left=(jcx-29)+'px';st.style.top=(jcy-29)+'px';st.style.bottom='auto';st.classList.add('on');jm(e)});
 tz.addEventListener('pointermove',e=>{if(e.pointerId===jid)jm(e)});
 const jEnd=e=>{if(e&&e.pointerId!==jid)return;jid=null;jx=jz=0;kn.style.transform='';st.style.left=st.style.top=st.style.bottom='';st.classList.remove('on')};tz.addEventListener('pointerup',jEnd);tz.addEventListener('pointercancel',jEnd);
 /* SERANG ditahan: tekanan baru tiap 0,15 s supaya combo jarak dekat jalan terus; panah & gatling pakai sinyal tahan */

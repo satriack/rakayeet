@@ -25,6 +25,7 @@ const PUBLIC_FILES: &[&str] = &[
     "hit2.mp3",
     "lose.mp3",
     "win.mp3",
+    "manifest.webmanifest",
 ];
 
 /// `/` → rakayeet.html, `/ws` → WebSocket, sisanya file game dari `client_dir`.

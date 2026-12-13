@@ -1,0 +1,9 @@
+{
+  "name": "Rakayeet",
+  "short_name": "Rakayeet",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0e151d",
+  "theme_color": "#0e151d"
+}
