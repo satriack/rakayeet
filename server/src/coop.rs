@@ -836,7 +836,10 @@ impl Sim {
                     let (dx, dz) = (e.x - h.x, e.z - h.z);
                     let d = nz(dx.hypot(dz));
                     if d < 7.5 {
-                        let dmg = if e.kind == Kind::Boss { 30.0 } else { 45.0 } * h.dmg_mul();
+                        // Jurus ikut skala tier (pengali sama untuk semua senjata; Kayu = 45 / ratu 30).
+                        let tier = TMUL[(h.ti as usize).min(5)];
+                        let dmg =
+                            if e.kind == Kind::Boss { 30.0 } else { 45.0 } * tier * h.dmg_mul();
                         self.hurt(i, h, dmg, dx / d, dz / d, 9.0, 6.0, false);
                     }
                 }
@@ -2141,6 +2144,40 @@ mod tests {
             s.step();
         }
         s.heroes[&1].musou / (ticks as f32 / 20.0)
+    }
+
+    /// Damage satu denyut jurus ke semut di samping pemain, untuk senjata `ci` tier `ti`.
+    fn musou_pulse(ci: u8, ti: u8) -> f32 {
+        let (mut s, _) = sim_with(1);
+        s.enemies.clear();
+        let id = s.spawn(Kind::Cap, 100.0, 103.0, (100.0, 103.0));
+        let e = s.enemy_mut(id);
+        (e.hp, e.stun) = (1e6, 1.0);
+        s.set_weapon(1, ci, ti);
+        let h = s.heroes.get_mut(&1).unwrap();
+        (h.x, h.z, h.musou) = (100.0, 100.0, 100.0);
+        s.control(1, 1, 0, 0, false, press::MUSOU);
+        s.step();
+        1e6 - s.enemies[0].hp
+    }
+
+    #[test]
+    fn musou_damage_scales_with_tier_same_for_every_weapon() {
+        assert!((musou_pulse(0, 1) - 45.0).abs() < 0.01, "Kayu = 45");
+        assert!(
+            (musou_pulse(0, 5) - 45.0 * 2.1).abs() < 0.01,
+            "Kristal = 94,5"
+        );
+        assert!(
+            (musou_pulse(0, 0) - 45.0 * 0.7).abs() < 0.01,
+            "Plastik = 31,5"
+        );
+        for ci in 1..6 {
+            assert!(
+                (musou_pulse(ci, 3) - musou_pulse(0, 3)).abs() < 0.01,
+                "senjata {ci} sama dengan tombak di tier Perak"
+            );
+        }
     }
 
     #[test]
