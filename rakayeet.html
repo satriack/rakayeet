@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Rakayeet</title>
 <meta name="claude:search" content="Rakayeet is a 2.5D musou-style action game prototype played in the browser, themed as a kids' playground. The player controls a low-poly kid hero clearing crowds of giant ants from a park with slides and swings, capturing three toy castles and defeating the Ant Queen. It has combo attacks with hitstop, sparks and sound, a special area attack, a dash, a KO and hit counter, a minimap and touch controls for phones. Hack-and-slash, beat 'em up, warriors genre.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -54,15 +54,39 @@ button.go:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .note{font-size:13px;opacity:.7}
 #touch{display:none}
 .coarse #touch{display:block}
-#stick{position:fixed;left:24px;bottom:24px;width:130px;height:130px;border-radius:50%;background:#ffffff1a;border:2px solid #ffffff40;z-index:3}
+/* mode mobile: zona analog = separuh kiri layar; analog muncul di titik jempol */
+#tzone{position:fixed;left:0;top:0;width:50%;height:100%;z-index:3;touch-action:none}
+#stick{position:fixed;left:calc(28px + env(safe-area-inset-left));bottom:calc(28px + env(safe-area-inset-bottom));width:130px;height:130px;border-radius:50%;background:#ffffff1a;border:2px solid #ffffff40;z-index:3;pointer-events:none;opacity:.45;transition:opacity .15s}
+#stick.on{opacity:1;transition:none}
 #knob{position:absolute;left:40px;top:40px;width:50px;height:50px;border-radius:50%;background:#f4ead8cc}
 .tb{position:fixed;z-index:3;border-radius:50%;border:3px solid #0008;font:800 14px Rubik;color:#fff;display:grid;place-items:center}
-#bA{right:24px;bottom:30px;width:84px;height:84px;background:var(--ver)}
-#bM{right:120px;bottom:22px;width:64px;height:64px;background:#8a6a1e}
+#bA{right:calc(26px + env(safe-area-inset-right));bottom:calc(26px + env(safe-area-inset-bottom));width:100px;height:100px;background:var(--ver);font-size:16px}
+#bM{right:calc(140px + env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom));width:70px;height:70px;background:#8a6a1e}
 #bM.full{background:var(--gold);color:#16202c}
-#bW{right:132px;bottom:118px;width:58px;height:58px;background:#6a4fb0;font-size:10px}
-#bD{right:40px;bottom:128px;width:58px;height:58px;background:#2c5d7a}
-.coarse #ko{bottom:auto;top:140px;font-size:32px}
+#bW{display:none}
+#bD{right:calc(40px + env(safe-area-inset-right));bottom:calc(140px + env(safe-area-inset-bottom));width:70px;height:70px;background:#2c5d7a}
+.tb.down{filter:brightness(1.35);transform:scale(.94)}
+.kbd #touch{display:none}
+/* wajib mendatar */
+#rot{display:none;position:fixed;inset:0;z-index:50;background:#0e151d;color:var(--ink);flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:24px;font:800 20px Rubik,sans-serif}
+#rot .ph{width:46px;height:78px;border:4px solid var(--gold);border-radius:10px;animation:rotph 1.6s ease-in-out infinite}
+@keyframes rotph{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+@media (orientation:portrait){.mobile #rot{display:flex}}
+.ov{overflow:auto}
+.tiptouch,#vibw{display:none}
+.mobile .tiptouch{display:block}.mobile #vibw{display:block}
+.mobile .keys{display:none}
+#vibw label{font-weight:700;display:inline-flex;gap:8px;align-items:center;min-height:40px}
+/* layar pendek (HP mendatar) */
+@media (max-height:520px){
+ #stat{padding:4px 8px;width:min(220px,38vw)}#stat b{font-size:14px}
+ #mapw{width:90px;height:90px}
+ .coarse #hits{top:22%}
+ #obj{font-size:12px}
+ .card h1{font-size:34px}.card p{margin:4px 0;font-size:14px}.ov{padding:10px}
+ #pick{margin:8px 0}
+}
+.coarse #ko{bottom:auto;top:calc(4px + env(safe-area-inset-top));font-size:30px}.coarse #ko small{font-size:14px}.coarse #obj{top:46px}
 .coarse #hits{top:30%}
 #lobby ul{list-style:none;padding:0;margin:14px auto;max-width:320px;text-align:left}
 #lobby li{display:flex;align-items:center;gap:8px;padding:8px 10px;margin:6px 0;border-radius:6px;background:#ffffff14;font-weight:700}
@@ -83,15 +107,18 @@ button.go:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 <div class="hud" id="hits">0<small>Hits</small></div>
 <div class="hud" id="boss"><div>Ratu Semut</div><div class="bar"><i></i></div></div>
 <div class="hud" id="toast"></div>
-<div id="touch"><div id="stick"><div id="knob"></div></div><div class="tb" id="bA">SERANG</div><div class="tb" id="bM">JURUS</div><div class="tb" id="bD">LARI</div><div class="tb" id="bW">SENJATA</div></div>
+<div id="touch"><div id="tzone"></div><div id="stick"><div id="knob"></div></div><div class="tb" id="bA">SERANG</div><div class="tb" id="bM">JURUS</div><div class="tb" id="bD">DASH</div><div class="tb" id="bW">SENJATA</div></div>
+<div id="rot"><div class="ph"></div><div>Putar HP-mu ke mode mendatar</div><small style="font-weight:600;opacity:.75">Rakayeet hanya bisa dimainkan dalam posisi landscape</small></div>
 <div class="ov" id="start"><div class="card">
 <h1>Rakayeet</h1>
 <p>Semut raksasa menyerbu taman bermain! Bantu Raka merebut tiga kastil mainan dari semut, lalu kalahkan Ratu Semut.</p>
 <div class="keys"><kbd>WASD / panah</kbd><span>Bergerak</span><kbd>J</kbd><span>Serang musuh & kotak tanda tanya (tekan beruntun untuk combo 4 pukulan; kotak terbuka setelah 5 pukulan)</span><kbd>K</kbd><span>Jurus super, saat bar kuning penuh</span><kbd>L / Spasi</kbd><span>Lari menghindar</span><kbd>Q / E</kbd><span>Ganti jenis / tingkat senjata (panah: tekan J, gatling: tahan J)</span></div>
 <div id="pick"></div>
+<p class="tiptouch">Jempol kiri: geser di mana saja di kiri layar untuk berjalan. Kanan: SERANG (tahan untuk combo), DASH, JURUS saat bar kuning penuh. Senjata dipilih di sini.</p>
+<div id="vibw"><label><input type="checkbox" id="vib"> Getar saat terkena serangan</label></div>
 <input id="nick" maxlength="16" placeholder="Nama kamu (opsional)" autocomplete="off"><br>
 <button class="go" id="go" disabled>Memuat model...</button>
-<p class="note">Demo prototipe, dengan suara. Karakter: Cube Guy oleh Quaternius (CC0). Suara Raka: ElevenLabs. Di HP: joystick kiri, tombol kanan.</p>
+<p class="note">Demo prototipe, dengan suara. Karakter: Cube Guy oleh Quaternius (CC0). Suara Raka: ElevenLabs. Di HP & tablet: putar ke mode mendatar.</p>
 </div></div>
 <div class="ov" id="lobby" hidden><div class="card">
 <h1>Ruang Tunggu</h1>
@@ -111,8 +138,10 @@ button.go:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 <script>
 {
 const $=id=>document.getElementById(id);
-if(matchMedia('(pointer:coarse)').matches)document.body.classList.add('coarse');
-const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));$('game').appendChild(R.domElement);
+/* mode mobile: HP & tablet (iPadOS mengaku Mac tapi punya layar sentuh). Semua wajib landscape. */
+const MOBILE=matchMedia('(pointer:coarse)').matches||matchMedia('(any-pointer:coarse)').matches&&navigator.maxTouchPoints>0||/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1;
+if(MOBILE)document.body.classList.add('coarse','mobile');
+const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,MOBILE?1.5:2));$('game').appendChild(R.domElement);
 const S=new THREE.Scene();const SKY=0xbfe7ff;S.background=new THREE.Color(SKY);S.fog=new THREE.Fog(SKY,60,140);
 const cam=new THREE.PerspectiveCamera(42,1,.5,300);
 S.add(new THREE.HemisphereLight(0xffffff,0x7fae4a,.55));const sun=new THREE.DirectionalLight(0xfff1d6,.6);sun.position.set(30,60,20);S.add(sun);
@@ -332,13 +361,26 @@ function obj(){const n=BASES.filter(b=>b.taken).length;$('obj').textContent=n<3?
 // ---- input
 const key={},press={};addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(!key[k])press[k]=1;key[k]=1;if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))e.preventDefault()});addEventListener('keyup',e=>key[e.key.toLowerCase()]=0);
 /* tab kehilangan fokus (alt-tab, pindah tab): lepas semua tombol supaya karakter tidak jalan sendiri */
-const releaseAll=()=>{for(const k in key)key[k]=0;for(const k in press)delete press[k];jx=jz=0};addEventListener('blur',releaseAll);document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseAll()});
-let jx=0,jz=0,jid=null;const st=$('stick'),kn=$('knob');
-function jm(e){const r=st.getBoundingClientRect();let dx=e.clientX-r.left-65,dz=e.clientY-r.top-65;const d=Math.hypot(dx,dz);if(d>50){dx*=50/d;dz*=50/d}jx=dx/50;jz=dz/50;kn.style.transform=`translate(${dx}px,${dz}px)`}
-st.addEventListener('pointerdown',e=>{jid=e.pointerId;st.setPointerCapture(jid);jm(e)});st.addEventListener('pointermove',e=>{if(e.pointerId===jid)jm(e)});
-const jEnd=()=>{jid=null;jx=jz=0;kn.style.transform=''};st.addEventListener('pointerup',jEnd);st.addEventListener('pointercancel',jEnd);
-$('bA').addEventListener('pointerdown',()=>key.j=1);['pointerup','pointercancel','pointerleave'].forEach(ev=>$('bA').addEventListener(ev,()=>key.j=0));
-[['bA','j'],['bM','k'],['bD','l'],['bW','q']].forEach(([id,k])=>$(id).addEventListener('pointerdown',e=>{e.preventDefault();press[k]=1}));
+const releaseAll=()=>{for(const k in key)key[k]=0;for(const k in press)delete press[k];jx=jz=0;if(typeof touchAtk!=='undefined')touchAtk=false};addEventListener('blur',releaseAll);document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseAll()});
+let jx=0,jz=0,jid=null,jcx=0,jcy=0,touchAtk=false,atkRep=0;const st=$('stick'),kn=$('knob'),tz=$('tzone');
+/* analog dinamis: sentuh di mana saja pada separuh kiri → pusat analog pindah ke titik itu */
+function jm(e){let dx=e.clientX-jcx,dz=e.clientY-jcy;const d=Math.hypot(dx,dz);if(d>50){dx*=50/d;dz*=50/d}jx=dx/50;jz=dz/50;kn.style.transform=`translate(${dx}px,${dz}px)`}
+tz.addEventListener('pointerdown',e=>{if(jid!=null)return;jid=e.pointerId;tz.setPointerCapture(jid);jcx=e.clientX;jcy=e.clientY;st.style.left=(jcx-65)+'px';st.style.top=(jcy-65)+'px';st.style.bottom='auto';st.classList.add('on');jm(e)});
+tz.addEventListener('pointermove',e=>{if(e.pointerId===jid)jm(e)});
+const jEnd=e=>{if(e&&e.pointerId!==jid)return;jid=null;jx=jz=0;kn.style.transform='';st.style.left=st.style.top=st.style.bottom='';st.classList.remove('on')};tz.addEventListener('pointerup',jEnd);tz.addEventListener('pointercancel',jEnd);
+/* SERANG ditahan: tekanan baru tiap 0,15 s supaya combo jarak dekat jalan terus; panah & gatling pakai sinyal tahan */
+const atkUp=()=>{key.j=0;touchAtk=false;$('bA').classList.remove('down')};
+$('bA').addEventListener('pointerdown',e=>{e.preventDefault();key.j=1;touchAtk=true;atkRep=.15;press.j=1;$('bA').setPointerCapture(e.pointerId);$('bA').classList.add('down')});['pointerup','pointercancel','lostpointercapture'].forEach(ev=>$('bA').addEventListener(ev,atkUp));
+[['bM','k'],['bD','l']].forEach(([id,k])=>{const b=$(id);b.addEventListener('pointerdown',e=>{e.preventDefault();press[k]=1;b.classList.add('down');if(k=='k'&&musou>=100)vib(120)});['pointerup','pointercancel','pointerleave'].forEach(ev=>b.addEventListener(ev,()=>b.classList.remove('down')))});
+/* keyboard dipakai (mis. laptop layar sentuh) → sembunyikan tombol sentuh; sentuhan lagi → tampil */
+addEventListener('keydown',()=>document.body.classList.add('kbd'));addEventListener('pointerdown',e=>{if(e.pointerType==='touch')document.body.classList.remove('kbd')},true);
+/* HP ditegakkan → lepas semua input (overlay "putar HP" menutupi layar) */
+matchMedia('(orientation:portrait)').addEventListener('change',e=>{if(e.matches){releaseAll();atkUp();jEnd()}});
+let VIB=localStorage.rkVib!=='0';$('vib').checked=VIB;$('vib').onchange=e=>{VIB=e.target.checked;try{localStorage.rkVib=VIB?'1':'0'}catch(x){}};
+function vib(ms){if(VIB&&MOBILE&&navigator.vibrate)try{navigator.vibrate(ms)}catch(x){}}
+/* layar penuh + kunci mendatar saat mulai (Android, iPad); iPhone tidak mendukung → overlay tetap menjaga */
+function goFull(){if(!MOBILE)return;const d=document.documentElement,f=d.requestFullscreen||d.webkitRequestFullscreen;if(!f||document.fullscreenElement)return;
+ try{const r=f.call(d,{navigationUI:'hide'});if(r&&r.then)r.then(()=>screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape')).catch(()=>{})}catch(x){}}
 // ---- combat
 const COMBO=[{d:.27,r:3.4,a:.3,dmg:22,kb:6,hs:.055},{d:.27,r:3.4,a:.3,dmg:22,kb:6,hs:.055},{d:.3,r:4,a:.75,dmg:30,kb:9,hs:.07},{d:.5,r:4.4,a:-1,dmg:48,kb:13,up:9,hs:.12}];
 // ---- senjata: 6 jenis x 5 tingkat
@@ -489,7 +531,7 @@ function strike(c){const sp=Math.sin(c.a),cx=P.x+P.fx*(c.off||0),cz=P.z+P.fz*(c.
 function end(win){if(over)return;over=true;vox(win?'win':'lose',1,true);run=false;$('endT').textContent=win?'Taman Aman!':'Yah, Kalah!';const m=Math.floor(time/60),s=Math.floor(time%60);$('endP').textContent=`${ko} KO · waktu ${m}:${String(s).padStart(2,'0')} · ${BASES.filter(b=>b.taken).length}/3 kastil`;$('end').hidden=false}
 // ---- update
 const grid=new Map();const lerpA=(a,b,k)=>{let d=((b-a+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;return a+d*k};
-function step(dt){time+=dt;let mx=(key.d||key.arrowright?1:0)-(key.a||key.arrowleft?1:0)+jx,mz=(key.s||key.arrowdown?1:0)-(key.w||key.arrowup?1:0)+jz;const ml=Math.hypot(mx,mz);if(ml>1){mx/=ml;mz/=ml}const moving=ml>.15&&!P.dead;if(ONLINE){NETIN.mx=mx;NETIN.mz=mz;NETIN.held=key.j?1:0;NETIN.p|=(press.j?1:0)|(press.k?2:0)|((press.l||press[' '])?4:0)}if(P.dead){for(const k in press)delete press[k];key.j=0}
+function step(dt){time+=dt;if(touchAtk&&W.m&&(atkRep-=dt)<=0){press.j=1;atkRep=.15}let mx=(key.d||key.arrowright?1:0)-(key.a||key.arrowleft?1:0)+jx,mz=(key.s||key.arrowdown?1:0)-(key.w||key.arrowup?1:0)+jz;const ml=Math.hypot(mx,mz);if(ml>1){mx/=ml;mz/=ml}const moving=ml>.15&&!P.dead;if(ONLINE){NETIN.mx=mx;NETIN.mz=mz;NETIN.held=key.j?1:0;NETIN.p|=(press.j?1:0)|(press.k?2:0)|((press.l||press[' '])?4:0)}if(P.dead){for(const k in press)delete press[k];key.j=0}
  P.dashCd-=dt;if((press.l||press[' '])&&P.dashCd<=0&&P.musT<=0){P.dashT=.24;P.dashHit=new Set();P.dashCd=DASH_CD;P.combo=-1;P.atkT=0;sfx('dash');if(moving){const n=Math.hypot(mx,mz);P.fx=mx/n;P.fz=mz/n}}
  if(press.k&&musou>=100&&P.musT<=0){P.musT=2;P.musTick=0;musou=0;P.combo=-1;P.atkT=0;toast('JURUS SUPER!',1);shake=.5;sfx('musou')}
  if(!W.m){if((key.j||press.j)&&P.dashT<=0&&P.musT<=0)fire(dt,moving);else P.fireT=Math.max(0,P.fireT-dt)}
@@ -536,7 +578,7 @@ function draw(dt){let n=0;fc++;anim(P,dt);const sh=e=>{M4.makeScale(e.t.rad*1.7,
  const far=cam.aspect<1?1.35:1,sx=(Math.random()-.5)*shake,sy=(Math.random()-.5)*shake;
  cam.position.lerp(new THREE.Vector3(P.x,14*far*CAMK,P.z+16*far*CAMK),.15);cam.position.x+=sx;cam.position.y+=sy;cam.lookAt(P.x,1.2,P.z-1);
  $('hp').firstChild.style.width=P.hp/P.max*100+'%';$('mu').firstChild.style.width=musou+'%';$('mu').classList.toggle('full',musou>=100);$('bM').classList.toggle('full',musou>=100);
- $('ko').firstChild.textContent=ko+' ';$('bD').classList.toggle('cd',P.dashCd>0);$('bD').textContent=P.dashCd>0?Math.ceil(P.dashCd)+'s':'LARI';{let s='';if(P.dmgT>0)s+=`<span class="atk">Serangan +5% · ${Math.ceil(P.dmgT)}s</span>`;if(P.dashCd>0&&!P.dead)s+=`<span class="dsh">Lari ${Math.ceil(P.dashCd)}s</span>`;if(P.defT>0)s+=`<span class="def">Pertahanan +10% · ${Math.ceil(P.defT)}s</span>`;if(s!==draw.bf){draw.bf=s;$('buffs').innerHTML=s}}if(bossE)$('boss').lastChild.firstChild.style.width=Math.max(0,bossE.hp/bossE.t.hp*100)+'%';}
+ $('ko').firstChild.textContent=ko+' ';$('bD').classList.toggle('cd',P.dashCd>0);$('bD').textContent=P.dashCd>0?Math.ceil(P.dashCd)+'s':'DASH';{let s='';if(P.dmgT>0)s+=`<span class="atk">Serangan +5% · ${Math.ceil(P.dmgT)}s</span>`;if(P.dashCd>0&&!P.dead)s+=`<span class="dsh">Lari ${Math.ceil(P.dashCd)}s</span>`;if(P.defT>0)s+=`<span class="def">Pertahanan +10% · ${Math.ceil(P.defT)}s</span>`;if(s!==draw.bf){draw.bf=s;$('buffs').innerHTML=s}}if(bossE)$('boss').lastChild.firstChild.style.width=Math.max(0,bossE.hp/bossE.t.hp*100)+'%';}
 const mc=$('mini').getContext('2d');let mf=0;
 function mini(){const W=236,sc=W/240,X=x=>(x+120)*sc;mc.fillStyle='#4f6a36';mc.fillRect(0,0,W,W);mc.fillStyle='#a8855a';mc.fillRect(X(-3),0,6*sc,W);
  for(const e of E){if(e.dead)continue;mc.fillStyle=e.type=='sol'?'#6aa0ff':'#c68aff';const s=e.type=='sol'?3:6;mc.fillRect(X(e.x)-s/2,X(e.z)-s/2,s,s)}
@@ -588,7 +630,7 @@ function applyMe(x,z,hp,mus,buffs,seq){
  else{/* posisi prediksi saat input `seq` sudah dijalankan; kalau input berikutnya belum terkirim, pakai posisi sekarang */
   const h=HIST.get(seq)||(seq===netSeq?{x:P.x+(P.pcx||0),z:P.z+(P.pcz||0)}:null);if(h){const ex=x-h.x,ez=z-h.z;
   if(Math.hypot(ex,ez)>4){P.x+=ex+(P.pcx||0);P.z+=ez+(P.pcz||0);P.pcx=P.pcz=0;HIST.clear()}else{/* koreksi ditampung lalu dicicil per frame (netTick), bukan dilompatkan */const cx=ex*.35,cz=ez*.35;P.pcx=(P.pcx||0)+cx;P.pcz=(P.pcz||0)+cz;for(const v of HIST.values()){v.x+=cx;v.z+=cz}}}}
- if(hp<P.hp&&!P.dead){P.hitT=.2;shake=.3;if(hp>0)sfx('ouch')}
+ if(hp<P.hp&&!P.dead){P.hitT=.2;shake=.3;vib(35);if(hp>0)sfx('ouch')}
  P.hp=hp;musou=mus;
  if(buffs&1){if(P.dmgT<=0)P.dmgT=15}else P.dmgT=0;if(buffs&2){if(P.defT<=0)P.defT=10}else P.defT=0;
  if(hp<=0&&!P.dead){P.dead=true;P.combo=-1;P.fireT=0;P.dashT=0;shake=.6;sfx('heavy');toast('Aduh! Tunggu teman menyelesaikan misi',2.4)}}
@@ -704,7 +746,7 @@ function lobbyJoin(){
   else if(t===0x8F){const c=v.getUint8(1);ws.close();netFail(c===1?'Server penuh, coba lagi nanti.':c===4?'Versi game berbeda dengan server. Muat ulang halaman (Cmd/Ctrl+Shift+R).':'Gagal masuk ke server.')}};
  ws.onclose=()=>{if(ONLINE&&!over)toast('Koneksi ke server terputus',3);if(!joined)netFail('Server tidak tersambung.');else if(!NET.started){$('lobbyMsg').textContent='Koneksi terputus.';$('lobbyStart').hidden=true}};
  $('lobbyStart').onclick=()=>ws.send(new Uint8Array([0x04]))}
-$('go').onclick=()=>{audio();lobbyJoin()};
+$('go').onclick=()=>{goFull();audio();lobbyJoin()};
 /* untuk uji otomatis: buka dengan ?debug */
 if(DEBUG)window.RKset=o=>{if(o.cam)CAMK=o.cam;if(o.gp)GUNPOS=o.gp;if(o.gr)GUNROT=o.gr;if(o.ggr)GUNGR=o.ggr;if(o.ggl)GUNGL=o.ggl;if(o.bp)BOWPOS=o.bp;if(o.bw!=null)BOWWALK=o.bw;if(o.bf!=null)BOWFIRE=o.bf;if(o.bl!=null)BOWLIFT=o.bl;if(o.dl)DRAWL=o.dl;if(o.dr)DRAWR=o.dr};
 if(DEBUG)window.RK=()=>({ONLINE,E,P,REM,EM,BOX0,BOXES,ko,WI,TI,NET,BASES,BOSSP,COLG,TRC,ARW,mapHash,R,wMesh});
