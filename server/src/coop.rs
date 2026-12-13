@@ -12,7 +12,7 @@ use tokio::sync::mpsc::{self, error::TrySendError};
 
 use crate::{
     game::sanitize_name,
-    map::{map, BoxKind, MapData},
+    map::{map, BoxKind, MapData, NG},
     protocol::{self, angle_to_u16, pos_to_i16},
 };
 
@@ -332,7 +332,14 @@ struct Flow {
     cell: Option<usize>,
     t: f32,
     dist: Vec<i32>,
+    touched: Vec<u32>,
 }
+
+/// Jangkauan peta arah (sel ±1 m) dari pemain: jarak kejar terjauh (kapten 34 m) + cadangan.
+/// Semut lebih jauh berjalan lurus mendekat, lalu memakai peta arah setelah masuk jangkauan.
+const FLOW_MAX_D: i32 = 48;
+/// Saat pemain berlari, peta arah dihitung ulang paling sering tiap ini (kecuali pindah ≥ 2 sel).
+const FLOW_MIN_INTERVAL: f32 = 0.3;
 
 /// Event ke semua pemain di room.
 pub mod event {
@@ -1089,12 +1096,31 @@ impl Sim {
             let Some(c) = MapData::nav_index(h.x, h.z) else {
                 continue;
             };
-            if f.cell == Some(c) && f.t > 0.0 {
+            // Tidak ada semut di sekitar → tidak perlu peta arah (dihitung lagi begitu semut datang).
+            let r = FLOW_MAX_D as f32;
+            if !self
+                .enemies
+                .iter()
+                .any(|e| !e.dead && (e.x - h.x).abs() < r && (e.z - h.z).abs() < r)
+            {
+                f.cell = None;
+                continue;
+            }
+            // Peta rintangan tidak berubah: di sel yang sama hasilnya pasti identik.
+            if f.cell == Some(c) {
+                continue;
+            }
+            let moved = f.cell.map_or(i32::MAX, |old| {
+                let (a, b) = (old as i32, c as i32);
+                ((a % NG) - (b % NG)).abs().max(((a / NG) - (b / NG)).abs())
+            });
+            if moved < 2 && f.t > 0.0 {
                 continue;
             }
             f.cell = Some(c);
-            f.t = 0.25;
-            self.map.flow_field(c, &mut f.dist);
+            f.t = FLOW_MIN_INTERVAL;
+            self.map
+                .flow_field_bounded(c, &mut f.dist, &mut f.touched, FLOW_MAX_D);
         }
     }
 
@@ -2249,6 +2275,62 @@ mod bench {
         println!(
             "rata-rata per tick: {per:?} (anggaran 50 ms), semut hidup {}",
             s.alive_enemies()
+        );
+    }
+    /// 10 pemain = 3 room (4+4+2), tiap pemain jalan berkeliling & menyerang terus, 60 detik.
+    /// `cargo test --release --lib ten_players -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn ten_players() {
+        let sizes = [4u16, 4, 2];
+        let mut rooms: Vec<Sim> = sizes
+            .iter()
+            .enumerate()
+            .map(|(r, &n)| {
+                let mut s = Sim::new(20, 11 + r as u64);
+                for id in 1..=n {
+                    let (tx, rx) = mpsc::channel(1 << 16);
+                    std::mem::forget(rx);
+                    s.join(id, "p", tx, 0);
+                    s.set_weapon(id, (id % 6) as u8, 3);
+                }
+                s
+            })
+            .collect();
+        let ticks: usize = std::env::var("TICKS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(1200);
+        let mut times = Vec::with_capacity(ticks);
+        for n in 0..ticks {
+            let t = std::time::Instant::now();
+            for (r, s) in rooms.iter_mut().enumerate() {
+                for id in 1..=sizes[r] {
+                    // tiap pemain berputar pelan dengan arah berbeda → menjelajah peta & bertemu semut
+                    let a = (n as f32 / 60.0) + id as f32 * 1.7 + r as f32;
+                    let (mx, mz) = ((a.cos() * 127.0) as i8, (a.sin() * 127.0) as i8);
+                    s.control(
+                        id,
+                        n as u16 + 1,
+                        mx,
+                        mz,
+                        true,
+                        if n % 3 == 0 { press::ATTACK } else { 0 },
+                    );
+                }
+                let m = s.step();
+                s.broadcast(&m);
+                s.send_snapshots();
+            }
+            times.push(t.elapsed());
+        }
+        times.sort();
+        let avg = times.iter().sum::<std::time::Duration>() / ticks as u32;
+        let alive: Vec<usize> = rooms.iter().map(|s| s.alive_enemies()).collect();
+        println!(
+            "3 room / 10 pemain: rata-rata {avg:?}, p99 {:?}, maks {:?} per tick (anggaran 50 ms); semut hidup {alive:?}",
+            times[ticks * 99 / 100],
+            times[ticks - 1]
         );
     }
 }

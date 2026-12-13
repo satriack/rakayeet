@@ -203,17 +203,43 @@ impl MapData {
 
     /// Jarak BFS dari sel `start` ke semua sel (−1 = tidak terjangkau). Port `navUpdate()`.
     pub fn flow_field(&self, start: usize, dist: &mut Vec<i32>) {
-        dist.clear();
-        dist.resize((NG * NG) as usize, -1);
+        self.flow_field_bounded(start, dist, &mut Vec::new(), i32::MAX);
+    }
+
+    /// Seperti `flow_field`, tapi hanya sampai `max_d` langkah dari `start` (di luar itu semut
+    /// berjalan lurus, lihat `steer`). `touched` mengingat sel yang diisi supaya pengosongan
+    /// berikutnya hanya menyentuh sel itu, bukan seluruh 240×240 sel.
+    pub fn flow_field_bounded(
+        &self,
+        start: usize,
+        dist: &mut Vec<i32>,
+        touched: &mut Vec<u32>,
+        max_d: i32,
+    ) {
+        if dist.len() != (NG * NG) as usize {
+            dist.clear();
+            dist.resize((NG * NG) as usize, -1);
+            touched.clear();
+        } else {
+            for &k in touched.iter() {
+                dist[k as usize] = -1;
+            }
+            touched.clear();
+        }
         let mut queue = VecDeque::with_capacity(4096);
         dist[start] = 0;
+        touched.push(start as u32);
         queue.push_back(start);
         while let Some(k) = queue.pop_front() {
             let (i, j) = ((k as i32) % NG, (k as i32) / NG);
             let d = dist[k] + 1;
+            if d > max_d {
+                continue;
+            }
             let mut visit = |q: usize| {
                 if dist[q] < 0 && self.blocked[q] == 0 {
                     dist[q] = d;
+                    touched.push(q as u32);
                     queue.push_back(q);
                 }
             };
@@ -381,6 +407,30 @@ mod tests {
         let (mut x, mut z) = (0.0, 1.2);
         m.solid(&mut x, &mut z, 0.5);
         assert!((z - 1.5).abs() < 1e-5, "{z}");
+    }
+
+    #[test]
+    fn bounded_flow_field_stops_at_limit_and_resets_cleanly() {
+        let m = MapData::parse(r#"{"colliders":[],"boxes":[],"bases":[],"boss":{"x":0,"z":0}}"#)
+            .unwrap();
+        let (mut dist, mut touched) = (Vec::new(), Vec::new());
+        let a = MapData::nav_index(0.0, 0.0).unwrap();
+        m.flow_field_bounded(a, &mut dist, &mut touched, 10);
+        assert_eq!(dist[MapData::nav_index(5.0, 0.0).unwrap()], 5);
+        assert_eq!(
+            dist[MapData::nav_index(20.0, 0.0).unwrap()],
+            -1,
+            "di luar batas"
+        );
+        // pindah ke tempat lain: sisa isian lama harus bersih
+        let b = MapData::nav_index(50.0, 50.0).unwrap();
+        m.flow_field_bounded(b, &mut dist, &mut touched, 10);
+        assert_eq!(dist[a], -1);
+        let mut full = Vec::new();
+        m.flow_field(b, &mut full);
+        for (k, (&x, &y)) in dist.iter().zip(&full).enumerate() {
+            assert_eq!(x, if (0..=10).contains(&y) { y } else { -1 }, "sel {k}");
+        }
     }
 
     #[test]
