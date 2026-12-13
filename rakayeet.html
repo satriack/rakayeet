@@ -45,7 +45,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0e151d;color:var(--in
 #hits small{display:block;font-size:18px;color:var(--gold)}
 #hits.pop{animation:pop .12s}
 @keyframes pop{from{transform:scale(1.35)}}
-#toast{top:30%;left:50%;transform:translate(-50%,-50%);font:900 clamp(26px,6vw,46px) 'Fredoka',Rubik,sans-serif;color:var(--gold);text-shadow:0 3px 0 #000,0 0 20px #000;opacity:0;transition:opacity .3s;text-align:center;white-space:nowrap}
+#toast{top:30%;left:50%;transform:translate(-50%,-50%);font:900 clamp(26px,6vw,46px) 'Fredoka',Rubik,sans-serif;color:var(--gold);text-shadow:0 3px 0 #000,0 0 20px #000;opacity:0;transition:opacity .3s;text-align:center;max-width:90vw}
 #boss{bottom:84px;left:50%;transform:translateX(-50%);width:min(420px,70vw);display:none;text-align:center;font-weight:800;text-shadow:0 2px 3px #000}
 #boss .bar i{background:linear-gradient(#ff6b55,var(--ver))}
 .ov{position:fixed;inset:0;z-index:5;display:flex;background:radial-gradient(circle at 50% 40%,#2a1a14e0,#0b0f15f5);padding:20px}
@@ -226,9 +226,14 @@ function fillet(sx,cz,sz,r=2.5,cw=.6,n=14){const O=[sx*(3+r),cz+sz*(3+r)],arc=rr
  /* tepi lurus pelat masuk 0,3 m ke permukaan jalan yang rata supaya sambungannya tidak terlihat */
  const ar=arc(r),k=2.7;plate([[sx*k,cz+sz*k],[sx*k,ar[0][1]],...ar,[ar[n][0],cz+sz*k]],pathM,.143);
  const outer=arc(r),inner=arc(r-cw);plate([...outer,...inner.reverse()],curbM,.123)}
+/* PENTING: three.js memakai Math.random() untuk ID tiap geometri/mesh baru. Hiasan yang tidak mengubah map
+   (tanpa collider) dibuat dengan pengacak biasa supaya urutan acak ber-seed — dan map/hash yang harus sama
+   dengan server/map.json — tidak bergeser. */
+{const seeded=Math.random;Math.random=RNG0;
 BASES.forEach(b=>{if(b.x)[-1,1].forEach(sz=>fillet(Math.sign(b.x),b.z,sz))});
 /* ujung jalan utama dibulatkan dengan tutup setengah lingkaran (pinggiran + jalan) */
 [80,-80].forEach(z=>{add(new THREE.CylinderGeometry(3.6,3.6,.12,40),curbM,0,.06,z,0,false);add(new THREE.CylinderGeometry(3,3,.14,40),pathM,0,.07,z,0,false)});
+Math.random=seeded}
 function segD(x,z,[x1,z1,x2,z2]){const dx=x2-x1,dz=z2-z1,l2=dx*dx+dz*dz,t=l2?Math.max(0,Math.min(1,((x-x1)*dx+(z-z1)*dz)/l2)):0;return Math.hypot(x-x1-t*dx,z-z1-t*dz)}
 const BUSY=[];const free=(x,z,pad=2)=>Math.abs(x)<112&&Math.abs(z)<112&&ROADS.every(r=>segD(x,z,r)>4.5+pad)&&[...BASES,BOSSP].every(b=>Math.hypot(b.x-x,b.z-z)>17+pad)&&Math.hypot(x,z-62)>9+pad&&BUSY.every(([bx,bz,br])=>Math.hypot(bx-x,bz-z)>br+pad);
 const rnd=(a,b)=>a+Math.random()*(b-a),pick=a=>a[Math.floor(Math.random()*a.length)];
@@ -693,7 +698,7 @@ function applyMe(x,z,hp,mus,buffs,seq){
  if(hp<P.hp&&!P.dead){P.hitT=.2;shake=.3;vib(35);if(hp>0)sfx('ouch')}
  P.hp=hp;musou=mus;
  if(buffs&1){if(P.dmgT<=0)P.dmgT=15}else P.dmgT=0;if(buffs&2){if(P.defT<=0)P.defT=10}else P.defT=0;
- if(hp<=0&&!P.dead){P.dead=true;P.combo=-1;P.fireT=0;P.dashT=0;shake=.6;sfx('heavy');toast('Aduh! Tunggu teman menyelesaikan misi',2.4)}}
+ if(hp<=0&&!P.dead){P.dead=true;P.combo=-1;P.fireT=0;P.dashT=0;shake=.6;sfx('heavy');toast('Terima kasih sudah mencoba demo version!',3)}}
 function onWorld(v){NET.tick=v.getUint32(1);srvClock(NET.tick);let o=5;ko=v.getUint16(o);o+=2;const fl=v.getUint8(o++);const bhp=v.getUint16(o);o+=2;if(bossE)bossE.hp=bhp;
  BASES.forEach((b,i)=>{if(fl>>i&1&&!b.taken){b.taken=true;b.flag.material.map=RED;obj()}});
  if(fl&8)$('boss').style.display='block';
@@ -803,8 +808,8 @@ function lobbyJoin(){
   else if(t===0x8C){if(ONLINE)onEvent(v)}
   else if(t===0x8D){if(ONLINE)onMinimap(v)}
   else if(t===0x86)dropRemote(v.getUint16(1))
-  else if(t===0x8F){const c=v.getUint8(1);ws.close();netFail(c===1?'Server penuh, coba lagi nanti.':c===4?'Versi game berbeda dengan server. Muat ulang halaman (Cmd/Ctrl+Shift+R).':'Gagal masuk ke server.')}};
- ws.onclose=()=>{if(ONLINE&&!over)toast('Koneksi ke server terputus',3);if(!joined)netFail('Server tidak tersambung.');else if(!NET.started){$('lobbyMsg').textContent='Koneksi terputus.';$('lobbyStart').hidden=true}};
+  else if(t===0x8F){const c=v.getUint8(1);NET.failed=true;ws.close();netFail(c===1?'Server penuh, coba lagi nanti.':c===4?'Versi game berbeda dengan server. Muat ulang halaman (Cmd/Ctrl+Shift+R).':'Gagal masuk ke server.')}};
+ ws.onclose=()=>{if(ONLINE&&!over)toast('Koneksi ke server terputus',3);if(!joined&&!NET.failed)netFail('Server tidak tersambung.');else if(!NET.started){$('lobbyMsg').textContent='Koneksi terputus.';$('lobbyStart').hidden=true}};
  $('lobbyStart').onclick=()=>ws.send(new Uint8Array([0x04]))}
 $('go').onclick=()=>{goFull();audio();lobbyJoin()};
 /* untuk uji otomatis: buka dengan ?debug */
