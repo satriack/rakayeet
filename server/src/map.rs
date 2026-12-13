@@ -1,0 +1,399 @@
+//! Map co-op: rintangan, kotak hadiah, kastil, dan navigasi semut.
+//! Data dari `map.json` (dibuat oleh `tools/extract-map.mjs` dari rakayeet.html),
+//! logika diporting dari fungsi `solid`, `colHit`, `navUpdate`, `clearLine`, `steer`.
+
+use std::{collections::HashMap, collections::VecDeque, sync::OnceLock};
+
+use serde::Deserialize;
+
+/// Ukuran sel grid tabrakan (CG).
+const CG: f32 = 10.0;
+/// Grid navigasi: 240 × 240 sel 1 m, mulai dari -120.
+pub const NG: i32 = 240;
+const NO: f32 = -120.0;
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(untagged)]
+pub enum Collider {
+    Circle {
+        x: f32,
+        z: f32,
+        r: f32,
+    },
+    Rect {
+        x: f32,
+        z: f32,
+        hw: f32,
+        hd: f32,
+        c: f32,
+        s: f32,
+    },
+}
+
+impl Collider {
+    fn center(&self) -> (f32, f32) {
+        match *self {
+            Collider::Circle { x, z, .. } | Collider::Rect { x, z, .. } => (x, z),
+        }
+    }
+
+    fn bound_radius(&self) -> f32 {
+        match *self {
+            Collider::Circle { r, .. } => r,
+            Collider::Rect { hw, hd, .. } => hw.hypot(hd),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub enum BoxKind {
+    #[serde(rename = "q")]
+    Question,
+    #[serde(rename = "heal")]
+    Heal,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub struct PrizeBox {
+    pub x: f32,
+    pub z: f32,
+    pub kind: BoxKind,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub struct Point {
+    pub x: f32,
+    pub z: f32,
+}
+
+#[derive(Deserialize)]
+struct RawMap {
+    colliders: Vec<Collider>,
+    boxes: Vec<PrizeBox>,
+    bases: Vec<Point>,
+    boss: Point,
+}
+
+pub struct MapData {
+    pub colliders: Vec<Collider>,
+    grid: HashMap<i64, Vec<usize>>,
+    pub boxes: Vec<PrizeBox>,
+    pub bases: Vec<Point>,
+    pub boss: Point,
+    /// 1 = sel navigasi terhalang.
+    blocked: Vec<u8>,
+    /// Sidik map, dibandingkan dengan yang dihitung browser (lihat `mapHash()` di rakayeet.html).
+    pub hash: u32,
+}
+
+fn cell_key(i: i64, j: i64) -> i64 {
+    i * 1000 + j
+}
+
+impl MapData {
+    pub fn parse(json: &str) -> Result<Self, serde_json::Error> {
+        let raw: RawMap = serde_json::from_str(json)?;
+        let hash = map_hash(json)?;
+        let mut grid: HashMap<i64, Vec<usize>> = HashMap::new();
+        for (idx, c) in raw.colliders.iter().enumerate() {
+            let (x, z) = c.center();
+            let r = c.bound_radius() + 2.0;
+            let (x0, x1) = (((x - r) / CG).floor() as i64, ((x + r) / CG).floor() as i64);
+            let (z0, z1) = (((z - r) / CG).floor() as i64, ((z + r) / CG).floor() as i64);
+            for i in x0..=x1 {
+                for j in z0..=z1 {
+                    grid.entry(cell_key(i, j)).or_default().push(idx);
+                }
+            }
+        }
+        let mut map = MapData {
+            colliders: raw.colliders,
+            grid,
+            boxes: raw.boxes,
+            bases: raw.bases,
+            boss: raw.boss,
+            blocked: Vec::new(),
+            hash,
+        };
+        let mut blocked = vec![0u8; (NG * NG) as usize];
+        for j in 0..NG {
+            for i in 0..NG {
+                let (x, z) = (NO + i as f32 + 0.5, NO + j as f32 + 0.5);
+                blocked[(j * NG + i) as usize] = map.col_hit(x, z, 0.75) as u8;
+            }
+        }
+        map.blocked = blocked;
+        Ok(map)
+    }
+
+    /// Dorong lingkaran (x, z, rad) keluar dari rintangan. Port `solid()`.
+    pub fn solid(&self, x: &mut f32, z: &mut f32, rad: f32) {
+        let key = cell_key((*x / CG).floor() as i64, (*z / CG).floor() as i64);
+        let Some(list) = self.grid.get(&key) else {
+            return;
+        };
+        for &idx in list {
+            match self.colliders[idx] {
+                Collider::Circle { x: cx, z: cz, r } => {
+                    let (dx, dz) = (*x - cx, *z - cz);
+                    let d = dx.hypot(dz);
+                    let m = r + rad;
+                    if d < m {
+                        let n = if d == 0.0 { 0.01 } else { d };
+                        *x += dx / n * (m - d);
+                        *z += dz / n * (m - d);
+                    }
+                }
+                Collider::Rect {
+                    x: cx,
+                    z: cz,
+                    hw,
+                    hd,
+                    c,
+                    s,
+                } => {
+                    let (dx, dz) = (*x - cx, *z - cz);
+                    let lx = dx * c - dz * s;
+                    let lz = dx * s + dz * c;
+                    let qx = lx.clamp(-hw, hw);
+                    let qz = lz.clamp(-hd, hd);
+                    let (mut px, mut pz) = (lx - qx, lz - qz);
+                    let d = px.hypot(pz);
+                    if d >= rad {
+                        continue;
+                    }
+                    if d > 1e-4 {
+                        px = px / d * (rad - d);
+                        pz = pz / d * (rad - d);
+                    } else {
+                        let ox = hw - lx.abs();
+                        let oz = hd - lz.abs();
+                        if ox < oz {
+                            px = (if lx < 0.0 { -1.0 } else { 1.0 }) * (ox + rad);
+                            pz = 0.0;
+                        } else {
+                            pz = (if lz < 0.0 { -1.0 } else { 1.0 }) * (oz + rad);
+                            px = 0.0;
+                        }
+                    }
+                    *x += px * c + pz * s;
+                    *z += -px * s + pz * c;
+                }
+            }
+        }
+    }
+
+    pub fn col_hit(&self, x: f32, z: f32, r: f32) -> bool {
+        let (mut nx, mut nz) = (x, z);
+        self.solid(&mut nx, &mut nz, r);
+        nx != x || nz != z
+    }
+
+    pub fn nav_index(x: f32, z: f32) -> Option<usize> {
+        let i = (x - NO).floor() as i32;
+        let j = (z - NO).floor() as i32;
+        (0..NG).contains(&i).then_some(())?;
+        (0..NG).contains(&j).then_some(())?;
+        Some((j * NG + i) as usize)
+    }
+
+    pub fn is_blocked(&self, idx: usize) -> bool {
+        self.blocked[idx] != 0
+    }
+
+    /// Jarak BFS dari sel `start` ke semua sel (−1 = tidak terjangkau). Port `navUpdate()`.
+    pub fn flow_field(&self, start: usize, dist: &mut Vec<i32>) {
+        dist.clear();
+        dist.resize((NG * NG) as usize, -1);
+        let mut queue = VecDeque::with_capacity(4096);
+        dist[start] = 0;
+        queue.push_back(start);
+        while let Some(k) = queue.pop_front() {
+            let (i, j) = ((k as i32) % NG, (k as i32) / NG);
+            let d = dist[k] + 1;
+            let mut visit = |q: usize| {
+                if dist[q] < 0 && self.blocked[q] == 0 {
+                    dist[q] = d;
+                    queue.push_back(q);
+                }
+            };
+            if i > 0 {
+                visit(k - 1);
+            }
+            if i < NG - 1 {
+                visit(k + 1);
+            }
+            if j > 0 {
+                visit(k - NG as usize);
+            }
+            if j < NG - 1 {
+                visit(k + NG as usize);
+            }
+        }
+    }
+
+    /// Port `clearLine()`.
+    pub fn clear_line(&self, x0: f32, z0: f32, x1: f32, z1: f32) -> bool {
+        let d = (x1 - x0).hypot(z1 - z0);
+        let n = (d / 0.7).ceil() as i32;
+        for s in 1..n {
+            let t = s as f32 / n as f32;
+            match Self::nav_index(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t) {
+                Some(k) if self.blocked[k] == 0 => {}
+                _ => return false,
+            }
+        }
+        true
+    }
+
+    /// Arah gerak semut menuju target. Port `steer()`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn steer(
+        &self,
+        ex: f32,
+        ez: f32,
+        tx: f32,
+        tz: f32,
+        dx: f32,
+        dz: f32,
+        d: f32,
+        dist: &[i32],
+    ) -> (f32, f32) {
+        let direct = (dx / d, dz / d);
+        if d < 3.0 || (d < 30.0 && self.clear_line(ex, ez, tx, tz)) || dist.is_empty() {
+            return direct;
+        }
+        let Some(k) = Self::nav_index(ex, ez) else {
+            return direct;
+        };
+        let (i, j) = ((k as i32) % NG, (k as i32) / NG);
+        let mut best = if dist[k] >= 0 { dist[k] as f32 } else { 1e9 };
+        let (mut bx, mut bz) = (0, 0);
+        for (a, b) in [
+            (1, 0),
+            (-1, 0),
+            (0, 1),
+            (0, -1),
+            (1, 1),
+            (1, -1),
+            (-1, 1),
+            (-1, -1),
+        ] {
+            let (ii, jj) = (i + a, j + b);
+            if ii < 0 || jj < 0 || ii >= NG || jj >= NG {
+                continue;
+            }
+            let q = (jj * NG + ii) as usize;
+            if dist[q] < 0 {
+                continue;
+            }
+            let diag = a != 0 && b != 0;
+            if diag
+                && (self.blocked[(j * NG + ii) as usize] != 0
+                    || self.blocked[(jj * NG + i) as usize] != 0)
+            {
+                continue;
+            }
+            let v = dist[q] as f32 + if diag { 0.4 } else { 0.0 };
+            if v < best {
+                best = v;
+                bx = a;
+                bz = b;
+            }
+        }
+        if bx == 0 && bz == 0 {
+            return direct;
+        }
+        let tx = NO + (i + bx) as f32 + 0.5 - ex;
+        let tz = NO + (j + bz) as f32 + 0.5 - ez;
+        let tl = tx.hypot(tz);
+        let tl = if tl == 0.0 { 1.0 } else { tl };
+        (tx / tl, tz / tl)
+    }
+}
+
+/// Sidik map: jumlah rintangan, lalu tiap kotak hadiah (x, z ×100 dibulatkan ke bawah, jenis).
+/// Dihitung dari angka f64 asli supaya sama persis dengan browser.
+fn map_hash(json: &str) -> Result<u32, serde_json::Error> {
+    #[derive(Deserialize)]
+    struct Raw64 {
+        colliders: Vec<serde_json::Value>,
+        boxes: Vec<Box64>,
+    }
+    #[derive(Deserialize)]
+    struct Box64 {
+        x: f64,
+        z: f64,
+        kind: String,
+    }
+    let raw: Raw64 = serde_json::from_str(json)?;
+    let mut h = raw.colliders.len() as u32;
+    for b in &raw.boxes {
+        h = h
+            .wrapping_mul(31)
+            .wrapping_add((b.x * 100.0).floor() as i32 as u32);
+        h = h
+            .wrapping_mul(31)
+            .wrapping_add((b.z * 100.0).floor() as i32 as u32);
+        h = h.wrapping_mul(31).wrapping_add(u32::from(b.kind == "heal"));
+    }
+    Ok(h)
+}
+
+static MAP: OnceLock<MapData> = OnceLock::new();
+
+/// Map bawaan (server/map.json, ditanam saat build).
+pub fn map() -> &'static MapData {
+    MAP.get_or_init(|| MapData::parse(include_str!("../map.json")).expect("map.json tidak valid"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bundled_map_loads() {
+        let m = map();
+        assert_eq!(m.bases.len(), 3);
+        assert_eq!(m.boxes.len(), 15);
+        assert!(m.colliders.len() > 100);
+        assert_eq!((m.boss.x, m.boss.z), (0.0, -78.0));
+    }
+
+    #[test]
+    fn circle_pushes_out() {
+        let m = MapData::parse(
+            r#"{"colliders":[{"x":0,"z":0,"r":1}],"boxes":[],"bases":[],"boss":{"x":0,"z":0}}"#,
+        )
+        .unwrap();
+        let (mut x, mut z) = (1.0, 0.0);
+        m.solid(&mut x, &mut z, 0.5);
+        assert!((x - 1.5).abs() < 1e-5 && z == 0.0);
+        assert!(!m.col_hit(3.0, 0.0, 0.5));
+    }
+
+    #[test]
+    fn rect_pushes_out() {
+        let m = MapData::parse(
+            r#"{"colliders":[{"x":0,"z":0,"hw":2,"hd":1,"c":1,"s":0}],"boxes":[],"bases":[],"boss":{"x":0,"z":0}}"#,
+        )
+        .unwrap();
+        let (mut x, mut z) = (0.0, 1.2);
+        m.solid(&mut x, &mut z, 0.5);
+        assert!((z - 1.5).abs() < 1e-5, "{z}");
+    }
+
+    #[test]
+    fn flow_field_routes_around_a_wall() {
+        // Dinding vertikal x=0 dari z=-10..10; target di kiri, semut di kanan.
+        let m = MapData::parse(
+            r#"{"colliders":[{"x":0,"z":0,"hw":0.5,"hd":10,"c":1,"s":0}],"boxes":[],"bases":[],"boss":{"x":0,"z":0}}"#,
+        )
+        .unwrap();
+        let mut dist = Vec::new();
+        m.flow_field(MapData::nav_index(-5.0, 0.0).unwrap(), &mut dist);
+        assert!(!m.clear_line(5.0, 0.0, -5.0, 0.0));
+        let (ux, uz) = m.steer(5.0, 0.0, -5.0, 0.0, -10.0, 0.0, 10.0, &dist);
+        assert!(uz.abs() > 0.5, "harus belok memutari dinding: {ux},{uz}");
+    }
+}

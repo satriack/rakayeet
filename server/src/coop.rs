@@ -1,0 +1,2095 @@
+//! Simulasi co-op satu room: pemain, semut, kapten, ratu, kotak hadiah, kastil.
+//! Port dari `step()`, `strike()`, `fire()`, `hurt()`, `hurtP()`, `hitBox()` di rakayeet.html.
+//!
+//! Server yang menentukan semuanya: posisi pemain dihitung dari input, damage ke semut
+//! dijumlahkan dari semua pemain (HP semut satu angka di server), kastil/ratu sama untuk
+//! seluruh room. Client hanya mengirim input dan menggambar hasil.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use bytes::{BufMut, Bytes, BytesMut};
+use tokio::sync::mpsc::{self, error::TrySendError};
+
+use crate::{
+    game::sanitize_name,
+    map::{map, BoxKind, MapData},
+    protocol::{self, angle_to_u16, pos_to_i16},
+};
+
+const HERO_RAD: f32 = 0.6;
+const HERO_MAX_HP: f32 = 1000.0;
+const DASH_CD: f32 = 5.0;
+const CAP_GIVEUP: f32 = 34.0;
+const CAP_LEASH: f32 = 70.0;
+const MAX_ALIVE: usize = 170;
+const WORLD_LIMIT: f32 = 110.0;
+/// Musuh dalam radius ini (m) dikirim di WORLD; kamera melihat ±45 m.
+const VIEW_RADIUS: f32 = 60.0;
+/// Musuh yang tidak berubah tetap dikirim ulang tiap N tick (1 detik).
+const KEYFRAME_TICKS: u32 = 20;
+/// MINIMAP (semua musuh, ringkas) tiap N tick (2×/detik).
+const MINIMAP_TICKS: u32 = 10;
+const ENEMY_BYTES: usize = 11;
+/// Input dianggap basi (gerak & serang berhenti) kalau tidak diperbarui selama ini:
+/// tab di latar belakang / koneksi tersendat tidak boleh membuat karakter jalan sendiri.
+const STALE_INPUT_S: f32 = 0.25;
+
+// ---------- tabel senjata (sama dengan rakayeet.html) ----------
+
+#[derive(Debug, Clone, Copy)]
+struct Move {
+    d: f32,
+    r: f32,
+    a: f32,
+    off: f32,
+    dmg: f32,
+    kb: f32,
+    up: f32,
+    lu: f32,
+    ht: &'static [f32],
+}
+
+const HT: &[f32] = &[0.55];
+
+const fn mv(d: f32, r: f32, a: f32, dmg: f32, kb: f32, up: f32, lu: f32) -> Move {
+    Move {
+        d,
+        r,
+        a,
+        off: 0.0,
+        dmg,
+        kb,
+        up,
+        lu,
+        ht: HT,
+    }
+}
+
+const MOVES: [[Move; 4]; 4] = [
+    // tombak: tebasan, tusukan, tusukan menerjang, putaran
+    [
+        mv(0.2, 4.0, 0.611, 20.0, 5.0, 0.0, 10.0),
+        mv(0.2, 4.3, 0.8, 20.0, 5.0, 0.0, 10.0),
+        mv(0.32, 4.4, 0.436, 32.0, 9.0, 0.0, 20.0),
+        mv(0.5, 3.8, -1.0, 46.0, 13.0, 9.0, 2.0),
+    ],
+    // pedang
+    [
+        mv(0.18, 3.2, 0.1, 19.0, 5.0, 0.0, 4.0),
+        mv(0.18, 3.2, 0.1, 19.0, 5.0, 0.0, 4.0),
+        mv(0.26, 3.4, 0.2, 26.0, 6.0, 7.0, 3.0),
+        mv(0.38, 3.7, -1.0, 42.0, 10.0, 0.0, 24.0),
+    ],
+    // gada
+    [
+        mv(0.34, 3.0, 0.35, 30.0, 10.0, 0.0, 2.5),
+        mv(0.34, 3.0, 0.35, 30.0, 10.0, 0.0, 2.5),
+        mv(0.44, 3.0, 0.35, 44.0, 12.0, 0.0, 3.0),
+        Move {
+            off: 2.2,
+            ht: &[0.3],
+            ..mv(0.66, 4.2, -1.0, 64.0, 15.0, 10.0, 7.0)
+        },
+    ],
+    // kapak
+    [
+        mv(0.36, 3.5, 0.175, 32.0, 8.0, 0.0, 3.0),
+        mv(0.36, 3.5, 0.175, 32.0, 8.0, 0.0, 3.0),
+        mv(0.45, 4.0, -1.0, 40.0, 10.0, 0.0, 5.0),
+        Move {
+            ht: &[0.4],
+            ..mv(0.6, 3.2, 0.45, 76.0, 14.0, 8.0, 6.0)
+        },
+    ],
+];
+
+const TMUL: [f32; 6] = [0.7, 1.0, 1.2, 1.45, 1.75, 2.1];
+const REC: [f32; 6] = [0.6, 0.5, 0.42, 0.34, 0.26, 0.18];
+const GAP: [f32; 6] = [0.25, 0.2, 0.16, 0.12, 0.08, 0.05];
+const BOW_DMG: [f32; 6] = [28.0, 40.0, 55.0, 72.0, 92.0, 115.0];
+const BOW_L: [f32; 6] = [9.5, 11.0, 12.5, 14.0, 15.5, 17.0];
+const BOW_W: [f32; 6] = [1.0, 1.2, 1.3, 1.4, 1.5, 1.6];
+const BOW_CD: [f32; 6] = [0.7, 0.6, 0.55, 0.5, 0.45, 0.4];
+const GUN_DMG: [f32; 6] = [3.5, 5.0, 6.5, 8.0, 10.0, 12.5];
+const GUN_L: [f32; 6] = [6.0, 7.0, 8.0, 9.0, 10.0, 11.0];
+const GUN_W: [f32; 6] = [0.9, 1.0, 1.0, 1.1, 1.1, 1.2];
+const GUN_R: [f32; 6] = [1.7, 2.0, 2.3, 2.6, 2.9, 3.2];
+const GUN_TK: f32 = 0.08;
+const BOW: u8 = 4;
+const GUN: u8 = 5;
+
+/// Gerakan combo ke-`i` untuk senjata `ci` tingkat `ti` (port `setWeapon`).
+fn combo_move(ci: u8, ti: u8, i: usize) -> Move {
+    let base = MOVES[ci.min(3) as usize][i];
+    let plastic = ti == 0;
+    Move {
+        dmg: base.dmg * TMUL[ti as usize],
+        d: base.d * if plastic { 1.1 } else { 1.0 },
+        r: base.r * if plastic { 0.9 } else { 1.0 },
+        kb: base.kb * if plastic { 0.6 } else { 1.0 },
+        ..base
+    }
+}
+
+// ---------- musuh ----------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Sol,
+    Cap,
+    Boss,
+}
+
+struct Stats {
+    hp: f32,
+    dmg: f32,
+    spd: f32,
+    rad: f32,
+    rng: f32,
+    ag: f32,
+}
+
+fn stats(k: Kind) -> Stats {
+    match k {
+        Kind::Sol => Stats {
+            hp: 40.0,
+            dmg: 6.0,
+            spd: 4.6,
+            rad: 0.6,
+            rng: 1.9,
+            ag: 26.0,
+        },
+        Kind::Cap => Stats {
+            hp: 340.0,
+            dmg: 30.0,
+            spd: 5.0,
+            rad: 0.95,
+            rng: 2.8,
+            ag: 30.0,
+        },
+        Kind::Boss => Stats {
+            hp: 2600.0,
+            dmg: 48.0,
+            spd: 5.5,
+            rad: 1.7,
+            rng: 4.2,
+            ag: 999.0,
+        },
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum St {
+    Idle,
+    Wind,
+    Charge,
+}
+
+struct Enemy {
+    id: u16,
+    kind: Kind,
+    x: f32,
+    z: f32,
+    vx: f32,
+    vz: f32,
+    y: f32,
+    vy: f32,
+    hp: f32,
+    yaw: f32,
+    cd: f32,
+    st: St,
+    wt: f32,
+    stun: f32,
+    hit_t: f32,
+    home: (f32, f32),
+    dead: bool,
+    dead_t: f32,
+    chg: f32,
+    mv: bool,
+    slow_t: f32,
+    hunt: bool,
+    chase: bool,
+    ret: bool,
+    cx: f32,
+    cz: f32,
+    hit_c: bool,
+    /// Kastil yang dijaga (khusus kapten).
+    base: Option<usize>,
+}
+
+// ---------- pemain ----------
+
+/// Tombol yang ditekan sejak input terakhir.
+pub mod press {
+    pub const ATTACK: u8 = 1;
+    pub const MUSOU: u8 = 2;
+    pub const DASH: u8 = 4;
+}
+
+struct Hero {
+    id: u16,
+    name: String,
+    out: mpsc::Sender<Bytes>,
+    x: f32,
+    z: f32,
+    fx: f32,
+    fz: f32,
+    hp: f32,
+    dead: bool,
+    ci: u8,
+    ti: u8,
+    combo: i8,
+    atk_t: f32,
+    hit_n: usize,
+    queued: bool,
+    rec_t: f32,
+    buf_j: bool,
+    dash_t: f32,
+    dash_cd: f32,
+    dash_hit: HashSet<u16>,
+    mus_t: f32,
+    mus_tick: f32,
+    fire_t: f32,
+    sh_cd: f32,
+    gun_t: f32,
+    dmg_t: f32,
+    def_t: f32,
+    musou: f32,
+    moving: bool,
+    // input terakhir dari client
+    in_mx: f32,
+    in_mz: f32,
+    in_attack: bool,
+    in_press: u8,
+    last_seq: u16,
+    /// Waktu game saat input terakhir diterima.
+    input_at: f32,
+    /// Musuh yang sudah dikirim ke pemain ini: isi terakhir & tick kirim (untuk lewati yang tidak berubah).
+    sent: HashMap<u16, ([u8; ENEMY_BYTES], u32)>,
+    /// Koneksi putus; karakter ditahan sementara menunggu kembali.
+    away: bool,
+    /// Penghitung (wrapping) untuk efek di layar pemain lain.
+    shots: u8,
+    strikes: u8,
+    // statistik
+    kills: u32,
+    damage: f32,
+}
+
+impl Hero {
+    fn dmg_mul(&self) -> f32 {
+        if self.dmg_t > 0.0 {
+            1.05
+        } else {
+            1.0
+        }
+    }
+
+    fn anim(&self) -> u8 {
+        if self.dead {
+            4
+        } else if self.mus_t > 0.0 {
+            3
+        } else if self.dash_t > 0.0 {
+            2
+        } else if self.combo >= 0 {
+            5
+        } else if self.fire_t > 0.0 {
+            6
+        } else if self.moving {
+            1
+        } else {
+            0
+        }
+    }
+}
+
+struct PrizeState {
+    hp: u8,
+    open: bool,
+}
+
+#[derive(Default)]
+struct Flow {
+    cell: Option<usize>,
+    t: f32,
+    dist: Vec<i32>,
+}
+
+/// Event ke semua pemain di room.
+pub mod event {
+    pub const CASTLE_TAKEN: u8 = 1;
+    pub const BOSS_SPAWNED: u8 = 2;
+    pub const WIN: u8 = 3;
+    pub const LOSE: u8 = 4;
+    pub const PLAYER_DOWN: u8 = 5;
+}
+
+/// Hasil kotak hadiah.
+pub mod prize {
+    pub const HEAL20: u8 = 0;
+    pub const HEAL10: u8 = 1;
+    pub const ATTACK_UP: u8 = 2;
+    pub const DEFENSE_UP: u8 = 3;
+}
+
+pub struct Sim {
+    map: &'static MapData,
+    dt: f32,
+    tick: u32,
+    time: f32,
+    rng: u64,
+    heroes: BTreeMap<u16, Hero>,
+    enemies: Vec<Enemy>,
+    next_enemy: u16,
+    prizes: Vec<PrizeState>,
+    taken: Vec<bool>,
+    base_init: Vec<u32>,
+    base_spawn_t: Vec<f32>,
+    boss_id: Option<u16>,
+    boss_dead: bool,
+    boss_spawn_t: f32,
+    ko: u32,
+    /// (sisa detik, menang?) sebelum event akhir dikirim.
+    ending: Option<(f32, bool)>,
+    ended: bool,
+    flows: HashMap<u16, Flow>,
+    /// Grid pemisah semut, dipakai ulang tiap tick (hindari alokasi).
+    sep_grid: HashMap<i64, Vec<usize>>,
+    pending: Vec<Bytes>,
+}
+
+fn lerp_angle(a: f32, b: f32, k: f32) -> f32 {
+    use std::f32::consts::{PI, TAU};
+    let d = ((b - a + PI) % TAU + TAU) % TAU - PI;
+    a + d * k
+}
+
+impl Sim {
+    pub fn new(tick_rate: u8, seed: u64) -> Self {
+        let map = map();
+        let mut sim = Sim {
+            map,
+            dt: 1.0 / tick_rate as f32,
+            tick: 0,
+            time: 0.0,
+            rng: seed | 1,
+            heroes: BTreeMap::new(),
+            enemies: Vec::new(),
+            next_enemy: 0,
+            prizes: map
+                .boxes
+                .iter()
+                .map(|_| PrizeState { hp: 5, open: false })
+                .collect(),
+            taken: vec![false; map.bases.len()],
+            base_init: vec![0; map.bases.len()],
+            base_spawn_t: vec![10.0; map.bases.len()],
+            boss_id: None,
+            boss_dead: false,
+            boss_spawn_t: 10.0,
+            ko: 0,
+            ending: None,
+            ended: false,
+            flows: HashMap::new(),
+            sep_grid: HashMap::new(),
+            pending: Vec::new(),
+        };
+        sim.populate();
+        sim
+    }
+
+    /// Port `reset()`: 22 semut + 1 kapten per kastil, 30 semut di tengah.
+    fn populate(&mut self) {
+        for b in 0..self.map.bases.len() {
+            let (bx, bz) = (self.map.bases[b].x, self.map.bases[b].z);
+            self.base_init[b] = 22;
+            for _ in 0..22 {
+                let (x, z) = (
+                    bx + (self.rand() - 0.5) * 26.0,
+                    bz + (self.rand() - 0.5) * 26.0,
+                );
+                self.spawn(Kind::Sol, x, z, (bx, bz));
+            }
+            let cap = self.spawn(Kind::Cap, bx, bz - 2.0, (bx, bz));
+            self.enemy_mut(cap).base = Some(b);
+        }
+        for _ in 0..30 {
+            let (x, z) = ((self.rand() - 0.5) * 16.0, 30.0 - self.rand() * 40.0);
+            self.spawn(Kind::Sol, x, z, (x, z));
+        }
+    }
+
+    fn rand(&mut self) -> f32 {
+        let mut x = self.rng;
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        self.rng = x;
+        (x >> 40) as f32 / (1u64 << 24) as f32
+    }
+
+    fn spawn(&mut self, kind: Kind, x: f32, z: f32, home: (f32, f32)) -> u16 {
+        self.next_enemy = self.next_enemy.wrapping_add(1).max(1);
+        let id = self.next_enemy;
+        let s = stats(kind);
+        let (yaw, cd) = (self.rand() * 6.0, self.rand() * 2.0);
+        self.enemies.push(Enemy {
+            id,
+            kind,
+            x,
+            z,
+            vx: 0.0,
+            vz: 0.0,
+            y: 0.0,
+            vy: 0.0,
+            hp: s.hp,
+            yaw,
+            cd,
+            st: St::Idle,
+            wt: 0.0,
+            stun: 0.0,
+            hit_t: 0.0,
+            home,
+            dead: false,
+            dead_t: 0.0,
+            chg: 4.0,
+            mv: false,
+            slow_t: 0.0,
+            hunt: false,
+            chase: false,
+            ret: false,
+            cx: 0.0,
+            cz: 0.0,
+            hit_c: false,
+            base: None,
+        });
+        id
+    }
+
+    fn enemy_mut(&mut self, id: u16) -> &mut Enemy {
+        self.enemies
+            .iter_mut()
+            .find(|e| e.id == id)
+            .expect("musuh ada")
+    }
+
+    pub fn player_count(&self) -> usize {
+        self.heroes.len()
+    }
+
+    pub fn alive_enemies(&self) -> usize {
+        self.enemies.iter().filter(|e| !e.dead).count()
+    }
+
+    pub fn queue(&mut self, msg: Bytes) {
+        self.pending.push(msg);
+    }
+
+    pub fn take_pending(&mut self) -> Vec<Bytes> {
+        std::mem::take(&mut self.pending)
+    }
+
+    /// Semua pemain mulai di depan gerbang selatan (posisi awal single-player), sedikit bergeser.
+    pub fn join(&mut self, id: u16, raw_name: &str, out: mpsc::Sender<Bytes>, token: u64) {
+        let name = sanitize_name(raw_name, id);
+        let slot = self.heroes.len() as f32;
+        let _ = out.try_send(protocol::welcome_coop(id, token));
+        for (&other, h) in &self.heroes {
+            let _ = out.try_send(protocol::player_info(other, &h.name));
+        }
+        self.pending.push(protocol::player_info(id, &name));
+        self.heroes.insert(
+            id,
+            Hero {
+                id,
+                name,
+                out,
+                x: (slot - 1.5) * 2.0,
+                z: 64.0,
+                fx: 0.0,
+                fz: -1.0,
+                hp: HERO_MAX_HP,
+                dead: false,
+                ci: 0,
+                ti: 1,
+                combo: -1,
+                atk_t: 0.0,
+                hit_n: 0,
+                queued: false,
+                rec_t: 0.0,
+                buf_j: false,
+                dash_t: 0.0,
+                dash_cd: 0.0,
+                dash_hit: HashSet::new(),
+                mus_t: 0.0,
+                mus_tick: 0.0,
+                fire_t: 0.0,
+                sh_cd: 0.0,
+                gun_t: 0.0,
+                dmg_t: 0.0,
+                def_t: 0.0,
+                musou: 0.0,
+                moving: false,
+                in_mx: 0.0,
+                in_mz: 0.0,
+                in_attack: false,
+                in_press: 0,
+                last_seq: 0,
+                input_at: 0.0,
+                sent: HashMap::new(),
+                away: false,
+                shots: 0,
+                strikes: 0,
+                kills: 0,
+                damage: 0.0,
+            },
+        );
+    }
+
+    /// Koneksi putus: karakter tetap di dunia (diam, masih bisa diserang) sampai kembali
+    /// atau dikeluarkan lobby setelah masa tenggang.
+    pub fn detach(&mut self, id: u16) {
+        if let Some(h) = self.heroes.get_mut(&id) {
+            h.away = true;
+            h.in_mx = 0.0;
+            h.in_mz = 0.0;
+            h.in_attack = false;
+            h.in_press = 0;
+        }
+    }
+
+    /// Pasang koneksi baru ke karakter lama. Pemain menerima WELCOME, nama semua pemain,
+    /// lalu `extra` (mis. GAME_START) sebelum WORLD berikutnya.
+    pub fn reattach(
+        &mut self,
+        id: u16,
+        out: mpsc::Sender<Bytes>,
+        token: u64,
+        extra: Option<Bytes>,
+    ) -> bool {
+        if !self.heroes.contains_key(&id) {
+            return false;
+        }
+        let _ = out.try_send(protocol::welcome_coop(id, token));
+        for (&other, o) in &self.heroes {
+            let _ = out.try_send(protocol::player_info(other, &o.name));
+        }
+        if let Some(m) = extra {
+            let _ = out.try_send(m);
+        }
+        let h = self.heroes.get_mut(&id).expect("ada");
+        h.out = out;
+        h.away = false;
+        h.sent.clear();
+        tracing::info!(id, "pemain kembali");
+        true
+    }
+
+    pub fn leave(&mut self, id: u16) {
+        if let Some(h) = self.heroes.remove(&id) {
+            tracing::info!(id, name = %h.name, kills = h.kills, damage = h.damage as u32, "pemain keluar");
+            self.flows.remove(&id);
+            self.pending.push(protocol::leave(id));
+        }
+    }
+
+    /// Input terbaru. `presses` di-OR sampai dipakai tick berikutnya supaya tekanan singkat tidak hilang.
+    pub fn control(&mut self, id: u16, seq: u16, mx: i8, mz: i8, attack: bool, presses: u8) {
+        let Some(h) = self.heroes.get_mut(&id).filter(|h| !h.away) else {
+            return;
+        };
+        let (mut x, mut z) = (mx.max(-127) as f32 / 127.0, mz.max(-127) as f32 / 127.0);
+        let l = x.hypot(z);
+        if l > 1.0 {
+            x /= l;
+            z /= l;
+        }
+        h.in_mx = x;
+        h.in_mz = z;
+        h.in_attack = attack;
+        h.in_press |= presses;
+        h.last_seq = seq;
+        h.input_at = self.time;
+    }
+
+    pub fn set_weapon(&mut self, id: u16, ci: u8, ti: u8) {
+        let Some(h) = self.heroes.get_mut(&id) else {
+            return;
+        };
+        if ci < 6 && ti < 6 && (h.ci, h.ti) != (ci, ti) {
+            h.ci = ci;
+            h.ti = ti;
+            h.combo = -1;
+        }
+    }
+
+    pub fn is_over(&self) -> bool {
+        self.ended
+    }
+
+    #[cfg(test)]
+    pub fn force_end_for_test(&mut self) {
+        self.ended = true;
+    }
+
+    // ================= tick =================
+
+    pub fn step(&mut self) -> Vec<Bytes> {
+        let dt = self.dt;
+        self.time += dt;
+        self.tick = self.tick.wrapping_add(1);
+
+        let ids: Vec<u16> = self.heroes.keys().copied().collect();
+        for id in ids {
+            let mut h = self.heroes.remove(&id).expect("pemain ada");
+            self.step_hero(&mut h, dt);
+            self.heroes.insert(id, h);
+        }
+
+        self.update_flows(dt);
+        self.spawn_waves(dt);
+        self.separate();
+        self.step_enemies(dt);
+        for e in self.enemies.iter_mut().filter(|e| !e.dead) {
+            let r = stats(e.kind).rad;
+            self.map.solid(&mut e.x, &mut e.z, r);
+            box_solid(self.map, &self.prizes, &mut e.x, &mut e.z, r);
+        }
+        self.check_end(dt);
+
+        if self.tick.is_multiple_of(MINIMAP_TICKS) {
+            let m = self.minimap();
+            self.pending.push(m);
+        }
+        std::mem::take(&mut self.pending)
+    }
+
+    fn step_hero(&mut self, h: &mut Hero, dt: f32) {
+        if self.time - h.input_at > STALE_INPUT_S {
+            h.in_mx = 0.0;
+            h.in_mz = 0.0;
+            h.in_attack = false;
+        }
+        let (mut mx, mut mz) = (h.in_mx, h.in_mz);
+        let ml = mx.hypot(mz);
+        if ml > 1.0 {
+            mx /= ml;
+            mz /= ml;
+        }
+        let moving = ml > 0.15 && !h.dead;
+        let mut presses = std::mem::take(&mut h.in_press);
+        let mut attack_held = h.in_attack;
+        if h.dead {
+            presses = 0;
+            attack_held = false;
+        }
+        let pressed = |b: u8| presses & b != 0;
+
+        h.dash_cd -= dt;
+        if pressed(press::DASH) && h.dash_cd <= 0.0 && h.mus_t <= 0.0 {
+            h.dash_t = 0.24;
+            h.dash_hit.clear();
+            h.dash_cd = DASH_CD;
+            h.combo = -1;
+            h.atk_t = 0.0;
+            if moving {
+                h.fx = mx / ml;
+                h.fz = mz / ml;
+            }
+        }
+        if pressed(press::MUSOU) && h.musou >= 100.0 && h.mus_t <= 0.0 {
+            h.mus_t = 2.0;
+            h.mus_tick = 0.0;
+            h.musou = 0.0;
+            h.combo = -1;
+            h.atk_t = 0.0;
+        }
+        let melee = h.ci < BOW;
+        if !melee {
+            if (attack_held || pressed(press::ATTACK)) && h.dash_t <= 0.0 && h.mus_t <= 0.0 {
+                self.fire(h, dt, moving);
+            } else {
+                h.fire_t = (h.fire_t - dt).max(0.0);
+            }
+        } else if (pressed(press::ATTACK) || h.buf_j) && h.dash_t <= 0.0 && h.mus_t <= 0.0 {
+            if h.rec_t > 0.0 {
+                if pressed(press::ATTACK) {
+                    h.buf_j = true;
+                }
+            } else if h.combo < 0 {
+                h.buf_j = false;
+                h.combo = 0;
+                h.atk_t = combo_move(h.ci, h.ti, 0).d;
+                h.hit_n = 0;
+                h.queued = false;
+            } else {
+                h.queued = true;
+            }
+        }
+        h.sh_cd -= dt;
+        h.rec_t -= dt;
+
+        let mut sp = 9.0;
+        h.moving = false;
+        if h.dash_t > 0.0 {
+            h.dash_t -= dt;
+            h.x += h.fx * 24.0 * dt;
+            h.z += h.fz * 24.0 * dt;
+            sp = 0.0;
+            for i in 0..self.enemies.len() {
+                let e = &self.enemies[i];
+                if e.dead || h.dash_hit.contains(&e.id) {
+                    continue;
+                }
+                let (dx, dz) = (e.x - h.x, e.z - h.z);
+                let d = nz(dx.hypot(dz));
+                if d < HERO_RAD + stats(e.kind).rad + 0.5 {
+                    h.dash_hit.insert(e.id);
+                    let dmg = 10.0 * h.dmg_mul();
+                    if self.hurt(i, h, dmg, dx / d, dz / d, 3.0, 0.0, false) {
+                        let e = &mut self.enemies[i];
+                        e.stun = e.stun.min(if e.kind == Kind::Boss { 0.06 } else { 0.2 });
+                    }
+                }
+            }
+        } else if h.mus_t > 0.0 {
+            sp = 4.0;
+        } else if h.combo >= 0 {
+            sp = 0.0;
+        } else if h.fire_t > 0.0 {
+            sp = if h.ci == GUN { 4.5 } else { 2.0 };
+        }
+        if moving && sp > 0.0 {
+            h.x += mx * sp * dt;
+            h.z += mz * sp * dt;
+            h.fx = mx / ml;
+            h.fz = mz / ml;
+            h.moving = true;
+        }
+
+        if h.combo >= 0 {
+            let c = combo_move(h.ci, h.ti, h.combo as usize);
+            if moving && h.atk_t > c.d * 0.7 {
+                h.fx = mx / ml;
+                h.fz = mz / ml;
+            }
+            h.atk_t -= dt;
+            if h.atk_t > c.d * 0.4 {
+                h.x += h.fx * c.lu * dt;
+                h.z += h.fz * c.lu * dt;
+            }
+            while h.hit_n < c.ht.len() && h.atk_t < c.d * c.ht[h.hit_n] {
+                h.hit_n += 1;
+                self.strike(h, &c);
+            }
+            if h.atk_t <= 0.0 && (h.combo == 3 || h.atk_t <= -GAP[h.ti as usize]) {
+                if h.queued && h.combo < 3 {
+                    h.combo += 1;
+                    h.atk_t = combo_move(h.ci, h.ti, h.combo as usize).d;
+                    h.hit_n = 0;
+                    h.queued = false;
+                } else {
+                    if h.combo == 3 {
+                        h.rec_t = REC[h.ti as usize];
+                    }
+                    h.combo = -1;
+                }
+            }
+        }
+
+        if h.mus_t > 0.0 {
+            h.mus_t -= dt;
+            h.mus_tick -= dt;
+            if h.mus_tick <= 0.0 {
+                h.mus_tick += 0.18;
+                h.mus_tick = h.mus_tick.max(0.0);
+                for i in 0..self.enemies.len() {
+                    let e = &self.enemies[i];
+                    let (dx, dz) = (e.x - h.x, e.z - h.z);
+                    let d = nz(dx.hypot(dz));
+                    if d < 7.5 {
+                        let dmg = if e.kind == Kind::Boss { 30.0 } else { 45.0 } * h.dmg_mul();
+                        self.hurt(i, h, dmg, dx / d, dz / d, 9.0, 6.0, false);
+                    }
+                }
+                for b in 0..self.prizes.len() {
+                    let p = self.map.boxes[b];
+                    if (p.x - h.x).hypot(p.z - h.z) < 7.5 {
+                        self.hit_box(b, h);
+                    }
+                }
+            }
+        }
+
+        h.x = h.x.clamp(-WORLD_LIMIT, WORLD_LIMIT);
+        h.z = h.z.clamp(-WORLD_LIMIT, WORLD_LIMIT);
+        self.map.solid(&mut h.x, &mut h.z, HERO_RAD);
+        box_solid(self.map, &self.prizes, &mut h.x, &mut h.z, HERO_RAD);
+        h.dmg_t -= dt;
+        h.def_t -= dt;
+    }
+
+    /// Port `strike()`: serangan jarak dekat (kipas atau lingkaran).
+    fn strike(&mut self, h: &mut Hero, c: &Move) {
+        h.strikes = h.strikes.wrapping_add(1);
+        let sp = c.a.sin();
+        let (cx, cz) = (h.x + h.fx * c.off, h.z + h.fz * c.off);
+        let circle = c.a <= -0.99;
+        let (fx, fz) = (h.fx, h.fz);
+        let inside = |x: f32, z: f32, rad: f32| {
+            let (dx, dz) = (x - cx, z - cz);
+            let d = nz(dx.hypot(dz));
+            d < c.r + rad && (circle || d < 1.3 || (dx * fx + dz * fz) / d > sp)
+        };
+        for i in 0..self.enemies.len() {
+            let e = &self.enemies[i];
+            if e.dead || !inside(e.x, e.z, stats(e.kind).rad) {
+                continue;
+            }
+            let (dx, dz) = (e.x - cx, e.z - cz);
+            let d = nz(dx.hypot(dz));
+            self.hurt(i, h, c.dmg * h.dmg_mul(), dx / d, dz / d, c.kb, c.up, false);
+        }
+        for b in 0..self.prizes.len() {
+            let p = self.map.boxes[b];
+            if !self.prizes[b].open && inside(p.x, p.z, 0.9) {
+                self.hit_box(b, h);
+            }
+        }
+    }
+
+    /// Port `fire()` + `aimAt()`: panah & gatling.
+    fn fire(&mut self, h: &mut Hero, dt: f32, moving: bool) {
+        let ti = h.ti as usize;
+        if !moving {
+            let range = if h.ci == BOW {
+                BOW_L[ti]
+            } else {
+                GUN_L[ti] + GUN_R[ti]
+            };
+            let nearest = self
+                .enemies
+                .iter()
+                .filter(|e| !e.dead)
+                .map(|e| ((e.x - h.x).hypot(e.z - h.z), e.x, e.z))
+                .filter(|(d, ..)| *d < range)
+                .min_by(|a, b| a.0.total_cmp(&b.0));
+            if let Some((d, ex, ez)) = nearest {
+                let d = nz(d);
+                h.fx = (ex - h.x) / d;
+                h.fz = (ez - h.z) / d;
+            }
+        }
+        if h.ci == BOW {
+            if h.sh_cd > 0.0 {
+                return;
+            }
+            h.sh_cd = BOW_CD[ti];
+            h.fire_t = 0.3;
+            h.shots = h.shots.wrapping_add(1);
+            self.area_hit(h, BOW_DMG[ti], BOW_L[ti], BOW_W[ti], 0.0, 5.0);
+        } else {
+            h.fire_t = 0.15;
+            h.gun_t -= dt;
+            if h.gun_t < -GUN_TK {
+                h.gun_t = 0.0;
+            }
+            while h.gun_t <= 0.0 {
+                h.gun_t += GUN_TK;
+                h.shots = h.shots.wrapping_add(1);
+                self.area_hit(h, GUN_DMG[ti], GUN_L[ti], GUN_W[ti], GUN_R[ti], 1.5);
+            }
+        }
+    }
+
+    /// Port `areaHit()` + `inArea()`: persegi panjang di depan pemain (+ lingkaran ujung).
+    fn area_hit(&mut self, h: &mut Hero, dmg: f32, len: f32, wid: f32, rr: f32, kb: f32) {
+        let (px, pz, fx, fz) = (h.x, h.z, h.fx, h.fz);
+        let in_area = |x: f32, z: f32, rad: f32| {
+            let (dx, dz) = (x - px, z - pz);
+            let al = dx * fx + dz * fz;
+            let sd = (dx * fz - dz * fx).abs();
+            if al > -rad && al < len + rad && sd < wid / 2.0 + rad {
+                return true;
+            }
+            rr > 0.0 && (x - px - fx * len).hypot(z - pz - fz * len) < rr + rad
+        };
+        let dmg = dmg * h.dmg_mul();
+        for i in 0..self.enemies.len() {
+            let e = &self.enemies[i];
+            if !e.dead && in_area(e.x, e.z, stats(e.kind).rad) {
+                self.hurt(i, h, dmg, fx, fz, kb, 0.0, true);
+            }
+        }
+        for b in 0..self.prizes.len() {
+            let p = self.map.boxes[b];
+            if !self.prizes[b].open && in_area(p.x, p.z, 0.9) {
+                self.hit_box(b, h);
+            }
+        }
+    }
+
+    /// Port `hurt()`: HP musuh satu angka di server, jadi damage dari beberapa pemain menumpuk.
+    #[allow(clippy::too_many_arguments)]
+    fn hurt(
+        &mut self,
+        i: usize,
+        by: &mut Hero,
+        dmg: f32,
+        nx: f32,
+        nz_: f32,
+        kb: f32,
+        up: f32,
+        ranged: bool,
+    ) -> bool {
+        let e = &mut self.enemies[i];
+        if e.dead {
+            return false;
+        }
+        e.hp -= dmg;
+        e.hit_t = 0.12;
+        let res = match e.kind {
+            Kind::Boss => 0.25,
+            Kind::Cap => 0.6,
+            Kind::Sol => 1.0,
+        };
+        if ranged {
+            e.slow_t = 0.6;
+        } else {
+            e.vx = nx * kb * res * 0.5;
+            e.vz = nz_ * kb * res * 0.5;
+            if up > 0.0 && e.kind != Kind::Boss {
+                e.vy = up * res;
+            }
+            e.stun = if e.kind == Kind::Boss { 0.06 } else { 0.225 };
+            e.st = St::Idle;
+        }
+        by.damage += dmg;
+        if by.mus_t <= 0.0 {
+            by.musou = (by.musou + 1.6).min(100.0);
+        }
+        if e.hp > 0.0 {
+            return true;
+        }
+        e.dead = true;
+        e.dead_t = 1.1;
+        e.vy = e.vy.max(6.0);
+        e.vx *= 1.6;
+        e.vz *= 1.6;
+        let (kind, base, id) = (e.kind, e.base, e.id);
+        self.ko += 1;
+        by.kills += 1;
+        if let Some(b) = base {
+            self.take_base(b);
+        }
+        if kind == Kind::Boss && self.boss_id == Some(id) {
+            self.boss_dead = true;
+            if self.ending.is_none() {
+                self.ending = Some((1.6, true));
+            }
+        }
+        true
+    }
+
+    fn take_base(&mut self, b: usize) {
+        if self.taken[b] {
+            return;
+        }
+        self.taken[b] = true;
+        self.pending
+            .push(protocol::coop_event(event::CASTLE_TAKEN, b as u16));
+        tracing::info!(castle = b, "kastil direbut");
+        if self.taken.iter().all(|&t| t) {
+            self.spawn_boss();
+        }
+    }
+
+    /// Port `spawnBoss()`.
+    fn spawn_boss(&mut self) {
+        let (bx, bz) = (self.map.boss.x, self.map.boss.z);
+        let id = self.spawn(Kind::Boss, bx, bz + 4.0, (bx, bz));
+        self.boss_id = Some(id);
+        self.boss_spawn_t = 10.0;
+        for _ in 0..30 {
+            let (x, z) = (
+                bx + (self.rand() - 0.5) * 24.0,
+                bz + (self.rand() - 0.5) * 20.0,
+            );
+            let a = self.spawn(Kind::Sol, x, z, (bx, bz));
+            self.enemy_mut(a).hunt = true;
+        }
+        self.pending
+            .push(protocol::coop_event(event::BOSS_SPAWNED, id));
+        tracing::info!("ratu semut muncul");
+    }
+
+    /// Port `hitBox()`: buff untuk pemain yang membuka.
+    fn hit_box(&mut self, b: usize, h: &mut Hero) {
+        let p = &mut self.prizes[b];
+        if p.open {
+            return;
+        }
+        p.hp = p.hp.saturating_sub(1);
+        if p.hp > 0 {
+            return;
+        }
+        p.open = true;
+        let result = if self.map.boxes[b].kind == BoxKind::Heal {
+            h.hp = (h.hp + HERO_MAX_HP * 0.2).min(HERO_MAX_HP);
+            prize::HEAL20
+        } else {
+            match (self.rand() * 3.0) as u8 {
+                0 => {
+                    h.hp = (h.hp + HERO_MAX_HP * 0.1).min(HERO_MAX_HP);
+                    prize::HEAL10
+                }
+                1 => {
+                    h.dmg_t = 15.0;
+                    prize::ATTACK_UP
+                }
+                _ => {
+                    h.def_t = 10.0;
+                    prize::DEFENSE_UP
+                }
+            }
+        };
+        self.pending.push(protocol::box_open(b as u8, result, h.id));
+    }
+
+    fn update_flows(&mut self, dt: f32) {
+        self.flows.retain(|id, _| self.heroes.contains_key(id));
+        for (&id, h) in &self.heroes {
+            let f = self.flows.entry(id).or_default();
+            f.t -= dt;
+            if h.dead {
+                continue;
+            }
+            let Some(c) = MapData::nav_index(h.x, h.z) else {
+                continue;
+            };
+            if f.cell == Some(c) && f.t > 0.0 {
+                continue;
+            }
+            f.cell = Some(c);
+            f.t = 0.25;
+            self.map.flow_field(c, &mut f.dist);
+        }
+    }
+
+    /// Kastil yang kaptennya mati (dan sarang ratu setelah ratu mati) memunculkan semut tiap 10 detik.
+    fn spawn_waves(&mut self, dt: f32) {
+        let mut alive = self.alive_enemies();
+        let mut spots: Vec<(usize, f32, f32)> = Vec::new();
+        for b in 0..self.taken.len() {
+            if self.taken[b] {
+                self.base_spawn_t[b] -= dt;
+                if self.base_spawn_t[b] <= 0.0 {
+                    self.base_spawn_t[b] = 10.0;
+                    spots.push((
+                        self.base_init[b] as usize,
+                        self.map.bases[b].x,
+                        self.map.bases[b].z,
+                    ));
+                }
+            }
+        }
+        if self.boss_dead {
+            self.boss_spawn_t -= dt;
+            if self.boss_spawn_t <= 0.0 {
+                self.boss_spawn_t = 10.0;
+                spots.push((30, self.map.boss.x, self.map.boss.z));
+            }
+        }
+        for (init, bx, bz) in spots {
+            let n = ((init as f32 * 0.2).round() as usize).min(MAX_ALIVE.saturating_sub(alive));
+            for _ in 0..n {
+                let (x, z) = (
+                    bx + (self.rand() - 0.5) * 10.0,
+                    bz + (self.rand() - 0.5) * 10.0,
+                );
+                let id = self.spawn(Kind::Sol, x, z, (bx, bz));
+                self.enemy_mut(id).hunt = true;
+            }
+            alive += n;
+        }
+    }
+
+    /// Port "separation": semut tidak saling tumpuk.
+    fn separate(&mut self) {
+        let mut grid = std::mem::take(&mut self.sep_grid);
+        grid.retain(|_, v| !v.is_empty());
+        grid.values_mut().for_each(Vec::clear);
+        for (i, e) in self.enemies.iter().enumerate().filter(|(_, e)| !e.dead) {
+            let k = (e.x / 1.6).floor() as i64 * 1000 + (e.z / 1.6).floor() as i64;
+            grid.entry(k).or_default().push(i);
+        }
+        for cell in grid.values() {
+            for a in 0..cell.len() {
+                for b in a + 1..cell.len() {
+                    let (p, q) = (cell[a], cell[b]);
+                    let (dx, dz) = (
+                        self.enemies[q].x - self.enemies[p].x,
+                        self.enemies[q].z - self.enemies[p].z,
+                    );
+                    let d = nz(dx.hypot(dz));
+                    let m = stats(self.enemies[p].kind).rad + stats(self.enemies[q].kind).rad;
+                    if d < m {
+                        let f = (m - d) / d * 0.5;
+                        self.enemies[p].x -= dx * f;
+                        self.enemies[p].z -= dz * f;
+                        self.enemies[q].x += dx * f;
+                        self.enemies[q].z += dz * f;
+                    }
+                }
+            }
+        }
+        self.sep_grid = grid;
+    }
+
+    /// Port loop musuh. Target = pemain hidup terdekat.
+    fn step_enemies(&mut self, dt: f32) {
+        let k = |base: f32| 1.0 - (1.0 - base).powf(dt * 60.0);
+        let alive_heroes: Vec<(u16, f32, f32)> = self
+            .heroes
+            .iter()
+            .filter(|(_, h)| !h.dead)
+            .map(|(&id, h)| (id, h.x, h.z))
+            .collect();
+        let mut hits: Vec<(u16, f32)> = Vec::new();
+        let mut i = 0;
+        while i < self.enemies.len() {
+            let r1 = self.rand();
+            let r2 = self.rand();
+            let e = &mut self.enemies[i];
+            let s = stats(e.kind);
+            e.x += e.vx * dt;
+            e.z += e.vz * dt;
+            let fr = (-6.0 * dt).exp();
+            e.vx *= fr;
+            e.vz *= fr;
+            if e.y > 0.0 || e.vy > 0.0 {
+                e.y += e.vy * dt;
+                e.vy -= 26.0 * dt;
+                if e.y < 0.0 {
+                    e.y = 0.0;
+                    e.vy = 0.0;
+                }
+            }
+            e.hit_t -= dt;
+            e.mv = false;
+            e.slow_t -= dt;
+            if e.dead {
+                e.dead_t -= dt;
+                if e.dead_t <= 0.0 {
+                    self.enemies.swap_remove(i);
+                } else {
+                    i += 1;
+                }
+                continue;
+            }
+            i += 1;
+
+            let target = alive_heroes
+                .iter()
+                .map(|&(id, x, z)| (id, x, z, (x - e.x).hypot(z - e.z)))
+                .min_by(|a, b| a.3.total_cmp(&b.3));
+            e.cd -= dt;
+            e.stun -= dt;
+            for &(_, hx, hz) in &alive_heroes {
+                let (dx, dz) = (hx - e.x, hz - e.z);
+                let d = nz(dx.hypot(dz));
+                let md = HERO_RAD + s.rad;
+                if d < md {
+                    e.x -= dx / d * (md - d);
+                    e.z -= dz / d * (md - d);
+                }
+            }
+            if e.stun > 0.0 || e.y > 0.0 {
+                continue;
+            }
+            let (tid, tx, tz, d, dx, dz) = match target {
+                Some((id, x, z, _)) => {
+                    let (dx, dz) = (x - e.x, z - e.z);
+                    (Some(id), x, z, nz(dx.hypot(dz)), dx, dz)
+                }
+                None => (None, e.x, e.z, f32::INFINITY, 0.0, 1.0),
+            };
+            let face = |e: &mut Enemy, kk: f32| e.yaw = lerp_angle(e.yaw, dx.atan2(dz), k(kk));
+            let slow = if e.slow_t > 0.0 { 0.85 } else { 1.0 };
+
+            if e.st == St::Wind {
+                e.wt -= dt;
+                face(e, 0.08);
+                if e.wt <= 0.0 {
+                    if let Some(t) = tid {
+                        if d < s.rng + 0.6 {
+                            hits.push((t, s.dmg));
+                        }
+                    }
+                    e.st = St::Idle;
+                    e.cd = if e.kind == Kind::Sol {
+                        1.6 + r1 * 1.6
+                    } else {
+                        1.0
+                    };
+                }
+                continue;
+            }
+            if e.st == St::Charge {
+                e.wt -= dt;
+                e.x += e.cx * 16.0 * dt * slow;
+                e.z += e.cz * 16.0 * dt * slow;
+                e.mv = true;
+                if let Some(t) = tid {
+                    if d < 2.6 && !e.hit_c {
+                        e.hit_c = true;
+                        hits.push((t, 70.0));
+                    }
+                }
+                if e.wt <= 0.0 {
+                    e.st = St::Idle;
+                }
+                continue;
+            }
+            let hd = (e.x - e.home.0).hypot(e.z - e.home.1);
+            if e.kind == Kind::Boss && tid.is_some() {
+                e.chg -= dt;
+                if e.chg <= 0.0 && d > 4.0 && d < 20.0 {
+                    e.chg = 5.0 + r2 * 2.0;
+                    e.st = St::Charge;
+                    e.wt = 0.7;
+                    e.cx = dx / d;
+                    e.cz = dz / d;
+                    e.hit_c = false;
+                    e.yaw = dx.atan2(dz);
+                    continue;
+                }
+            }
+            if e.kind == Kind::Cap {
+                if e.ret {
+                    if hd < 3.0 {
+                        e.ret = false;
+                    }
+                } else if e.chase {
+                    if d > CAP_GIVEUP || hd > CAP_LEASH {
+                        e.chase = false;
+                        e.ret = true;
+                    }
+                } else if d < s.ag || (e.hunt && tid.is_some()) {
+                    e.chase = true;
+                }
+            }
+            let engaged = tid.is_some()
+                && if e.kind == Kind::Cap {
+                    e.chase
+                } else {
+                    d < s.ag || e.hunt
+                };
+            if engaged {
+                face(e, 0.15);
+                if d > s.rng {
+                    let spd = s.spd
+                        * if e.kind == Kind::Sol && d > 8.0 {
+                            1.0
+                        } else {
+                            0.8
+                        }
+                        * slow;
+                    let dist = tid
+                        .and_then(|t| self.flows.get(&t))
+                        .map_or(&[][..], |f| &f.dist[..]);
+                    let (ux, uz) = self.map.steer(e.x, e.z, tx, tz, dx, dz, d, dist);
+                    e.x += ux * spd * dt;
+                    e.z += uz * spd * dt;
+                    if (ux * dz - uz * dx).abs() > 0.3 * d {
+                        e.yaw = lerp_angle(e.yaw, ux.atan2(uz), k(0.2));
+                    }
+                    e.mv = true;
+                } else if e.cd <= 0.0 {
+                    e.st = St::Wind;
+                    e.wt = if e.kind == Kind::Boss { 0.55 } else { 0.45 };
+                }
+            } else if hd > 3.0 {
+                let (hx, hz) = (e.home.0 - e.x, e.home.1 - e.z);
+                let rs = if e.ret { 4.0 } else { 2.5 };
+                e.x += hx / hd * rs * dt;
+                e.z += hz / hd * rs * dt;
+                e.mv = true;
+                e.yaw = lerp_angle(e.yaw, hx.atan2(hz), k(0.1));
+            }
+        }
+        for (id, dmg) in hits {
+            self.hurt_hero(id, dmg);
+        }
+    }
+
+    /// Port `hurtP()`.
+    fn hurt_hero(&mut self, id: u16, dmg: f32) {
+        if self.ending.is_some() {
+            return;
+        }
+        let Some(h) = self.heroes.get_mut(&id) else {
+            return;
+        };
+        if h.dash_t > 0.0 || h.mus_t > 0.0 || h.dead {
+            return;
+        }
+        h.hp -= dmg * if h.def_t > 0.0 { 0.9 } else { 1.0 };
+        h.musou = (h.musou + dmg * 0.15).min(100.0);
+        if h.hp <= 0.0 {
+            h.hp = 0.0;
+            h.dead = true;
+            h.combo = -1;
+            h.fire_t = 0.0;
+            h.dash_t = 0.0;
+            self.pending
+                .push(protocol::coop_event(event::PLAYER_DOWN, id));
+            tracing::info!(id, "pemain tumbang");
+        }
+    }
+
+    /// Menang: ratu mati. Kalah: semua pemain tumbang.
+    fn check_end(&mut self, dt: f32) {
+        if self.ended {
+            return;
+        }
+        if self.ending.is_none() && !self.heroes.is_empty() && self.heroes.values().all(|h| h.dead)
+        {
+            self.ending = Some((2.0, false));
+        }
+        if let Some((t, win)) = self.ending.as_mut() {
+            *t -= dt;
+            if *t <= 0.0 {
+                let win = *win;
+                self.ended = true;
+                let kind = if win { event::WIN } else { event::LOSE };
+                self.pending.push(protocol::coop_event(
+                    kind,
+                    self.ko.min(u16::MAX as u32) as u16,
+                ));
+                tracing::info!(win, ko = self.ko, "permainan selesai");
+            }
+        }
+    }
+
+    /// Bagian WORLD yang sama untuk semua pemain: header + semua pemain.
+    fn world_prefix(&self) -> BytesMut {
+        let mut b = BytesMut::with_capacity(16 + self.heroes.len() * 19 + 64 * ENEMY_BYTES);
+        b.put_u8(protocol::s2c::WORLD);
+        b.put_u32(self.tick);
+        b.put_u16(self.ko.min(u16::MAX as u32) as u16);
+        let mut flags = 0u8;
+        for (i, &t) in self.taken.iter().enumerate().take(3) {
+            if t {
+                flags |= 1 << i;
+            }
+        }
+        if self.boss_id.is_some() {
+            flags |= 1 << 3;
+        }
+        if self.boss_dead {
+            flags |= 1 << 4;
+        }
+        b.put_u8(flags);
+        let boss_hp = self
+            .boss_id
+            .and_then(|id| self.enemies.iter().find(|e| e.id == id))
+            .map_or(0, |e| e.hp.max(0.0).round() as u16);
+        b.put_u16(boss_hp);
+        b.put_u8(self.heroes.len() as u8);
+        for (&id, h) in &self.heroes {
+            b.put_u16(id);
+            b.put_i16(pos_to_i16(h.x));
+            b.put_i16(pos_to_i16(h.z));
+            b.put_u16(angle_to_u16(h.fx.atan2(h.fz)));
+            b.put_u16(h.hp.max(0.0).round() as u16);
+            b.put_u8(h.anim());
+            b.put_u8(h.musou.clamp(0.0, 100.0) as u8);
+            let mut buffs = 0u8;
+            if h.dmg_t > 0.0 {
+                buffs |= 1;
+            }
+            if h.def_t > 0.0 {
+                buffs |= 2;
+            }
+            if h.away {
+                buffs |= 4;
+            }
+            b.put_u8(buffs);
+            b.put_u16(h.last_seq);
+            b.put_u8(h.ci << 4 | h.ti);
+            b.put_u8(if h.combo >= 0 { h.combo as u8 } else { 0xFF });
+            b.put_u8(h.shots);
+            b.put_u8(h.strikes);
+        }
+        b
+    }
+
+    /// Kirim WORLD ke tiap pemain (lihat README: WORLD 0x8A). Hanya musuh dalam
+    /// `VIEW_RADIUS`, dan yang tidak berubah sejak kiriman terakhir dilewati kecuali
+    /// sudah `KEYFRAME_TICKS`. Musuh yang keluar radius dilupakan, jadi saat masuk lagi
+    /// langsung terkirim. Mengembalikan jumlah pesan yang dibuang (antrean penuh).
+    pub fn send_snapshots(&mut self) -> usize {
+        let prefix = self.world_prefix().freeze();
+        let encoded: Vec<(u16, f32, f32, [u8; ENEMY_BYTES])> = self
+            .enemies
+            .iter()
+            .map(|e| (e.id, e.x, e.z, encode_enemy(e)))
+            .collect();
+        let tick = self.tick;
+        let mut dropped = 0;
+        for h in self.heroes.values_mut() {
+            let mut b = BytesMut::with_capacity(prefix.len() + 2 + 64 * ENEMY_BYTES);
+            b.put_slice(&prefix);
+            let count_at = b.len();
+            b.put_u16(0);
+            let mut count = 0u16;
+            let mut near: HashMap<u16, ([u8; ENEMY_BYTES], u32)> =
+                HashMap::with_capacity(h.sent.len() + 8);
+            for (id, x, z, bytes) in &encoded {
+                if (x - h.x).hypot(z - h.z) > VIEW_RADIUS {
+                    continue;
+                }
+                let send = match h.sent.get(id) {
+                    Some((last, at)) => last != bytes || tick.wrapping_sub(*at) >= KEYFRAME_TICKS,
+                    None => true,
+                };
+                if send {
+                    b.put_slice(bytes);
+                    count += 1;
+                    near.insert(*id, (*bytes, tick));
+                } else {
+                    near.insert(*id, h.sent[id]);
+                }
+            }
+            h.sent = near;
+            b[count_at..count_at + 2].copy_from_slice(&count.to_be_bytes());
+            if let Err(TrySendError::Full(_)) = h.out.try_send(b.freeze()) {
+                dropped += 1;
+            }
+        }
+        dropped
+    }
+
+    /// MINIMAP 0x8D: semua musuh hidup, ringkas: `n u16, n × (id u16, x i8, z i8, type u8)`.
+    fn minimap(&self) -> Bytes {
+        let alive: Vec<&Enemy> = self.enemies.iter().filter(|e| !e.dead).collect();
+        let mut b = BytesMut::with_capacity(3 + alive.len() * 5);
+        b.put_u8(protocol::s2c::MINIMAP);
+        b.put_u16(alive.len() as u16);
+        for e in alive {
+            b.put_u16(e.id);
+            b.put_i8(e.x.round().clamp(-128.0, 127.0) as i8);
+            b.put_i8(e.z.round().clamp(-128.0, 127.0) as i8);
+            b.put_u8(kind_code(e.kind));
+        }
+        b.freeze()
+    }
+
+    pub fn broadcast(&self, msgs: &[Bytes]) -> usize {
+        let mut dropped = 0;
+        for h in self.heroes.values() {
+            for m in msgs {
+                if let Err(TrySendError::Full(_)) = h.out.try_send(m.clone()) {
+                    dropped += 1;
+                }
+            }
+        }
+        dropped
+    }
+}
+
+fn kind_code(k: Kind) -> u8 {
+    match k {
+        Kind::Sol => 0,
+        Kind::Cap => 1,
+        Kind::Boss => 2,
+    }
+}
+
+/// Satu musuh di WORLD (11 byte, lihat README).
+fn encode_enemy(e: &Enemy) -> [u8; ENEMY_BYTES] {
+    let mut f = 0u8;
+    if e.mv {
+        f |= 1;
+    }
+    match e.st {
+        St::Wind => f |= 2,
+        St::Charge => f |= 4,
+        St::Idle => {}
+    }
+    if e.stun > 0.0 {
+        f |= 8;
+    }
+    if e.hit_t > 0.0 {
+        f |= 16;
+    }
+    if e.dead {
+        f |= 32;
+    }
+    let (id, x, z) = (
+        e.id.to_be_bytes(),
+        pos_to_i16(e.x).to_be_bytes(),
+        pos_to_i16(e.z).to_be_bytes(),
+    );
+    [
+        id[0],
+        id[1],
+        kind_code(e.kind),
+        x[0],
+        x[1],
+        z[0],
+        z[1],
+        (angle_to_u16(e.yaw) >> 8) as u8,
+        ((e.hp.max(0.0) / stats(e.kind).hp) * 255.0).round() as u8,
+        f,
+        (e.y * 20.0).clamp(0.0, 255.0) as u8,
+    ]
+}
+
+fn nz(d: f32) -> f32 {
+    if d == 0.0 {
+        0.01
+    } else {
+        d
+    }
+}
+
+/// Port `boxSolid()`: kotak hadiah yang belum terbuka ikut menghalangi.
+fn box_solid(map: &MapData, prizes: &[PrizeState], x: &mut f32, z: &mut f32, rad: f32) {
+    for (b, p) in map.boxes.iter().zip(prizes) {
+        if p.open {
+            continue;
+        }
+        let (dx, dz) = (*x - b.x, *z - b.z);
+        let d = dx.hypot(dz);
+        let m = 0.95 + rad;
+        if d < m {
+            let n = nz(d);
+            *x += dx / n * (m - d);
+            *z += dz / n * (m - d);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_melee_weapon_has_exactly_one_full_circle_move() {
+        for (w, moves) in MOVES.iter().enumerate() {
+            let full: Vec<_> = moves.iter().filter(|m| m.a <= -1.0).collect();
+            assert_eq!(full.len(), 1, "senjata {w} harus punya tepat 1 serangan 360°");
+        }
+        // lebar busur yang diminta: tombak #1 110°, #3 ±130°, kapak #1-2 ±160°, gada #3 = ayunan 139°
+        // strike(): kena kalau cos(sudut) > sin(a) → lebar kipas = 180° − 2·a(rad)
+        let deg = |a: f32| 180.0 - 2.0 * a.to_degrees();
+        assert!((deg(MOVES[0][0].a) - 110.0).abs() < 1.0);
+        assert!((deg(MOVES[0][2].a) - 130.0).abs() < 1.0);
+        assert!((deg(MOVES[3][0].a) - 160.0).abs() < 1.0);
+        assert!((deg(MOVES[3][1].a) - 160.0).abs() < 1.0);
+        assert_eq!(MOVES[2][2].a, MOVES[2][0].a);
+        assert_eq!(MOVES[2][2].off, 0.0);
+    }
+    use crate::protocol::s2c;
+
+    fn sim_with(n: u16) -> (Sim, Vec<mpsc::Receiver<Bytes>>) {
+        let mut s = Sim::new(20, 99);
+        let mut rxs = Vec::new();
+        for id in 1..=n {
+            let (tx, rx) = mpsc::channel(1024);
+            s.join(id, "p", tx, 0);
+            rxs.push(rx);
+        }
+        (s, rxs)
+    }
+
+    fn take(s: &mut Sim, id: u16) -> Hero {
+        s.heroes.remove(&id).unwrap()
+    }
+
+    fn kinds(rx: &mut mpsc::Receiver<Bytes>) -> Vec<Bytes> {
+        let mut v = Vec::new();
+        while let Ok(m) = rx.try_recv() {
+            v.push(m);
+        }
+        v
+    }
+
+    fn cap_index(s: &Sim, base: usize) -> usize {
+        s.enemies.iter().position(|e| e.base == Some(base)).unwrap()
+    }
+
+    /// id musuh di pesan WORLD terakhir untuk penerima ini.
+    fn world_enemy_ids(rx: &mut mpsc::Receiver<Bytes>) -> Vec<u16> {
+        let w = kinds(rx)
+            .into_iter()
+            .rev()
+            .find(|m| m[0] == s2c::WORLD)
+            .expect("WORLD");
+        let o = 11 + w[10] as usize * 19;
+        let n = u16::from_be_bytes([w[o], w[o + 1]]) as usize;
+        (0..n)
+            .map(|i| u16::from_be_bytes([w[o + 2 + i * 11], w[o + 3 + i * 11]]))
+            .collect()
+    }
+
+    fn frame(s: &mut Sim) {
+        let m = s.step();
+        s.broadcast(&m);
+        s.send_snapshots();
+    }
+
+    #[test]
+    fn world_only_contains_enemies_near_each_player() {
+        let (mut s, mut rxs) = sim_with(2);
+        s.heroes.get_mut(&1).unwrap().z = 100.0; // jauh di selatan
+        s.heroes.get_mut(&2).unwrap().x = -48.0; // di Kastil Barat
+        s.heroes.get_mut(&2).unwrap().z = 15.0;
+        frame(&mut s);
+        let far: Vec<u16> = world_enemy_ids(&mut rxs[0]);
+        let near: Vec<u16> = world_enemy_ids(&mut rxs[1]);
+        for id in &far {
+            let e = s.enemies.iter().find(|e| e.id == *id).unwrap();
+            assert!((e.x - s.heroes[&1].x).hypot(e.z - s.heroes[&1].z) <= VIEW_RADIUS + 1.0);
+        }
+        assert!(
+            near.len() > 20,
+            "semut kastil barat terlihat: {}",
+            near.len()
+        );
+        assert!(far.len() < near.len());
+    }
+
+    #[test]
+    fn unchanged_enemies_are_skipped_until_keyframe() {
+        let (mut s, mut rxs) = sim_with(1);
+        s.enemies.retain(|e| e.kind == Kind::Sol);
+        s.enemies.truncate(1);
+        let h = s.heroes.get_mut(&1).unwrap();
+        (h.x, h.z) = (0.0, 100.0);
+        let e = &mut s.enemies[0];
+        (e.x, e.z, e.home) = (40.0, 100.0, (40.0, 100.0)); // dalam radius, di luar jangkauan aggro → diam
+        frame(&mut s);
+        assert_eq!(
+            world_enemy_ids(&mut rxs[0]).len(),
+            1,
+            "pertama kali dikirim"
+        );
+        frame(&mut s);
+        assert_eq!(
+            world_enemy_ids(&mut rxs[0]).len(),
+            0,
+            "tidak berubah → dilewati"
+        );
+        for _ in 0..KEYFRAME_TICKS - 2 {
+            frame(&mut s);
+        }
+        frame(&mut s);
+        assert_eq!(
+            world_enemy_ids(&mut rxs[0]).len(),
+            1,
+            "keyframe tiap 1 detik"
+        );
+    }
+
+    #[test]
+    fn enemy_reentering_view_is_sent_immediately() {
+        let (mut s, mut rxs) = sim_with(1);
+        s.enemies.retain(|e| e.kind == Kind::Sol);
+        s.enemies.truncate(1);
+        let e = &mut s.enemies[0];
+        (e.x, e.z, e.home) = (40.0, 100.0, (40.0, 100.0));
+        s.heroes.get_mut(&1).unwrap().z = 100.0;
+        frame(&mut s);
+        world_enemy_ids(&mut rxs[0]);
+        s.heroes.get_mut(&1).unwrap().x = -80.0; // keluar radius
+        frame(&mut s);
+        assert!(world_enemy_ids(&mut rxs[0]).is_empty());
+        s.heroes.get_mut(&1).unwrap().x = 0.0; // masuk lagi
+        frame(&mut s);
+        assert_eq!(world_enemy_ids(&mut rxs[0]).len(), 1);
+    }
+
+    #[test]
+    fn minimap_lists_every_living_enemy_twice_a_second() {
+        let (mut s, mut rxs) = sim_with(1);
+        let alive = s.alive_enemies();
+        let mut minis = Vec::new();
+        for _ in 0..MINIMAP_TICKS * 2 {
+            frame(&mut s);
+            minis.extend(
+                kinds(&mut rxs[0])
+                    .into_iter()
+                    .filter(|m| m[0] == s2c::MINIMAP),
+            );
+        }
+        assert_eq!(minis.len(), 2);
+        let n = u16::from_be_bytes([minis[1][1], minis[1][2]]) as usize;
+        assert_eq!(n, s.alive_enemies());
+        assert!(n <= alive);
+        assert_eq!(minis[1].len(), 3 + n * 5);
+    }
+
+    #[test]
+    fn detached_player_stays_and_can_reattach() {
+        let (mut s, _rxs) = sim_with(2);
+        s.heroes.get_mut(&1).unwrap().hp = 640.0;
+        s.detach(1);
+        s.control(1, 5, 127, 0, true, press::ATTACK);
+        assert_eq!(s.heroes[&1].in_mx, 0.0, "input diabaikan saat terputus");
+        frame(&mut s);
+        assert!(s.heroes[&1].away);
+        let (tx, mut rx) = mpsc::channel(256);
+        assert!(s.reattach(1, tx, 99, Some(protocol::game_start(3))));
+        let first: Vec<u8> = kinds(&mut rx).iter().map(|m| m[0]).collect();
+        assert_eq!(
+            &first[..3],
+            &[s2c::WELCOME, s2c::PLAYER_INFO, s2c::PLAYER_INFO]
+        );
+        assert_eq!(first[3], s2c::GAME_START);
+        assert_eq!(s.heroes[&1].hp, 640.0, "HP tetap");
+        assert!(!s.heroes[&1].away);
+        frame(&mut s);
+        assert!(kinds(&mut rx).iter().any(|m| m[0] == s2c::WORLD));
+    }
+
+    #[test]
+    fn world_starts_like_single_player() {
+        let (s, _) = sim_with(1);
+        let count = |k| s.enemies.iter().filter(|e| e.kind == k).count();
+        assert_eq!(count(Kind::Sol), 3 * 22 + 30);
+        assert_eq!(count(Kind::Cap), 3);
+        assert_eq!(count(Kind::Boss), 0);
+    }
+
+    #[test]
+    fn damage_from_two_players_adds_up_on_one_ant() {
+        let (mut s, _) = sim_with(2);
+        let (mut a, mut b) = (take(&mut s, 1), take(&mut s, 2));
+        s.enemies[0].hp = 100.0;
+        assert!(s.hurt(0, &mut a, 13.0, 1.0, 0.0, 0.0, 0.0, true));
+        assert!(s.hurt(0, &mut b, 8.0, 1.0, 0.0, 0.0, 0.0, true));
+        assert_eq!(s.enemies[0].hp, 79.0);
+        assert_eq!((a.damage, b.damage), (13.0, 8.0));
+    }
+
+    #[test]
+    fn last_hit_kills_and_counts_for_room() {
+        let (mut s, _) = sim_with(2);
+        let (mut a, mut b) = (take(&mut s, 1), take(&mut s, 2));
+        s.enemies[0].hp = 30.0;
+        s.hurt(0, &mut a, 20.0, 1.0, 0.0, 0.0, 0.0, true);
+        s.hurt(0, &mut b, 20.0, 1.0, 0.0, 0.0, 0.0, true);
+        assert!(s.enemies[0].dead);
+        assert_eq!((s.ko, a.kills, b.kills), (1, 0, 1));
+        assert!(
+            !s.hurt(0, &mut a, 5.0, 1.0, 0.0, 0.0, 0.0, true),
+            "sudah mati"
+        );
+    }
+
+    #[test]
+    fn killing_all_captains_takes_castles_and_spawns_queen_for_everyone() {
+        let (mut s, mut rxs) = sim_with(2);
+        let mut a = take(&mut s, 1);
+        for base in 0..3 {
+            let i = cap_index(&s, base);
+            s.hurt(i, &mut a, 10_000.0, 1.0, 0.0, 0.0, 0.0, true);
+        }
+        assert_eq!(s.taken, vec![true, true, true]);
+        assert!(s.boss_id.is_some());
+        s.heroes.insert(1, a);
+        let msgs = s.step();
+        s.broadcast(&msgs);
+        s.send_snapshots();
+        for rx in rxs.iter_mut() {
+            let got = kinds(rx);
+            let events: Vec<(u8, u16)> = got
+                .iter()
+                .filter(|m| m[0] == s2c::EVENT)
+                .map(|m| (m[1], u16::from_be_bytes([m[2], m[3]])))
+                .collect();
+            assert_eq!(
+                events.iter().filter(|e| e.0 == event::CASTLE_TAKEN).count(),
+                3
+            );
+            assert!(events.iter().any(|e| e.0 == event::BOSS_SPAWNED));
+            let world = got.iter().rev().find(|m| m[0] == s2c::WORLD).unwrap();
+            assert_eq!(world[7] & 0b1111, 0b1111, "3 kastil + ratu");
+        }
+    }
+
+    #[test]
+    fn killing_the_queen_wins() {
+        let (mut s, mut rxs) = sim_with(1);
+        let mut a = take(&mut s, 1);
+        for base in 0..3 {
+            let i = cap_index(&s, base);
+            s.hurt(i, &mut a, 10_000.0, 1.0, 0.0, 0.0, 0.0, true);
+        }
+        let q = s.enemies.iter().position(|e| e.kind == Kind::Boss).unwrap();
+        s.hurt(q, &mut a, 10_000.0, 1.0, 0.0, 0.0, 0.0, true);
+        a.x = 0.0;
+        a.z = 100.0; // jauh dari semut
+        s.heroes.insert(1, a);
+        for _ in 0..40 {
+            let m = s.step();
+            s.broadcast(&m);
+            s.send_snapshots();
+        }
+        assert!(s.is_over());
+        let got = kinds(&mut rxs[0]);
+        assert!(got.iter().any(|m| m[0] == s2c::EVENT && m[1] == event::WIN));
+    }
+
+    #[test]
+    fn all_players_down_loses() {
+        let (mut s, mut rxs) = sim_with(2);
+        s.hurt_hero(1, 5000.0);
+        assert!(!s.ended);
+        s.hurt_hero(2, 5000.0);
+        for _ in 0..50 {
+            let m = s.step();
+            s.broadcast(&m);
+            s.send_snapshots();
+        }
+        assert!(s.is_over());
+        let got = kinds(&mut rxs[1]);
+        assert!(got
+            .iter()
+            .any(|m| m[0] == s2c::EVENT && m[1] == event::LOSE));
+        assert!(got
+            .iter()
+            .any(|m| m[0] == s2c::EVENT && m[1] == event::PLAYER_DOWN));
+    }
+
+    #[test]
+    fn server_moves_player_from_input_not_from_client_position() {
+        let (mut s, _) = sim_with(1);
+        let (x0, z0) = (s.heroes[&1].x, s.heroes[&1].z);
+        for seq in 1..=10 {
+            s.control(1, seq, 0, -127, false, 0); // ke utara, input tiap tick
+            s.step();
+        }
+        let h = &s.heroes[&1];
+        assert!(
+            (h.z - (z0 - 9.0 * 0.5)).abs() < 0.6,
+            "9 m/s × 0.5 s, z={}",
+            h.z
+        );
+        assert!((h.x - x0).abs() < 0.6);
+        assert_eq!(h.last_seq, 10);
+    }
+
+    #[test]
+    fn movement_stops_when_input_goes_stale() {
+        let (mut s, _) = sim_with(1);
+        s.control(1, 1, 0, -127, true, 0);
+        for _ in 0..4 {
+            s.step(); // 0,2 s: masih jalan
+        }
+        let z_mid = s.heroes[&1].z;
+        assert!(z_mid < 64.0 - 1.0);
+        for _ in 0..20 {
+            s.step(); // 1 s tanpa input baru
+        }
+        let moved_after = z_mid - s.heroes[&1].z;
+        assert!(
+            moved_after < 9.0 * 0.15,
+            "berhenti setelah input basi, gerak lanjutan {moved_after}"
+        );
+        assert!(!s.heroes[&1].in_attack);
+    }
+
+    #[test]
+    fn dash_has_cooldown() {
+        let (mut s, _) = sim_with(1);
+        s.control(1, 1, 0, 0, false, press::DASH);
+        s.step();
+        assert!(s.heroes[&1].dash_t > 0.0);
+        for _ in 0..10 {
+            s.step();
+        }
+        s.control(1, 2, 0, 0, false, press::DASH);
+        s.step();
+        assert!(s.heroes[&1].dash_t <= 0.0, "masih cooldown 5 detik");
+    }
+
+    #[test]
+    fn spear_combo_hits_ant_in_front() {
+        let (mut s, _) = sim_with(1);
+        s.enemies.retain(|e| e.kind == Kind::Sol);
+        s.enemies.truncate(1);
+        let h = s.heroes.get_mut(&1).unwrap();
+        (h.x, h.z, h.fx, h.fz) = (0.0, 100.0, 0.0, -1.0);
+        let e = &mut s.enemies[0];
+        (e.x, e.z, e.hp) = (0.0, 97.5, 1000.0);
+        s.control(1, 1, 0, 0, false, press::ATTACK);
+        for _ in 0..6 {
+            s.step();
+        }
+        assert_eq!(
+            s.heroes[&1].strikes, 1,
+            "satu tebasan untuk efek di layar lain"
+        );
+        let dealt = 1000.0 - s.enemies[0].hp;
+        assert!(
+            (dealt - 20.0).abs() < 0.01,
+            "tombak kayu tusukan pertama = 20, dapat {dealt}"
+        );
+        assert!(s.heroes[&1].musou > 0.0);
+    }
+
+    #[test]
+    fn weapon_tier_scales_damage() {
+        assert_eq!(combo_move(0, 1, 0).dmg, 20.0);
+        assert!((combo_move(0, 5, 0).dmg - 42.0).abs() < 1e-4);
+        assert!(
+            (combo_move(0, 0, 0).d - 0.22).abs() < 1e-6,
+            "plastik lebih lambat"
+        );
+        let (mut s, _) = sim_with(1);
+        s.set_weapon(1, 4, 5);
+        assert_eq!((s.heroes[&1].ci, s.heroes[&1].ti), (4, 5));
+        s.set_weapon(1, 9, 0);
+        assert_eq!(s.heroes[&1].ci, 4, "senjata tidak valid diabaikan");
+    }
+
+    #[test]
+    fn ranged_shots_are_counted_for_other_screens() {
+        let (mut s, _) = sim_with(1);
+        s.set_weapon(1, BOW, 1);
+        for seq in 0..20u16 {
+            s.control(1, seq, 0, 0, true, if seq == 0 { press::ATTACK } else { 0 });
+            s.step(); // 1 detik, cooldown panah kayu 0.6 s
+        }
+        assert_eq!(s.heroes[&1].shots, 2);
+        s.set_weapon(1, GUN, 1);
+        let before = s.heroes[&1].shots;
+        for seq in 20..40u16 {
+            s.control(1, seq, 0, 0, true, 0);
+            s.step(); // gatling 1 tembakan / 0.08 s
+        }
+        let fired = s.heroes[&1].shots.wrapping_sub(before);
+        assert!((12..=13).contains(&fired), "{fired}");
+    }
+
+    #[test]
+    fn prize_box_opens_after_five_hits_for_everyone() {
+        let (mut s, mut rxs) = sim_with(2);
+        let mut a = take(&mut s, 1);
+        for _ in 0..4 {
+            s.hit_box(0, &mut a);
+        }
+        assert!(!s.prizes[0].open);
+        s.hit_box(0, &mut a);
+        assert!(s.prizes[0].open);
+        s.heroes.insert(1, a);
+        let m = s.step();
+        s.broadcast(&m);
+        s.send_snapshots();
+        for rx in rxs.iter_mut() {
+            let got = kinds(rx);
+            let open = got
+                .iter()
+                .find(|m| m[0] == s2c::BOX_OPEN)
+                .expect("BOX_OPEN");
+            assert_eq!((open[1], u16::from_be_bytes([open[3], open[4]])), (0, 1));
+        }
+    }
+
+    #[test]
+    fn ants_chase_the_nearest_player() {
+        let (mut s, _) = sim_with(2);
+        s.enemies.retain(|e| e.kind == Kind::Sol);
+        s.enemies.truncate(1);
+        s.heroes.get_mut(&1).unwrap().x = -60.0;
+        s.heroes.get_mut(&1).unwrap().z = 100.0;
+        s.heroes.get_mut(&2).unwrap().x = 10.0;
+        s.heroes.get_mut(&2).unwrap().z = 100.0;
+        let e = &mut s.enemies[0];
+        (e.x, e.z, e.home) = (0.0, 100.0, (0.0, 100.0));
+        for _ in 0..10 {
+            s.step();
+        }
+        assert!(
+            s.enemies[0].x > 1.0,
+            "mendekati pemain 2 (lebih dekat): x={}",
+            s.enemies[0].x
+        );
+    }
+
+    #[test]
+    fn captain_chases_beyond_old_radius_then_gives_up_and_returns() {
+        let (mut s, _) = sim_with(1);
+        let ci = cap_index(&s, 1);
+        let (hx, hz) = s.enemies[ci].home;
+        s.enemies
+            .retain(|e| e.kind == Kind::Cap && e.base == Some(1));
+        s.enemies[0].x = hx;
+        s.enemies[0].z = hz;
+        let h = s.heroes.get_mut(&1).unwrap();
+        (h.x, h.z) = (hx - 10.0, hz);
+        s.step();
+        assert!(s.enemies[0].chase);
+        // pemain lari menjauh perlahan: kapten tetap mengejar lewat radius 20
+        for _ in 0..200 {
+            let h = s.heroes.get_mut(&1).unwrap();
+            h.x -= 0.2; // menjauh dari kastil, sedikit lebih cepat dari kapten
+            s.step();
+        }
+        let e = &s.enemies[0];
+        assert!((e.x - hx).hypot(e.z - hz) > 20.0, "lewat radius lama");
+        // pemain kabur jauh → kapten menyerah dan pulang
+        let h = s.heroes.get_mut(&1).unwrap();
+        h.x = -100.0;
+        h.z = 100.0;
+        s.step();
+        assert!(s.enemies[0].ret && !s.enemies[0].chase);
+    }
+}
+
+#[cfg(test)]
+mod bench {
+    use super::*;
+
+    /// `cargo test --release --lib tick_cost -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn tick_cost() {
+        let mut s = Sim::new(20, 5);
+        for id in 1..=4u16 {
+            let (tx, rx) = mpsc::channel(1 << 16);
+            std::mem::forget(rx);
+            s.join(id, "p", tx, 0);
+        }
+        for e in s.enemies.iter_mut() {
+            e.hunt = true;
+        }
+        let t = std::time::Instant::now();
+        for n in 0..400u16 {
+            for id in 1..=4u16 {
+                let mz = if n % 40 < 20 { -127 } else { 127 };
+                s.control(
+                    id,
+                    n,
+                    0,
+                    mz,
+                    true,
+                    if n % 10 == 0 { press::ATTACK } else { 0 },
+                );
+            }
+            let m = s.step();
+            s.broadcast(&m);
+            s.send_snapshots();
+        }
+        let per = t.elapsed() / 400;
+        println!(
+            "rata-rata per tick: {per:?} (anggaran 50 ms), semut hidup {}",
+            s.alive_enemies()
+        );
+    }
+}

@@ -1,0 +1,13 @@
+# Contoh Caddy untuk produksi: HTTPS otomatis (Let's Encrypt) → koneksi game jadi wss:// terenkripsi.
+# Jalankan server dengan: TRUSTED_PROXY=127.0.0.1 ALLOWED_ORIGINS=https://rakayeet.example.com
+rakayeet.example.com {
+	encode gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+	}
+	# Hanya port 8765 di localhost; jangan buka port itu ke internet (firewall).
+	reverse_proxy 127.0.0.1:8765
+}

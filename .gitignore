@@ -1,0 +1,8 @@
+# build Rust
+server/target/
+# rahasia & env lokal
+.env
+.env.*
+!.env.example
+# sistem
+.DS_Store
