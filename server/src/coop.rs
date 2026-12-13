@@ -119,7 +119,8 @@ const GUN_DMG: [f32; 6] = [2.0, 2.6, 3.8, 5.5, 7.8, 11.0];
 const GUN_L: [f32; 6] = [6.0, 7.0, 8.0, 9.0, 10.0, 11.0];
 const GUN_W: [f32; 6] = [0.9, 1.0, 1.0, 1.1, 1.1, 1.2];
 const GUN_R: [f32; 6] = [1.7, 2.0, 2.3, 2.6, 2.9, 3.2];
-const GUN_TK: f32 = 0.08;
+/// Jeda antar peluru gatling: 0,08 s ÷ 0,95 (fire rate −5%, 13 Des 2026) → 11,875 tembakan/detik.
+const GUN_TK: f32 = 0.08 / 0.95;
 /// Isi bar musou per poin damage yang benar-benar masuk (setara tier Kayu).
 /// Rata-rata pukulan jarak dekat ±35 damage → ±1,6, sama seperti aturan lama "+1,6 per kena".
 const MUSOU_PER_DMG: f32 = 0.045;
