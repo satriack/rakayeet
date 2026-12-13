@@ -561,8 +561,20 @@ const NET={ws:null,id:0,room:0,host:0,names:{},started:false};
 var ONLINE=false,RSL=[];
 const REM={},EM=new Map(),NETIN={mx:0,mz:0,held:0,p:0},HIST=new Map();let netAcc=0,netSeq=0,BOX0=[];
 /* gerak halus: dari posisi tampil sekarang ke target baru secara linear, selama selang antar-update (50–150 ms) */
-function setTarget(o,x,z,y){if(o.t1!=null&&!o.far)follow(o);/* majukan dulu, supaya tetap jalan walau fps < laju update */const now=performance.now(),gap=Math.min(150,Math.max(50,now-(o.ut||now-50)));o.ut=now;o.fx0=o.x;o.fz0=o.z;o.tx=x;o.tz=z;if(y!=null){o.fy0=o.y;o.tyy=y}o.t0=now;o.t1=now+gap}
-function follow(o){if(o.t1==null){o.x=o.tx;o.z=o.tz;if(o.tyy!=null)o.y=o.tyy;return}const k=Math.min(1,(performance.now()-o.t0)/(o.t1-o.t0));o.x=o.fx0+(o.tx-o.fx0)*k;o.z=o.fz0+(o.tz-o.fz0)*k;if(o.tyy!=null)o.y=o.fy0+(o.tyy-o.fy0)*k}
+/* interpolasi berpenyangga: tiap posisi dari server disimpan dengan waktu tick-nya, lalu dunia digambar
+   INTERP_MS di belakang perkiraan waktu server. Paket yang datang tidak rata di internet jadi tidak terasa. */
+const TICK_MS=50,INTERP_MS=100;
+function srvClock(tick){const off=performance.now()-tick*TICK_MS;if(NET.off==null||off<NET.off)NET.off=off;else NET.off+=(off-NET.off)*.02}
+function renderT(){return performance.now()-(NET.off||0)-INTERP_MS}
+function setTarget(o,x,z,y){const t=(NET.tick||0)*TICK_MS;o.tx=x;o.tz=z;
+ if(!o.buf){o.buf=[{t,x,z,y}];o.x=x;o.z=z;if(y!=null)o.y=y;return}
+ const b=o.buf,last=b[b.length-1];if(t<=last.t){last.x=x;last.z=z;if(y!=null)last.y=y;return}
+ /* musuh diam tidak dikirim tiap tick: anggap ia diam sampai tick sebelum posisi baru ini */
+ if(t-last.t>TICK_MS*1.5)b.push({t:t-TICK_MS,x:last.x,z:last.z,y:last.y});
+ b.push({t,x,z,y:y!=null?y:last.y});if(b.length>40)b.splice(0,b.length-40)}
+function follow(o){const b=o.buf;if(!b)return;const rt=renderT();while(b.length>2&&b[1].t<=rt)b.shift();
+ let s=b[0],k=0,n=b[1];if(n&&rt>s.t){k=Math.min(1,(rt-s.t)/(n.t-s.t));}else n=s;
+ o.x=s.x+(n.x-s.x)*k;o.z=s.z+(n.z-s.z)*k;if(s.y!=null&&n.y!=null)o.y=s.y+(n.y-s.y)*k}
 function hurtFx(e){if(e.dead)return false;e.hitT=.12;e.hc++;hits++;hitsT=1.6;const h=$('hits');h.firstChild.textContent=hits;h.style.opacity=hits>1?1:0;h.classList.remove('pop');void h.offsetWidth;h.classList.add('pop');sparks(e.x,.7*e.t.sc,e.z,4);return true}
 function nameTag(t){const c=document.createElement('canvas');c.width=256;c.height=64;const g=c.getContext('2d');g.font='bold 34px Rubik,sans-serif';g.textAlign='center';g.lineWidth=6;g.strokeStyle='#000a';g.strokeText(t,128,44);g.fillStyle='#ffcf3f';g.fillText(t,128,44);
  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false,transparent:true}));sp.scale.set(3,.75,1);sp.renderOrder=9;S.add(sp);return sp}
@@ -572,15 +584,15 @@ function remoteWeapon(r,w){if(r.wpn===w)return;r.wpn=w;mountWeapon(r.b,w>>4,w&15
 function dropRemote(id){const r=REM[id];if(!r)return;S.remove(r.b.h);S.remove(r.tag);if(r.ring)S.remove(r.ring);delete REM[id]}
 function applyMe(x,z,hp,mus,buffs,seq){
  NET.srv={x,z,seq};
- if(!NET.synced){NET.synced=true;P.x=x;P.z=z;HIST.clear()}
+ if(!NET.synced){NET.synced=true;P.x=x;P.z=z;P.pcx=P.pcz=0;HIST.clear()}
  else{/* posisi prediksi saat input `seq` sudah dijalankan; kalau input berikutnya belum terkirim, pakai posisi sekarang */
-  const h=HIST.get(seq)||(seq===netSeq?{x:P.x,z:P.z}:null);if(h){const ex=x-h.x,ez=z-h.z;
-  if(Math.hypot(ex,ez)>4){P.x+=ex;P.z+=ez;HIST.clear()}else{const cx=ex*.35,cz=ez*.35;P.x+=cx;P.z+=cz;for(const v of HIST.values()){v.x+=cx;v.z+=cz}}}}
+  const h=HIST.get(seq)||(seq===netSeq?{x:P.x+(P.pcx||0),z:P.z+(P.pcz||0)}:null);if(h){const ex=x-h.x,ez=z-h.z;
+  if(Math.hypot(ex,ez)>4){P.x+=ex+(P.pcx||0);P.z+=ez+(P.pcz||0);P.pcx=P.pcz=0;HIST.clear()}else{/* koreksi ditampung lalu dicicil per frame (netTick), bukan dilompatkan */const cx=ex*.35,cz=ez*.35;P.pcx=(P.pcx||0)+cx;P.pcz=(P.pcz||0)+cz;for(const v of HIST.values()){v.x+=cx;v.z+=cz}}}}
  if(hp<P.hp&&!P.dead){P.hitT=.2;shake=.3;if(hp>0)sfx('ouch')}
  P.hp=hp;musou=mus;
  if(buffs&1){if(P.dmgT<=0)P.dmgT=15}else P.dmgT=0;if(buffs&2){if(P.defT<=0)P.defT=10}else P.defT=0;
  if(hp<=0&&!P.dead){P.dead=true;P.combo=-1;P.fireT=0;P.dashT=0;shake=.6;sfx('heavy');toast('Aduh! Tunggu teman menyelesaikan misi',2.4)}}
-function onWorld(v){let o=5;ko=v.getUint16(o);o+=2;const fl=v.getUint8(o++);const bhp=v.getUint16(o);o+=2;if(bossE)bossE.hp=bhp;
+function onWorld(v){NET.tick=v.getUint32(1);srvClock(NET.tick);let o=5;ko=v.getUint16(o);o+=2;const fl=v.getUint8(o++);const bhp=v.getUint16(o);o+=2;if(bossE)bossE.hp=bhp;
  BASES.forEach((b,i)=>{if(fl>>i&1&&!b.taken){b.taken=true;b.flag.material.map=RED;obj()}});
  if(fl&8)$('boss').style.display='block';
  const np=v.getUint8(o++),seen=new Set();
@@ -589,7 +601,7 @@ function onWorld(v){let o=5;ko=v.getUint16(o);o+=2;const fl=v.getUint8(o++);cons
   if(id===NET.id){applyMe(x,z,hp,mus,buffs,seq);continue}
   const shots=v.getUint8(o+17),strikes=v.getUint8(o+18);
   seen.add(id);const r=remoteOf(id);r.away=!!(buffs&4);r.tag.material.opacity=r.away?.35:1;setTarget(r,x,z);r.tyaw=yaw;r.anim=anim;r.combo=combo;remoteWeapon(r,wpn);
-  if(r.fresh){r.x=r.fx0=r.tx=x;r.z=r.fz0=r.tz=z;r.t1=null;r.yaw=yaw;r.fresh=false;r.shots=shots;r.strikes=strikes}else remoteFx(r,shots,strikes)}
+  if(r.fresh){r.x=r.tx=x;r.z=r.tz=z;r.buf=[{t:(NET.tick||0)*TICK_MS,x,z}];r.yaw=yaw;r.fresh=false;r.shots=shots;r.strikes=strikes}else remoteFx(r,shots,strikes)}
  for(const id in REM)if(!seen.has(+id))dropRemote(+id);
  const ne=v.getUint16(o),seenE=new Set();o+=2;
  for(let i=0;i<ne;i++,o+=11){const id=v.getUint16(o),type=['sol','cap','boss'][v.getUint8(o+2)],x=v.getInt16(o+3)/10,z=v.getInt16(o+5)/10,yaw=v.getUint8(o+7)/256*Math.PI*2,f=v.getUint8(o+9);
@@ -603,7 +615,7 @@ function newEnemy(id,type,x,z,yaw){const e={id,type,t:TYPES[type],x,z,tx:x,tz:z,
 function onMinimap(v){const n=v.getUint16(1),ids=new Set();
  for(let i=0,o=3;i<n;i++,o+=5){const id=v.getUint16(o),x=v.getInt8(o+2),z=v.getInt8(o+3),type=['sol','cap','boss'][v.getUint8(o+4)];ids.add(id);
   let e=EM.get(id);if(!e)e=newEnemy(id,type,x,z,0);
-  if(Math.hypot(x-P.x,z-P.z)>62){e.far=true;e.x=e.tx=x;e.z=e.tz=z;e.t1=null}}
+  if(Math.hypot(x-P.x,z-P.z)>62){e.far=true;e.x=e.tx=x;e.z=e.tz=z;e.buf=null}}
  let gone=false;for(const[id,e]of EM)if(!ids.has(id)&&!e.dead){EM.delete(id);e.gone=true;gone=true}
  if(gone)E=E.filter(e=>!e.gone)}
 function netEnemies(dt){const k=Math.min(1,dt*12);let gone=false;
@@ -628,8 +640,9 @@ function remoteFx(r,shots,strikes){const ci=r.wpn>>4,ti=r.wpn&15,k=(WCLS[ci]||{}
  if(nf&&k=='gun')asActor(r,()=>{for(let i=0;i<Math.min(nf,4);i++)tracer(GUN.L[ti],GUN.W[ti])})}
 const RCLIP=[['Idle',1],['Run',1.25],['Run',2.2],['Run_Attack',2],['Death',.9,1],null,null];
 function netTick(dt){if(!ONLINE||!NET.ws||NET.ws.readyState!==1)return;
+ if(P.pcx||P.pcz){const a=Math.min(1,dt*12),ax=P.pcx*a,az=P.pcz*a;P.x+=ax;P.z+=az;P.pcx-=ax;P.pcz-=az}
  if((netAcc+=dt)>=.05){netAcc=0;
-  if(netSeq)HIST.set(netSeq,{x:P.x,z:P.z});if(HIST.size>60)HIST.delete(HIST.keys().next().value);
+  if(netSeq)HIST.set(netSeq,{x:P.x+(P.pcx||0),z:P.z+(P.pcz||0)});if(HIST.size>60)HIST.delete(HIST.keys().next().value);
   netSeq=(netSeq%65535)+1;const q=v=>Math.max(-127,Math.min(127,Math.round(v*127)))&255;
   NET.ws.send(new Uint8Array([0x07,netSeq>>8,netSeq&255,q(NETIN.mx),q(NETIN.mz),NETIN.held,NETIN.p]));NETIN.p=0}
  const k=Math.min(1,dt*12);
