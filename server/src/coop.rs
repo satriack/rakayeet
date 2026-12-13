@@ -1173,7 +1173,7 @@ impl Sim {
             .filter(|(_, h)| !h.dead)
             .map(|(&id, h)| (id, h.x, h.z))
             .collect();
-        let mut hits: Vec<(u16, f32)> = Vec::new();
+        let mut hits: Vec<(u16, f32, Kind)> = Vec::new();
         let mut i = 0;
         while i < self.enemies.len() {
             let r1 = self.rand();
@@ -1241,7 +1241,7 @@ impl Sim {
                 if e.wt <= 0.0 {
                     if let Some(t) = tid {
                         if d < s.rng + 0.6 {
-                            hits.push((t, s.dmg));
+                            hits.push((t, s.dmg, e.kind));
                         }
                     }
                     e.st = St::Idle;
@@ -1261,7 +1261,7 @@ impl Sim {
                 if let Some(t) = tid {
                     if d < 2.6 && !e.hit_c {
                         e.hit_c = true;
-                        hits.push((t, 70.0));
+                        hits.push((t, 70.0, e.kind));
                     }
                 }
                 if e.wt <= 0.0 {
@@ -1344,13 +1344,15 @@ impl Sim {
                 e.yaw = lerp_angle(e.yaw, hx.atan2(hz), k(0.1));
             }
         }
-        for (id, dmg) in hits {
-            self.hurt_hero(id, dmg);
+        for (id, dmg, kind) in hits {
+            self.hurt_hero(id, dmg, kind);
         }
     }
 
     /// Port `hurtP()`.
-    fn hurt_hero(&mut self, id: u16, dmg: f32) {
+    /// Isi bar musou saat pemain terkena serangan: semut prajurit 5% dari damage,
+    /// kapten & ratu 10%.
+    fn hurt_hero(&mut self, id: u16, dmg: f32, by: Kind) {
         if self.ending.is_some() {
             return;
         }
@@ -1361,7 +1363,8 @@ impl Sim {
             return;
         }
         h.hp -= dmg * if h.def_t > 0.0 { 0.9 } else { 1.0 };
-        h.musou = (h.musou + dmg * 0.15).min(100.0);
+        let rate = if by == Kind::Sol { 0.05 } else { 0.10 };
+        h.musou = (h.musou + dmg * rate).min(100.0);
         if h.hp <= 0.0 {
             h.hp = 0.0;
             h.dead = true;
@@ -1877,9 +1880,9 @@ mod tests {
     #[test]
     fn all_players_down_loses() {
         let (mut s, mut rxs) = sim_with(2);
-        s.hurt_hero(1, 5000.0);
+        s.hurt_hero(1, 5000.0, Kind::Boss);
         assert!(!s.ended);
-        s.hurt_hero(2, 5000.0);
+        s.hurt_hero(2, 5000.0, Kind::Boss);
         for _ in 0..50 {
             let m = s.step();
             s.broadcast(&m);
@@ -2106,6 +2109,25 @@ mod tests {
             s.step();
         }
         s.heroes[&1].musou / (ticks as f32 / 20.0)
+    }
+
+    #[test]
+    fn getting_hit_fills_musou_by_attacker_kind() {
+        let (mut s, _) = sim_with(1);
+        s.hurt_hero(1, 20.0, Kind::Sol);
+        assert!(
+            (s.heroes[&1].musou - 1.0).abs() < 1e-4,
+            "prajurit: 5% dari 20"
+        );
+        s.heroes.get_mut(&1).unwrap().musou = 0.0;
+        s.hurt_hero(1, 30.0, Kind::Cap);
+        assert!(
+            (s.heroes[&1].musou - 3.0).abs() < 1e-4,
+            "kapten: 10% dari 30"
+        );
+        s.heroes.get_mut(&1).unwrap().musou = 0.0;
+        s.hurt_hero(1, 48.0, Kind::Boss);
+        assert!((s.heroes[&1].musou - 4.8).abs() < 1e-4, "ratu: 10% dari 48");
     }
 
     #[test]
