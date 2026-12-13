@@ -1267,12 +1267,20 @@ impl Sim {
                 }
             }
             if e.kind == Kind::Cap {
+                // Pemain terdekat masih dalam jangkauan pandang, atau kapten sedang dipukul.
+                let threat = tid.is_some() && (d < s.ag || e.hit_t > 0.0);
                 if e.ret {
-                    if hd < 3.0 {
+                    if threat {
+                        // Sedang pulang tapi diserang / ada pemain dekat → buru pemain terdekat lagi.
+                        e.ret = false;
+                        e.chase = true;
+                    } else if hd < 3.0 {
                         e.ret = false;
                     }
                 } else if e.chase {
-                    if d > CAP_GIVEUP || hd > CAP_LEASH {
+                    // Pulang hanya kalau pemain kabur, atau sudah terlalu jauh dari markas
+                    // DAN tidak ada pemain di jangkauan pandang.
+                    if d > CAP_GIVEUP || (hd > CAP_LEASH && !threat) {
                         e.chase = false;
                         e.ret = true;
                     }
@@ -1581,7 +1589,11 @@ mod tests {
     fn each_melee_weapon_has_exactly_one_full_circle_move() {
         for (w, moves) in MOVES.iter().enumerate() {
             let full: Vec<_> = moves.iter().filter(|m| m.a <= -1.0).collect();
-            assert_eq!(full.len(), 1, "senjata {w} harus punya tepat 1 serangan 360°");
+            assert_eq!(
+                full.len(),
+                1,
+                "senjata {w} harus punya tepat 1 serangan 360°"
+            );
         }
         // lebar busur yang diminta: tombak #1 110°, #3 ±130°, kapak #1-2 ±160°, gada #3 = ayunan 139°
         // strike(): kena kalau cos(sudut) > sin(a) → lebar kipas = 180° − 2·a(rad)
@@ -2049,6 +2061,58 @@ mod tests {
         h.z = 100.0;
         s.step();
         assert!(s.enemies[0].ret && !s.enemies[0].chase);
+    }
+
+    #[test]
+    fn returning_captain_turns_back_for_nearby_or_attacking_player() {
+        let (mut s, _) = sim_with(1);
+        let ci = cap_index(&s, 1);
+        let (hx, hz) = s.enemies[ci].home;
+        s.enemies
+            .retain(|e| e.kind == Kind::Cap && e.base == Some(1));
+        // kapten jauh dari markas, sedang pulang; pemain 10 m darinya
+        (s.enemies[0].x, s.enemies[0].z) = (hx + 50.0, hz);
+        (s.enemies[0].ret, s.enemies[0].chase) = (true, false);
+        let h = s.heroes.get_mut(&1).unwrap();
+        (h.x, h.z) = (hx + 60.0, hz);
+        s.step();
+        assert!(
+            s.enemies[0].chase && !s.enemies[0].ret,
+            "ada pemain di radius → buru lagi"
+        );
+
+        // pemain di luar radius tapi memukul kapten yang sedang pulang
+        (s.enemies[0].ret, s.enemies[0].chase) = (true, false);
+        let h = s.heroes.get_mut(&1).unwrap();
+        (h.x, h.z) = (hx + 50.0 + 32.0, hz);
+        s.enemies[0].hit_t = 0.2;
+        s.step();
+        assert!(s.enemies[0].chase, "dipukul saat pulang → balas memburu");
+    }
+
+    #[test]
+    fn leash_does_not_drop_a_player_who_stays_close() {
+        let (mut s, _) = sim_with(1);
+        let ci = cap_index(&s, 1);
+        let (hx, hz) = s.enemies[ci].home;
+        s.enemies
+            .retain(|e| e.kind == Kind::Cap && e.base == Some(1));
+        // ke arah dalam map: sudah 80 m dari markas (lewat batas 70) tapi pemain menempel 5 m
+        (s.enemies[0].x, s.enemies[0].z) = (hx - 80.0, hz);
+        s.enemies[0].chase = true;
+        let h = s.heroes.get_mut(&1).unwrap();
+        (h.x, h.z) = (hx - 85.0, hz);
+        s.step();
+        assert!(s.enemies[0].chase && !s.enemies[0].ret, "tetap memburu");
+        // pemain menjauh ke luar radius pandang (32 m, belum 34 m) → baru pulang
+        let ex = s.enemies[0].x;
+        let h = s.heroes.get_mut(&1).unwrap();
+        h.x = ex - 32.0;
+        s.step();
+        assert!(
+            s.enemies[0].ret,
+            "jauh dari markas & pemain di luar radius → pulang"
+        );
     }
 }
 

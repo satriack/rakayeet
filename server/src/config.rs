@@ -306,8 +306,15 @@ mod tests {
             ("TRUSTED_PROXY", "127.0.0.1"),
         ]))
         .unwrap();
-        assert_eq!(c.bind_addr.to_string(), "127.0.0.1:9000", "BIND_ADDR menang");
-        assert_eq!(c.trusted_proxy, TrustedProxy::Ip("127.0.0.1".parse().unwrap()));
+        assert_eq!(
+            c.bind_addr.to_string(),
+            "127.0.0.1:9000",
+            "BIND_ADDR menang"
+        );
+        assert_eq!(
+            c.trusted_proxy,
+            TrustedProxy::Ip("127.0.0.1".parse().unwrap())
+        );
         assert!(ServerConfig::from_lookup(lookup(&[("TRUSTED_PROXY", "x")])).is_err());
     }
 
