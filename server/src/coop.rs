@@ -35,8 +35,13 @@ const EXP_LOSE: u32 = 0;
 
 /// EXP untuk naik dari level `lv` ke `lv + 1`.
 pub fn exp_to_next(lv: u8) -> u64 {
-    // Basis 1000 EXP; pengali naik ×1, ×2, ×3, ×4, lalu tetap ×5 (ke level 6 dan seterusnya).
-    1000 * (lv as u64).clamp(1, 5)
+    // Basis 1000 × (lv): ke level N pengalinya ×(N−1). Ke level 3..10 dibagi 1,9; 1,8; … 1,2
+    // (ke level 2 dibagi 1); mulai ke level 11 tanpa pembagi.
+    let lv = lv.max(1) as u64;
+    match lv {
+        2..=9 => (20_000 * lv + (21 - lv)) / (2 * (21 - lv)), // 1000·lv / ((21−lv)/10), dibulatkan
+        _ => 1000 * lv,
+    }
 }
 
 /// Max HP untuk level tertentu.
@@ -2226,16 +2231,18 @@ mod tests {
     #[test]
     fn level_curve_and_bonuses() {
         assert_eq!(level_for(0), 1);
+        assert_eq!(exp_to_next(1), 1000);
+        assert_eq!(exp_to_next(2), 1053);
+        assert_eq!(exp_to_next(9), 7500);
+        assert_eq!(exp_to_next(10), 10_000);
+        assert_eq!(exp_to_next(49), 49_000);
         assert_eq!(level_for(999), 1);
         assert_eq!(level_for(1000), 2);
-        assert_eq!(level_for(3000), 3);
-        assert_eq!(level_for(10_000), 5);
-        assert_eq!(level_for(14_999), 5);
-        assert_eq!(level_for(15_000), 6);
-        assert_eq!(level_for(20_000), 7);
+        assert_eq!(level_for(2053), 3);
+        assert_eq!(level_for(2052), 2);
         assert_eq!(level_for(u64::MAX / 2), LEVEL_MAX);
         let (mut s, _) = sim_with(1);
-        s.set_account(1, 7, 3000);
+        s.set_account(1, 7, 2053);
         let h = &s.heroes[&1];
         assert_eq!(h.level, 3);
         assert!((h.dmg_mul() - 1.01).abs() < 1e-5);
