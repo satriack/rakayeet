@@ -53,6 +53,12 @@ pub struct ServerConfig {
     pub max_new_conns_per_sec: u32,
     pub admin_mfa_required: bool,
     pub jwt_secret: Option<String>,
+    /// Postgres untuk akun pemain. Kosong = akun disimpan di memori (hanya dev).
+    pub database_url: Option<String>,
+    /// Wajib login sebelum main (default true; test boleh mematikan).
+    pub auth_required: bool,
+    /// Paksa cookie `Secure` (otomatis juga kalau proxy tepercaya bilang HTTPS).
+    pub cookie_secure: bool,
 }
 
 impl ServerConfig {
@@ -110,6 +116,9 @@ impl ServerConfig {
             },
             admin_mfa_required: get("ADMIN_MFA_REQUIRED").as_deref() == Some("true"),
             jwt_secret: get("JWT_SECRET"),
+            database_url: get("DATABASE_URL").filter(|v| !v.is_empty()),
+            auth_required: get("AUTH_REQUIRED").as_deref() != Some("false"),
+            cookie_secure: get("COOKIE_SECURE").as_deref() == Some("true"),
         })
     }
 

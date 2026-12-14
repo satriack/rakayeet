@@ -59,6 +59,13 @@ input,textarea,select{touch-action:manipulation}
 button.go{font:800 20px Rubik;background:var(--ver);color:#fff;border:0;border-bottom:4px solid #7c1c10;border-radius:8px;padding:14px 34px;min-height:44px;cursor:pointer}
 button.go:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .note{font-size:13px;opacity:.7}
+.fi{display:block;margin:6px auto;font:600 16px Rubik,sans-serif;padding:10px 12px;border-radius:8px;border:2px solid #ffffff40;background:#ffffff14;color:var(--ink);width:min(280px,80vw);box-sizing:border-box;user-select:text;-webkit-user-select:text}
+.lnk{background:none;border:0;color:var(--ink);opacity:.8;text-decoration:underline;font:600 14px Rubik,sans-serif;cursor:pointer;padding:8px;min-height:36px}
+.aerr{color:#ff8a7a;font-weight:700;min-height:20px;font-size:14px}
+.rcode{font:800 26px ui-monospace,Menlo,monospace;letter-spacing:2px;background:#ffffff14;border:2px dashed #ffd23f;border-radius:8px;padding:10px;margin:10px auto;user-select:text;-webkit-user-select:text}
+#acct{margin:4px 0 8px;font-size:14px}#acct b{color:#ffd23f}
+#acct .xp{height:6px;background:#ffffff20;border-radius:3px;width:min(240px,70vw);margin:4px auto;overflow:hidden}#acct .xp i{display:block;height:100%;background:#ffd23f}
+#auth{z-index:30}
 #touch{display:none}
 .coarse #touch{display:block}
 /* mode mobile: zona analog = separuh kiri layar; analog muncul di titik jempol */
@@ -162,7 +169,7 @@ addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&['+','-','=','_','0'].
 <div class="c2">
 <div id="pick"></div>
 <div id="vibw"><label><input type="checkbox" id="vib"> Getar saat terkena serangan</label></div>
-<input id="nick" maxlength="16" placeholder="Nama kamu (opsional)" autocomplete="off"><br>
+<div id="acct">Memeriksa akun...</div>
 <button class="go" id="go" disabled>Memuat model...</button>
 </div>
 </div></div>
@@ -176,6 +183,7 @@ addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&['+','-','=','_','0'].
 <p><button id="lobbyExt" hidden style="font:700 14px Rubik,sans-serif;border:2px solid #ffffff40;background:#ffffff14;color:var(--ink);border-radius:99px;padding:8px 16px;min-height:40px;cursor:pointer"></button></p>
 <p class="note" id="lobbyNote"></p>
 </div></div>
+<div class="ov" id="auth" hidden><div class="card" id="authC"></div></div>
 <div class="ov" id="end" hidden><div class="card"><h1 id="endT"></h1><p id="endP"></p><button class="go" id="again">Main Lagi</button></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
@@ -805,7 +813,7 @@ function lobbyJoin(){
  $('start').hidden=true;$('lobby').hidden=false;
  const ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws');
  ws.binaryType='arraybuffer';NET.ws=ws;let joined=false;
- ws.onopen=()=>{const n=new TextEncoder().encode($('nick').value.trim()).slice(0,48),m=new Uint8Array(2+n.length+12),d=new DataView(m.buffer);
+ ws.onopen=()=>{const n=new TextEncoder().encode(''),m=new Uint8Array(2+n.length+12),d=new DataView(m.buffer);
   m[0]=0x01;m[1]=n.length;m.set(n,2);d.setBigUint64(2+n.length,BigInt(sessionStorage.rkTok||0));d.setUint32(10+n.length,mapHash());ws.send(m)};
  ws.onmessage=e=>{const v=new DataView(e.data),t=v.getUint8(0);
   if(t===0x81){NET.id=v.getUint16(1);joined=true;if(v.byteLength>=12)sessionStorage.rkTok=v.getBigUint64(4).toString();ws.send(new Uint8Array([0x08,WI,TI]))}
@@ -818,10 +826,55 @@ function lobbyJoin(){
   else if(t===0x8C){if(ONLINE)onEvent(v)}
   else if(t===0x8D){if(ONLINE)onMinimap(v)}
   else if(t===0x86)dropRemote(v.getUint16(1))
-  else if(t===0x8F){const c=v.getUint8(1);NET.failed=true;ws.close();netFail(c===1?'Server penuh, coba lagi nanti.':c===4?'Versi game berbeda dengan server. Muat ulang halaman (Cmd/Ctrl+Shift+R).':'Gagal masuk ke server.')}};
+  else if(t===0x8F){const c=v.getUint8(1);NET.failed=true;ws.close();netFail(c===1?'Server penuh, coba lagi nanti.':c===4?'Versi game berbeda dengan server. Muat ulang halaman (Cmd/Ctrl+Shift+R).':c===5?'Akun kamu diblokir admin.':c===6?'Sesi login habis. Muat ulang lalu masuk lagi.':'Gagal masuk ke server.')}};
  ws.onclose=()=>{if(ONLINE&&!over)toast('Koneksi ke server terputus',3);if(!joined&&!NET.failed)netFail('Server tidak tersambung.');else if(!NET.started){$('lobbyMsg').textContent='Koneksi terputus.';$('lobbyStart').hidden=true}};
  $('lobbyStart').onclick=()=>ws.send(new Uint8Array([0x04]))}
-$('go').onclick=()=>{goFull();audio();lobbyJoin()};
+/* ---- akun: masuk / daftar / lupa password (kode pemulihan atau persetujuan admin) */
+let ME=null;
+function el(t,a,...c){const e=document.createElement(t);if(a)for(const k in a){if(k=='on')for(const ev in a.on)e.addEventListener(ev,a.on[ev]);else e[k]=a[k]}for(const x of c)e.append(x);return e}
+async function api(path,body){try{const r=await fetch(path,{method:body===undefined?'GET':'POST',headers:body===undefined?{}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),credentials:'same-origin'});let j={};try{j=await r.json()}catch(e){}return{ok:r.ok,status:r.status,...j}}catch(e){return{ok:false,error:'net'}}}
+const AERR={bad_username:'Username 3–16 karakter: huruf, angka, atau _',bad_password:'Password minimal 8 karakter',taken:'Username sudah dipakai',invalid_login:'Username atau password salah',invalid_code:'Username atau kode pemulihan salah',rate_limited:'Terlalu banyak percobaan. Coba lagi beberapa menit lagi.',banned:'Akun ini diblokir',server:'Server sedang bermasalah, coba lagi',net:'Tidak tersambung ke server',origin:'Permintaan ditolak'};
+const aerr=j=>(AERR[j.error]||'Gagal')+(j.error=='banned'&&j.reason?': '+j.reason:'');
+async function refreshMe(){const j=await api('/api/me');ME=j.ok?j:null;renderAcct()}
+function renderAcct(){const a=$('acct');a.textContent='';$('stat').querySelector('b').textContent=ME?ME.username+' · Lv '+ME.level:'Raka si Pemberani';
+ if(!ME){a.append(el('div',{textContent:'Masuk dulu untuk bermain.'}),el('button',{className:'lnk',textContent:'Masuk',on:{click:()=>showAuth('login')}}),el('button',{className:'lnk',textContent:'Daftar akun baru',on:{click:()=>showAuth('register')}}));return}
+ const lv=el('div');lv.append('Masuk sebagai ',el('b',{textContent:ME.username}),' · Level '+ME.level+(ME.level>=ME.level_max?' (maks)':''));a.append(lv);
+ const pct=ME.level>=ME.level_max?100:Math.round((ME.exp-ME.level_exp)/(ME.next_exp-ME.level_exp)*100);
+ const bar=el('div',{className:'xp'},el('i'));bar.firstChild.style.width=pct+'%';a.append(bar,el('div',{className:'note',textContent:ME.level>=ME.level_max?ME.exp+' EXP':(ME.exp-ME.level_exp)+' / '+(ME.next_exp-ME.level_exp)+' EXP ke level berikutnya'}));
+ if(ME.banned)a.append(el('div',{className:'aerr',textContent:'Akun diblokir'+(ME.ban_reason?': '+ME.ban_reason:'')}));
+ if(ME.reset_pending)a.append(el('div',{className:'note',textContent:'Ada permintaan reset password yang menunggu admin.'}),el('button',{className:'lnk',textContent:'Batalkan permintaan itu',on:{click:async()=>{await api('/api/reset-cancel',{});refreshMe()}}}));
+ a.append(el('button',{className:'lnk',textContent:'Keluar',on:{click:async()=>{await api('/api/logout',{});sessionStorage.removeItem('rkTok');refreshMe()}}}))}
+function closeAuth(){$('auth').hidden=true}
+function showCode(code,next){const c=$('authC');c.textContent='';
+ c.append(el('h1',{textContent:'Simpan kode ini!'}),el('p',{textContent:'Ini kode pemulihan akunmu. Kalau lupa password, kode ini dipakai untuk membuat password baru. Kode hanya ditampilkan SEKALI.'}),el('div',{className:'rcode',textContent:code}),
+  el('button',{className:'lnk',textContent:'Salin kode',on:{click:e=>{navigator.clipboard&&navigator.clipboard.writeText(code);e.target.textContent='Tersalin'}}}),
+  el('p',{},el('button',{className:'go',textContent:'Sudah saya simpan',on:{click:()=>{closeAuth();next&&next()}}})));$('auth').hidden=false}
+function showAuth(mode){const c=$('authC');c.textContent='';$('auth').hidden=false;
+ const f=(ph,type,ac)=>el('input',{className:'fi',placeholder:ph,type:type||'text',autocomplete:ac||'off',autocapitalize:'none',spellcheck:false,maxLength:128});
+ const err=el('div',{className:'aerr'}),busy=b=>{btn.disabled=b;btn.style.opacity=b?.6:1};
+ const T={login:'Masuk',register:'Daftar',recover:'Lupa Password',reqreset:'Minta Bantuan Admin'}[mode];
+ const u=f('Username',0,'username'),p=f(mode=='login'?'Password':'Password baru (min. 8)','password',mode=='login'?'current-password':'new-password');
+ const code=mode=='recover'?f('Kode pemulihan (XXXX-XXXX-XXXX)'):null,p2=mode!='login'?f('Ulangi password','password','new-password'):null;
+ const btn=el('button',{className:'go',textContent:mode=='reqreset'?'Kirim Permintaan':T});
+ c.append(el('h1',{textContent:T}));
+ if(mode=='recover')c.append(el('p',{className:'note',textContent:'Masukkan kode pemulihan yang kamu simpan saat daftar.'}));
+ if(mode=='reqreset')c.append(el('p',{className:'note',textContent:'Kode pemulihan juga hilang? Tulis password baru; admin akan memeriksa lalu menyetujuinya. Setelah disetujui, masuk dengan password baru itu.'}));
+ c.append(u);if(code)c.append(code);c.append(p);if(p2)c.append(p2);c.append(err,el('p',{},btn));
+ const go=async()=>{err.textContent='';if(p2&&p.value!==p2.value){err.textContent='Password tidak sama';return}busy(true);
+  const body=mode=='recover'?{username:u.value,code:code.value,new_password:p.value}:mode=='reqreset'?{username:u.value,new_password:p.value}:{username:u.value,password:p.value};
+  const j=await api({login:'/api/login',register:'/api/register',recover:'/api/recover',reqreset:'/api/reset-request'}[mode],body);busy(false);
+  if(!j.ok){err.textContent=aerr(j);return}
+  if(mode=='reqreset'){c.textContent='';c.append(el('h1',{textContent:'Permintaan terkirim'}),el('p',{textContent:'Kalau username-nya benar, admin akan memeriksa permintaanmu. Coba masuk dengan password baru nanti.'}),el('p',{},el('button',{className:'go',textContent:'OK',on:{click:closeAuth}})));return}
+  sessionStorage.removeItem('rkTok');await refreshMe();
+  if(j.recovery_code)showCode(j.recovery_code);else closeAuth()};
+ btn.onclick=go;c.querySelectorAll('input').forEach(i=>i.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')go()}));
+ const links=el('div');
+ if(mode=='login')links.append(el('button',{className:'lnk',textContent:'Daftar akun baru',on:{click:()=>showAuth('register')}}),el('button',{className:'lnk',textContent:'Lupa password?',on:{click:()=>showAuth('recover')}}));
+ else if(mode=='recover')links.append(el('button',{className:'lnk',textContent:'Kode pemulihan hilang?',on:{click:()=>showAuth('reqreset')}}),el('button',{className:'lnk',textContent:'Kembali',on:{click:()=>showAuth('login')}}));
+ else links.append(el('button',{className:'lnk',textContent:'Sudah punya akun? Masuk',on:{click:()=>showAuth('login')}}));
+ links.append(el('button',{className:'lnk',textContent:'Tutup',on:{click:closeAuth}}));c.append(links);setTimeout(()=>u.focus(),50)}
+refreshMe();
+$('go').onclick=()=>{if(!ME)return showAuth('login');if(ME.banned)return;goFull();audio();lobbyJoin()};
 /* untuk uji otomatis: buka dengan ?debug */
 if(DEBUG)window.RKset=o=>{if(o.cam)CAMK=o.cam;if(o.gp)GUNPOS=o.gp;if(o.gr)GUNROT=o.gr;if(o.ggr)GUNGR=o.ggr;if(o.ggl)GUNGL=o.ggl;if(o.bp)BOWPOS=o.bp;if(o.bw!=null)BOWWALK=o.bw;if(o.bf!=null)BOWFIRE=o.bf;if(o.bl!=null)BOWLIFT=o.bl;if(o.dl)DRAWL=o.dl;if(o.dr)DRAWR=o.dr};
 if(DEBUG)window.RK=()=>({ONLINE,E,P,REM,EM,BOX0,BOXES,ko,WI,TI,NET,BASES,BOSSP,COLG,TRC,ARW,mapHash,R,wMesh});

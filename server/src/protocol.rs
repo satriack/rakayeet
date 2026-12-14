@@ -60,6 +60,10 @@ pub mod err {
     pub const JOIN_TIMEOUT: u8 = 3;
     /// Map browser berbeda dengan server (versi game lama): refresh halaman.
     pub const MAP_MISMATCH: u8 = 4;
+    /// Akun diblokir admin.
+    pub const BANNED: u8 = 5;
+    /// Belum login (atau sesi kedaluwarsa).
+    pub const UNAUTHORIZED: u8 = 6;
 }
 
 #[derive(Debug, Clone, PartialEq)]

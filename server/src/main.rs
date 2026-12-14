@@ -20,7 +20,17 @@ async fn main() -> anyhow::Result<()> {
         bail!("config gameplay tidak valid: {}", errs.join("; "));
     }
 
-    let app = rakayeet_server::build(&server, game);
+    let accounts = match &server.database_url {
+        Some(url) => rakayeet_server::accounts::Accounts::postgres(url).await?,
+        None => {
+            if server.app_env == rakayeet_server::config::AppEnv::Prod {
+                bail!("PROD wajib DATABASE_URL (akun pemain)");
+            }
+            tracing::warn!("DATABASE_URL kosong: akun disimpan di memori dan hilang saat restart");
+            rakayeet_server::accounts::Accounts::in_memory()
+        }
+    };
+    let app = rakayeet_server::build_with(&server, game, accounts);
     let listener = TcpListener::bind(server.bind_addr).await?;
     tracing::info!(
         addr = %server.bind_addr,

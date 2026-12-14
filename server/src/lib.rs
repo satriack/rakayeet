@@ -1,3 +1,4 @@
+pub mod accounts;
 pub mod config;
 pub mod coop;
 pub mod game;
@@ -24,12 +25,22 @@ use crate::{
 
 /// Menjalankan game loop di background dan mengembalikan router HTTP/WebSocket.
 pub fn build(server: &ServerConfig, game_cfg: GameConfig) -> Router {
+    build_with(server, game_cfg, accounts::Accounts::in_memory())
+}
+
+/// Sama seperti [`build`] tetapi dengan penyimpanan akun tertentu (mis. Postgres).
+pub fn build_with(
+    server: &ServerConfig,
+    game_cfg: GameConfig,
+    accounts: Arc<accounts::Accounts>,
+) -> Router {
     let (game_tx, game_rx) = mpsc::channel(4096);
     let seed = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_nanos() as u64)
         .unwrap_or(1);
-    tokio::spawn(lobby::run(Lobby::new(game_cfg, seed), game_rx));
+    let lobby = Lobby::new(game_cfg, seed).with_exp_sink(accounts.spawn_exp_writer());
+    tokio::spawn(lobby::run(lobby, game_rx));
 
     let state = AppState {
         game_tx,
@@ -40,6 +51,13 @@ pub fn build(server: &ServerConfig, game_cfg: GameConfig) -> Router {
         allowed_origins: Arc::new(server.allowed_origins.clone()),
         new_conns: Arc::new(Mutex::new((std::time::Instant::now(), 0))),
         max_new_conns_per_sec: server.max_new_conns_per_sec,
+        accounts: if server.auth_required { Some(accounts.clone()) } else { None },
     };
-    http::router(&server.client_dir, state)
+    let api = accounts::ApiState {
+        accounts,
+        trusted_proxy: server.trusted_proxy,
+        allowed_origins: Arc::new(server.allowed_origins.clone()),
+        cookie_secure: server.cookie_secure,
+    };
+    http::router(&server.client_dir, state).merge(accounts::router(api))
 }

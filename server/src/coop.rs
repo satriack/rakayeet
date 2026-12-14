@@ -18,6 +18,38 @@ use crate::{
 
 const HERO_RAD: f32 = 0.6;
 const HERO_MAX_HP: f32 = 1000.0;
+
+// ---- EXP & level karakter (per akun). Angka sementara: tuning manual ada di backlog.
+pub const LEVEL_MAX: u8 = 30;
+/// Per level di atas 1: damage yang diterima dibagi (1 + LV_HP·(lv−1)) → HP efektif +2%/level.
+pub const LV_HP: f32 = 0.02;
+/// Damage +1,5% per level.
+pub const LV_DMG: f32 = 0.015;
+/// Kecepatan serang / fire rate +1% per level.
+pub const LV_SPD: f32 = 0.01;
+const EXP_SOL: u32 = 1;
+const EXP_CAP: u32 = 10;
+const EXP_BOSS: u32 = 100;
+const EXP_WIN: u32 = 100;
+const EXP_LOSE: u32 = 30;
+
+/// EXP untuk naik dari level `lv` ke `lv + 1`.
+pub fn exp_to_next(lv: u8) -> u64 {
+    50 * lv as u64
+}
+
+/// Level dari total EXP (mulai 1, maks `LEVEL_MAX`).
+pub fn level_for(exp: u64) -> u8 {
+    let (mut lv, mut need) = (1u8, 0u64);
+    while lv < LEVEL_MAX {
+        need += exp_to_next(lv);
+        if exp < need {
+            break;
+        }
+        lv += 1;
+    }
+    lv
+}
 const DASH_CD: f32 = 5.0;
 const CAP_GIVEUP: f32 = 34.0;
 const CAP_LEASH: f32 = 70.0;
@@ -283,15 +315,25 @@ struct Hero {
     // statistik
     kills: u32,
     damage: f32,
+    /// Akun pemain (None = tanpa login, mis. test) dan levelnya.
+    account: Option<i64>,
+    level: u8,
+    /// EXP yang didapat di permainan ini dan belum disimpan.
+    exp_gain: u32,
 }
 
 impl Hero {
     fn dmg_mul(&self) -> f32 {
-        if self.dmg_t > 0.0 {
-            1.05
-        } else {
-            1.0
-        }
+        let buff = if self.dmg_t > 0.0 { 1.05 } else { 1.0 };
+        buff * (1.0 + LV_DMG * (self.level.max(1) - 1) as f32)
+    }
+
+    fn spd_mul(&self) -> f32 {
+        1.0 + LV_SPD * (self.level.max(1) - 1) as f32
+    }
+
+    fn hp_mul(&self) -> f32 {
+        1.0 + LV_HP * (self.level.max(1) - 1) as f32
     }
 
     fn anim(&self) -> u8 {
@@ -369,6 +411,7 @@ pub struct Sim {
     /// (sisa detik, menang?) sebelum event akhir dikirim.
     ending: Option<(f32, bool)>,
     ended: bool,
+    exp_bonus_done: bool,
     flows: HashMap<u16, Flow>,
     /// Grid pemisah semut, dipakai ulang tiap tick (hindari alokasi).
     sep_grid: HashMap<i64, Vec<usize>>,
@@ -407,6 +450,7 @@ impl Sim {
             ko: 0,
             ending: None,
             ended: false,
+            exp_bonus_done: false,
             flows: HashMap::new(),
             sep_grid: HashMap::new(),
             pending: Vec::new(),
@@ -559,6 +603,9 @@ impl Sim {
                 strikes: 0,
                 kills: 0,
                 damage: 0.0,
+                account: None,
+                level: 1,
+                exp_gain: 0,
             },
         );
     }
@@ -600,6 +647,34 @@ impl Sim {
         h.sent.clear();
         tracing::info!(id, "pemain kembali");
         true
+    }
+
+    /// Hubungkan karakter ke akun; level dihitung dari total EXP akun.
+    pub fn set_account(&mut self, id: u16, account: i64, exp: u64) {
+        if let Some(h) = self.heroes.get_mut(&id) {
+            h.account = Some(account);
+            h.level = level_for(exp);
+        }
+    }
+
+    /// EXP yang belum disimpan: dari satu pemain (`Some(id)`, saat keluar) atau semua pemain.
+    /// Saat permainan selesai, bonus menang/kalah ditambahkan sekali.
+    pub fn take_exp(&mut self, only: Option<u16>) -> Vec<(i64, u32)> {
+        if self.ended && !self.exp_bonus_done {
+            self.exp_bonus_done = true;
+            let bonus = if self.boss_dead { EXP_WIN } else { EXP_LOSE };
+            for h in self.heroes.values_mut() {
+                h.exp_gain += bonus;
+            }
+        }
+        self.heroes
+            .values_mut()
+            .filter(|h| only.is_none_or(|id| id == h.id))
+            .filter_map(|h| {
+                let n = std::mem::take(&mut h.exp_gain);
+                h.account.filter(|_| n > 0).map(|a| (a, n))
+            })
+            .collect()
     }
 
     pub fn leave(&mut self, id: u16) {
@@ -743,8 +818,8 @@ impl Sim {
                 h.queued = true;
             }
         }
-        h.sh_cd -= dt;
-        h.rec_t -= dt;
+        h.sh_cd -= dt * h.spd_mul();
+        h.rec_t -= dt * h.spd_mul();
 
         let mut sp = 9.0;
         h.moving = false;
@@ -790,7 +865,7 @@ impl Sim {
                 h.fx = mx / ml;
                 h.fz = mz / ml;
             }
-            h.atk_t -= dt;
+            h.atk_t -= dt * h.spd_mul();
             if h.atk_t > c.d * 0.4 {
                 h.x += h.fx * c.lu * dt;
                 h.z += h.fz * c.lu * dt;
@@ -913,7 +988,7 @@ impl Sim {
             self.area_hit(h, BOW_DMG[ti], BOW_L[ti], BOW_W[ti], 0.0, 5.0);
         } else {
             h.fire_t = 0.15;
-            h.gun_t -= dt;
+            h.gun_t -= dt * h.spd_mul();
             if h.gun_t < -GUN_TK {
                 h.gun_t = 0.0;
             }
@@ -999,6 +1074,11 @@ impl Sim {
         let (kind, base, id) = (e.kind, e.base, e.id);
         self.ko += 1;
         by.kills += 1;
+        by.exp_gain += match kind {
+            Kind::Sol => EXP_SOL,
+            Kind::Cap => EXP_CAP,
+            Kind::Boss => EXP_BOSS,
+        };
         if let Some(b) = base {
             self.take_base(b);
         }
@@ -1381,7 +1461,7 @@ impl Sim {
         if h.dash_t > 0.0 || h.mus_t > 0.0 || h.dead {
             return;
         }
-        h.hp -= dmg * if h.def_t > 0.0 { 0.9 } else { 1.0 };
+        h.hp -= dmg * if h.def_t > 0.0 { 0.9 } else { 1.0 } / h.hp_mul();
         if h.hp <= 0.0 {
             h.hp = 0.0;
             h.dead = true;
@@ -2131,6 +2211,36 @@ mod tests {
                 "senjata {ci} sama dengan tombak di tier Perak"
             );
         }
+    }
+
+    #[test]
+    fn level_curve_and_bonuses() {
+        assert_eq!(level_for(0), 1);
+        assert_eq!(level_for(49), 1);
+        assert_eq!(level_for(50), 2);
+        assert_eq!(level_for(150), 3);
+        assert_eq!(level_for(u64::MAX / 2), LEVEL_MAX);
+        let (mut s, _) = sim_with(1);
+        s.set_account(1, 7, 150);
+        let h = &s.heroes[&1];
+        assert_eq!(h.level, 3);
+        assert!((h.dmg_mul() - 1.03).abs() < 1e-5);
+        assert!((h.spd_mul() - 1.02).abs() < 1e-5);
+        let hp0 = h.hp;
+        s.hurt_hero(1, 104.0, Kind::Sol);
+        assert!((hp0 - s.heroes[&1].hp - 100.0).abs() < 1e-3, "HP efektif +4%");
+    }
+
+    #[test]
+    fn kills_and_ending_give_exp_once() {
+        let (mut s, _) = sim_with(1);
+        s.set_account(1, 7, 0);
+        s.heroes.get_mut(&1).unwrap().exp_gain = 12;
+        assert_eq!(s.take_exp(None), vec![(7, 12)]);
+        assert!(s.take_exp(None).is_empty(), "tidak dobel");
+        s.force_end_for_test();
+        assert_eq!(s.take_exp(None), vec![(7, EXP_LOSE)]);
+        assert!(s.take_exp(None).is_empty(), "bonus sekali");
     }
 
     #[test]

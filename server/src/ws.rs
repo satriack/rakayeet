@@ -51,6 +51,8 @@ pub struct AppState {
     /// Batas koneksi baru per detik untuk seluruh server: (awal jendela, jumlah).
     pub new_conns: Arc<Mutex<(Instant, u32)>>,
     pub max_new_conns_per_sec: u32,
+    /// `Some` = wajib login; nama pemain = username akun.
+    pub accounts: Option<Arc<crate::accounts::Accounts>>,
 }
 
 /// Tolak WebSocket dari halaman situs lain (Cross-Site WebSocket Hijacking).
@@ -171,14 +173,34 @@ pub async fn ws_handler(
         )
             .into_response();
     };
+    // Upgrade tetap diterima supaya browser bisa membaca alasan penolakan (pesan ERROR).
+    let login = match &state.accounts {
+        None => Ok(None),
+        Some(acc) => match crate::accounts::cookie_token(&headers) {
+            Some(t) => match acc.user_for_token(&t).await {
+                Some(u) if u.banned() => Err(err::BANNED),
+                Some(u) => Ok(Some((u.username, u.id, u.exp))),
+                None => Err(err::UNAUTHORIZED),
+            },
+            None => Err(err::UNAUTHORIZED),
+        },
+    };
     ws.max_message_size(MAX_CLIENT_MSG_BYTES)
         .on_upgrade(move |socket| async move {
-            handle_socket(socket, state).await;
+            match login {
+                Ok(username) => handle_socket(socket, state, username).await,
+                Err(code) => {
+                    let (mut sink, _) = socket.split();
+                    send_error_and_close(&mut sink, code).await;
+                }
+            }
             drop(slot);
         })
 }
 
-async fn handle_socket(socket: WebSocket, state: AppState) {
+async fn handle_socket(socket: WebSocket, state: AppState, login: Option<(String, i64, u64)>) {
+    let account = login.as_ref().map(|(_, id, exp)| (*id, *exp));
+    let username = login.map(|(n, _, _)| n);
     let (mut sink, mut stream) = socket.split();
 
     let (name, token, map_hash) =
@@ -188,7 +210,7 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
                     name,
                     token,
                     map_hash,
-                }) => (name, token, map_hash),
+                }) => (username.unwrap_or(name), token, map_hash),
                 _ => return send_error_and_close(&mut sink, err::BAD_MESSAGE).await,
             },
             Ok(None) => return,
@@ -203,6 +225,7 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
             name,
             token,
             map_hash,
+            account,
             out: out_tx,
             reply: reply_tx,
         })

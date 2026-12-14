@@ -12,16 +12,21 @@ use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
 };
-use tokio_tungstenite::{connect_async, tungstenite::Message, MaybeTlsStream, WebSocketStream};
+use tokio_tungstenite::{connect_async, tungstenite::client::IntoClientRequest, tungstenite::Message, MaybeTlsStream, WebSocketStream};
 
 type Ws = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
 async fn start(game: GameConfig, max_conns_per_ip: u32) -> SocketAddr {
+    start_auth(game, max_conns_per_ip, false).await
+}
+
+async fn start_auth(game: GameConfig, max_conns_per_ip: u32, auth: bool) -> SocketAddr {
     let client_dir = concat!(env!("CARGO_MANIFEST_DIR"), "/..").to_string();
     let limit = max_conns_per_ip.to_string();
     let server = ServerConfig::from_lookup(|k| match k {
         "CLIENT_DIR" => Some(client_dir.clone()),
         "MAX_CONNS_PER_IP" => Some(limit.clone()),
+        "AUTH_REQUIRED" => Some(auth.to_string()),
         _ => None,
     })
     .unwrap();
@@ -314,6 +319,7 @@ async fn silent_connection_is_dropped_after_idle_timeout() {
     let server = ServerConfig::from_lookup(|k| match k {
         "CLIENT_DIR" => Some(client_dir.clone()),
         "IDLE_TIMEOUT_S" => Some("3".into()),
+        "AUTH_REQUIRED" => Some("false".into()),
         _ => None,
     })
     .unwrap();
@@ -352,6 +358,7 @@ async fn responsive_connection_stays_open() {
     let server = ServerConfig::from_lookup(|k| match k {
         "CLIENT_DIR" => Some(client_dir.clone()),
         "IDLE_TIMEOUT_S" => Some("3".into()),
+        "AUTH_REQUIRED" => Some("false".into()),
         _ => None,
     })
     .unwrap();
@@ -379,4 +386,59 @@ async fn responsive_connection_stays_open() {
             _ => {}
         }
     }
+}
+
+/// POST JSON mentah; mengembalikan (status, header, body).
+async fn post_json(addr: SocketAddr, path: &str, body: &str, cookie: &str) -> (u16, String, String) {
+    let mut s = TcpStream::connect(addr).await.unwrap();
+    let req = format!(
+        "POST {path} HTTP/1.1\r\nHost: {addr}\r\nOrigin: http://{addr}\r\nContent-Type: application/json\r\nCookie: {cookie}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    s.write_all(req.as_bytes()).await.unwrap();
+    let mut out = String::new();
+    s.read_to_string(&mut out).await.unwrap();
+    let (head, body) = out.split_once("\r\n\r\n").unwrap_or((&out, ""));
+    let status = head[9..12].parse().unwrap();
+    (status, head.to_string(), body.to_string())
+}
+
+#[tokio::test]
+async fn login_is_required_and_name_comes_from_account() {
+    let addr = start_auth(solo_rooms(), 3, true).await;
+
+    let mut ws = connect(addr).await;
+    let e = recv(&mut ws).await.expect("ERROR sebelum ditutup");
+    assert_eq!((e[0], e[1]), (s2c::ERROR, err::UNAUTHORIZED), "tanpa login ditolak");
+
+    let (st, head, body) =
+        post_json(addr, "/api/register", r#"{"username":"Raka_01","password":"rahasia123"}"#, "").await;
+    assert_eq!(st, 200, "{body}");
+    assert!(body.contains("recovery_code"), "{body}");
+    let cookie = head
+        .lines()
+        .find_map(|l| l.strip_prefix("set-cookie: "))
+        .and_then(|c| c.split(';').next())
+        .expect("cookie sesi")
+        .to_string();
+    assert!(head.to_lowercase().contains("httponly"));
+
+    let (st, _, _) = post_json(addr, "/api/register", r#"{"username":"raka_01","password":"rahasia123"}"#, "").await;
+    assert_eq!(st, 409, "username sudah dipakai");
+
+    let mut req = format!("ws://{addr}/ws").into_client_request().unwrap();
+    req.headers_mut().insert("cookie", cookie.parse().unwrap());
+    let mut ws = connect_async(req).await.unwrap().0;
+    send(&mut ws, protocol::encode_join("NamaPalsu")).await;
+    recv_kind(&mut ws, s2c::WELCOME).await;
+    let info = recv_kind(&mut ws, s2c::PLAYER_INFO).await;
+    assert_eq!(&info[4..], b"raka_01", "nama = username akun");
+
+    let (st, _, _) = post_json(addr, "/api/logout", "", &cookie).await;
+    assert_eq!(st, 200);
+    let mut req = format!("ws://{addr}/ws").into_client_request().unwrap();
+    req.headers_mut().insert("cookie", cookie.parse().unwrap());
+    let mut ws = connect_async(req).await.unwrap().0;
+    let e = recv(&mut ws).await.unwrap();
+    assert_eq!(e[1], err::UNAUTHORIZED, "sesi sudah keluar");
 }

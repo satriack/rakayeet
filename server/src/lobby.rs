@@ -38,6 +38,8 @@ pub enum Cmd {
         name: String,
         token: u64,
         map_hash: Option<u32>,
+        /// Akun (id, total EXP) kalau pemain login.
+        account: Option<(i64, u64)>,
         out: mpsc::Sender<Bytes>,
         reply: oneshot::Sender<Result<u16, JoinError>>,
     },
@@ -89,6 +91,7 @@ struct Room {
 
 pub struct Lobby {
     cfg: GameConfig,
+    exp_tx: Option<mpsc::UnboundedSender<(i64, u32)>>,
     rooms: BTreeMap<u16, Room>,
     player_room: HashMap<u16, u16>,
     next_player_id: u16,
@@ -111,6 +114,7 @@ impl Lobby {
             next_room_id: 0,
             seed,
             tokens: HashMap::new(),
+            exp_tx: None,
             token_of: HashMap::new(),
             away: HashMap::new(),
         }
@@ -130,10 +134,17 @@ impl Lobby {
                 name,
                 token,
                 map_hash,
+                account,
                 out,
                 reply,
             } => {
-                let _ = reply.send(self.join_with(&name, out, token, map_hash));
+                let r = self.join_with(&name, out, token, map_hash);
+                if let (Ok(id), Some((acc, exp))) = (&r, account) {
+                    if let Some(room) = self.player_room.get(id).and_then(|r| self.rooms.get_mut(r)) {
+                        room.world.set_account(*id, acc, exp);
+                    }
+                }
+                let _ = reply.send(r);
             }
             Cmd::Control {
                 id,
@@ -259,6 +270,11 @@ impl Lobby {
         let Some(room) = self.rooms.get_mut(&room_id) else {
             return;
         };
+        if let Some(tx) = &self.exp_tx {
+            for a in room.world.take_exp(Some(id)) {
+                let _ = tx.send(a);
+            }
+        }
         room.world.leave(id);
         room.members.retain(|&m| m != id);
         if room.members.is_empty() {
@@ -351,11 +367,15 @@ impl Lobby {
             self.leave(id);
         }
         let mut dropped = 0;
+        let mut awards = Vec::new();
         for room in self.rooms.values_mut() {
             let msgs = match room.state {
                 RoomState::Waiting => room.world.take_pending(),
                 // Room yang sudah menang/kalah tidak disimulasikan lagi; hanya kirim event tersisa.
-                RoomState::Playing if room.world.is_over() => room.world.take_pending(),
+                RoomState::Playing if room.world.is_over() => {
+                    awards.extend(room.world.take_exp(None));
+                    room.world.take_pending()
+                }
                 RoomState::Playing => room.world.step(),
             };
             if !msgs.is_empty() {
@@ -365,7 +385,23 @@ impl Lobby {
                 dropped += room.world.send_snapshots();
             }
         }
+        self.send_exp(awards);
         dropped
+    }
+
+    /// EXP dikirim ke penulis database (tidak pernah menunggu di game loop).
+    fn send_exp(&self, awards: Vec<(i64, u32)>) {
+        if let Some(tx) = &self.exp_tx {
+            for a in awards {
+                let _ = tx.send(a);
+            }
+        }
+    }
+
+    /// Pasang saluran penyimpan EXP (akun, tambahan EXP).
+    pub fn with_exp_sink(mut self, tx: mpsc::UnboundedSender<(i64, u32)>) -> Self {
+        self.exp_tx = Some(tx);
+        self
     }
 
     fn create_room(&mut self, host: u16) -> u16 {
