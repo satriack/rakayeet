@@ -35,7 +35,8 @@ const EXP_LOSE: u32 = 0;
 
 /// EXP untuk naik dari level `lv` ke `lv + 1`.
 pub fn exp_to_next(lv: u8) -> u64 {
-    7 * lv as u64
+    // Ke level 2 = 2×1, ke level 3 = 3×2, … ke level 7 = 7×6; setelahnya 7×level.
+    (lv as u64 + 1).min(7) * lv as u64
 }
 
 /// Max HP untuk level tertentu.
@@ -2225,12 +2226,15 @@ mod tests {
     #[test]
     fn level_curve_and_bonuses() {
         assert_eq!(level_for(0), 1);
-        assert_eq!(level_for(6), 1);
-        assert_eq!(level_for(7), 2);
-        assert_eq!(level_for(21), 3);
+        assert_eq!(level_for(1), 1);
+        assert_eq!(level_for(2), 2);
+        assert_eq!(level_for(8), 3);
+        assert_eq!(level_for(112), 7);
+        assert_eq!(level_for(161), 8);
+        assert_eq!(level_for(160), 7);
         assert_eq!(level_for(u64::MAX / 2), LEVEL_MAX);
         let (mut s, _) = sim_with(1);
-        s.set_account(1, 7, 21);
+        s.set_account(1, 7, 8);
         let h = &s.heroes[&1];
         assert_eq!(h.level, 3);
         assert!((h.dmg_mul() - 1.01).abs() < 1e-5);
