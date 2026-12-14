@@ -31,7 +31,7 @@ use tokio::sync::Semaphore;
 
 use crate::{
     config::TrustedProxy,
-    coop::{exp_to_next, level_for, LEVEL_MAX},
+    coop::{exp_to_next, level_for, max_hp_for, LEVEL_MAX},
     ws,
 };
 
@@ -785,7 +785,7 @@ async fn me(State(st): State<ApiState>, h: HeaderMap) -> Response {
                     "username": u.username, "banned": u.banned(), "ban_reason": u.ban_reason,
                     "reset_pending": pending, "exp": u.exp, "level": level_for(u.exp),
                     "level_exp": exp_floor(level_for(u.exp)), "next_exp": exp_floor(level_for(u.exp)) + exp_to_next(level_for(u.exp)),
-                    "level_max": LEVEL_MAX,
+                    "level_max": LEVEL_MAX, "max_hp": max_hp_for(level_for(u.exp)).round() as u32,
                 }),
             )
         }

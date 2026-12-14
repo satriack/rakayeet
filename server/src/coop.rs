@@ -21,12 +21,12 @@ const HERO_MAX_HP: f32 = 1000.0;
 
 // ---- EXP & level karakter (per akun). Angka sementara: tuning manual ada di backlog.
 pub const LEVEL_MAX: u8 = 50;
-/// Per level di atas 1: damage yang diterima dibagi (1 + LV_HP·(lv−1)) → HP efektif +2%/level.
+/// Max HP +2% per level di atas 1 (1000 → +20 HP/level). Bar HP tetap, angkanya yang naik.
 pub const LV_HP: f32 = 0.02;
-/// Damage +1,5% per level.
-pub const LV_DMG: f32 = 0.015;
-/// Kecepatan serang / fire rate +1% per level.
-pub const LV_SPD: f32 = 0.01;
+/// Damage +0,5% per level.
+pub const LV_DMG: f32 = 0.005;
+/// Kecepatan serang / fire rate +0,15% per level.
+pub const LV_SPD: f32 = 0.0015;
 const EXP_SOL: u32 = 1;
 const EXP_CAP: u32 = 2;
 const EXP_BOSS: u32 = 3;
@@ -35,7 +35,12 @@ const EXP_LOSE: u32 = 0;
 
 /// EXP untuk naik dari level `lv` ke `lv + 1`.
 pub fn exp_to_next(lv: u8) -> u64 {
-    50 * lv as u64
+    7 * lv as u64
+}
+
+/// Max HP untuk level tertentu.
+pub fn max_hp_for(lv: u8) -> f32 {
+    HERO_MAX_HP * (1.0 + LV_HP * (lv.max(1) - 1) as f32)
 }
 
 /// Level dari total EXP (mulai 1, maks `LEVEL_MAX`).
@@ -332,8 +337,8 @@ impl Hero {
         1.0 + LV_SPD * (self.level.max(1) - 1) as f32
     }
 
-    fn hp_mul(&self) -> f32 {
-        1.0 + LV_HP * (self.level.max(1) - 1) as f32
+    fn max_hp(&self) -> f32 {
+        max_hp_for(self.level)
     }
 
     fn anim(&self) -> u8 {
@@ -652,8 +657,12 @@ impl Sim {
     /// Hubungkan karakter ke akun; level dihitung dari total EXP akun.
     pub fn set_account(&mut self, id: u16, account: i64, exp: u64) {
         if let Some(h) = self.heroes.get_mut(&id) {
+            let full = h.hp >= h.max_hp();
             h.account = Some(account);
             h.level = level_for(exp);
+            if full {
+                h.hp = h.max_hp();
+            }
         }
     }
 
@@ -1135,12 +1144,12 @@ impl Sim {
         }
         p.open = true;
         let result = if self.map.boxes[b].kind == BoxKind::Heal {
-            h.hp = (h.hp + HERO_MAX_HP * 0.2).min(HERO_MAX_HP);
+            h.hp = (h.hp + h.max_hp() * 0.2).min(h.max_hp());
             prize::HEAL20
         } else {
             match (self.rand() * 3.0) as u8 {
                 0 => {
-                    h.hp = (h.hp + HERO_MAX_HP * 0.1).min(HERO_MAX_HP);
+                    h.hp = (h.hp + h.max_hp() * 0.1).min(h.max_hp());
                     prize::HEAL10
                 }
                 1 => {
@@ -1461,7 +1470,7 @@ impl Sim {
         if h.dash_t > 0.0 || h.mus_t > 0.0 || h.dead {
             return;
         }
-        h.hp -= dmg * if h.def_t > 0.0 { 0.9 } else { 1.0 } / h.hp_mul();
+        h.hp -= dmg * if h.def_t > 0.0 { 0.9 } else { 1.0 };
         if h.hp <= 0.0 {
             h.hp = 0.0;
             h.dead = true;
@@ -2216,19 +2225,19 @@ mod tests {
     #[test]
     fn level_curve_and_bonuses() {
         assert_eq!(level_for(0), 1);
-        assert_eq!(level_for(49), 1);
-        assert_eq!(level_for(50), 2);
-        assert_eq!(level_for(150), 3);
+        assert_eq!(level_for(6), 1);
+        assert_eq!(level_for(7), 2);
+        assert_eq!(level_for(21), 3);
         assert_eq!(level_for(u64::MAX / 2), LEVEL_MAX);
         let (mut s, _) = sim_with(1);
-        s.set_account(1, 7, 150);
+        s.set_account(1, 7, 21);
         let h = &s.heroes[&1];
         assert_eq!(h.level, 3);
-        assert!((h.dmg_mul() - 1.03).abs() < 1e-5);
-        assert!((h.spd_mul() - 1.02).abs() < 1e-5);
-        let hp0 = h.hp;
-        s.hurt_hero(1, 104.0, Kind::Sol);
-        assert!((hp0 - s.heroes[&1].hp - 100.0).abs() < 1e-3, "HP efektif +4%");
+        assert!((h.dmg_mul() - 1.01).abs() < 1e-5);
+        assert!((h.spd_mul() - 1.003).abs() < 1e-5);
+        assert!((h.hp - 1040.0).abs() < 1e-3, "max HP +40, mulai penuh");
+        s.hurt_hero(1, 100.0, Kind::Sol);
+        assert!((s.heroes[&1].hp - 940.0).abs() < 1e-3, "damage tidak dikurangi");
     }
 
     #[test]
