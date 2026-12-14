@@ -35,11 +35,11 @@ const EXP_LOSE: u32 = 0;
 
 /// EXP untuk naik dari level `lv` ke `lv + 1`.
 pub fn exp_to_next(lv: u8) -> u64 {
-    // Basis 1000 × (lv): ke level N pengalinya ×(N−1). Ke level 3..10 dibagi 1,9; 1,8; … 1,2
-    // (ke level 2 dibagi 1); mulai ke level 11 tanpa pembagi.
+    // Basis 1000 × (lv): ke level N pengalinya ×(N−1). Ke level 3..11 dibagi 1,9; 1,8; … 1,1
+    // (ke level 2 dibagi 1); mulai ke level 12 tanpa pembagi.
     let lv = lv.max(1) as u64;
     match lv {
-        2..=9 => (20_000 * lv + (21 - lv)) / (2 * (21 - lv)), // 1000·lv / ((21−lv)/10), dibulatkan
+        2..=10 => (20_000 * lv + (21 - lv)) / (2 * (21 - lv)), // 1000·lv / ((21−lv)/10), dibulatkan
         _ => 1000 * lv,
     }
 }
@@ -2234,7 +2234,8 @@ mod tests {
         assert_eq!(exp_to_next(1), 1000);
         assert_eq!(exp_to_next(2), 1053);
         assert_eq!(exp_to_next(9), 7500);
-        assert_eq!(exp_to_next(10), 10_000);
+        assert_eq!(exp_to_next(10), 9091);
+        assert_eq!(exp_to_next(11), 11_000);
         assert_eq!(exp_to_next(49), 49_000);
         assert_eq!(level_for(999), 1);
         assert_eq!(level_for(1000), 2);
