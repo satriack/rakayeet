@@ -22,6 +22,8 @@
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
 html,body{margin:0;height:100%;overflow:hidden;background:#0e151d;color:var(--ink);font:16px/1.4 Rubik,system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
+*{touch-action:none}
+input,textarea,select{touch-action:manipulation}
 #game{position:fixed;inset:0}
 .hud{position:fixed;pointer-events:none;z-index:2}
 #stat{top:12px;left:12px;background:color-mix(in srgb,var(--lac) 82%,transparent);border:2px solid var(--gold);border-radius:6px;padding:8px 12px;width:min(270px,46vw)}
@@ -92,7 +94,7 @@ button.go:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
  #start h1{font-size:30px}#start .c1 p{font-size:13px}#start .tiptouch{font-size:12px}
  #pick{margin:0 0 4px}#pick button{padding:5px 10px;min-height:32px;font-size:12px}#pick div{gap:4px}
  #vibw label{min-height:28px;font-size:13px}
- #nick{margin:2px 0 6px;padding:6px 10px;font-size:13px}
+ #nick{margin:2px 0 6px;padding:6px 10px;font-size:16px}
  #go{font-size:18px;padding:10px 30px}
  /* ruang tunggu 2 kolom: kiri daftar pemain (boleh panjang), kanan hitung mundur & tombol (selalu terlihat) */
  #lobby .card{max-width:860px;width:100%;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);grid-template-areas:"h t" "m s" "c e" "u n";column-gap:18px;align-items:center}
@@ -127,9 +129,17 @@ button.go:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 #lobby li.me{outline:2px solid var(--gold)}
 #lobby li button{font:700 12px Rubik,sans-serif;border:2px solid #ffffff40;background:#ffffff14;color:var(--ink);border-radius:99px;padding:4px 10px;min-height:30px;cursor:pointer}
 #lobby .cnt{font:900 28px 'Fredoka',Rubik,sans-serif;color:var(--gold)}
-#nick{font:700 15px Rubik,sans-serif;padding:10px 12px;border-radius:8px;border:2px solid #ffffff40;background:#ffffff14;color:var(--ink);width:min(260px,80vw);margin:0 0 12px;text-align:center}
+#nick{font:700 16px Rubik,sans-serif;padding:10px 12px;border-radius:8px;border:2px solid #ffffff40;background:#ffffff14;color:var(--ink);width:min(260px,80vw);margin:0 0 12px;text-align:center}
 @media (max-width:600px){#obj{top:auto;bottom:170px;max-width:80vw;font-size:13px}#mapw{width:92px;height:92px}}
 </style>
+<script>/* blok zoom total: pinch, double-tap, ctrl+scroll, ctrl +/-/0, gesture Safari */
+(()=>{const no=e=>{if(e.cancelable)e.preventDefault()},o={passive:false};
+['gesturestart','gesturechange','gestureend'].forEach(t=>document.addEventListener(t,no,o));
+document.addEventListener('touchmove',e=>{if(e.touches.length>1||(e.scale&&e.scale!==1))no(e)},o);
+document.addEventListener('dblclick',no,o);
+addEventListener('wheel',e=>{if(e.ctrlKey||e.metaKey)no(e)},o);
+addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&['+','-','=','_','0'].includes(e.key))no(e)},o);
+})();</script>
 </head>
 <body>
 <div id="game"></div>

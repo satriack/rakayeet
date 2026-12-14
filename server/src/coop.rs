@@ -121,20 +121,9 @@ const GUN_W: [f32; 6] = [0.9, 1.0, 1.0, 1.1, 1.1, 1.2];
 const GUN_R: [f32; 6] = [1.7, 2.0, 2.3, 2.6, 2.9, 3.2];
 /// Jeda antar peluru gatling: 0,08 s ÷ 0,95 (fire rate −5%, 13 Des 2026) → 11,875 tembakan/detik.
 const GUN_TK: f32 = 0.08 / 0.95;
-/// Isi bar musou per poin damage yang benar-benar masuk (setara tier Kayu).
-/// Rata-rata pukulan jarak dekat ±35 damage → ±1,6, sama seperti aturan lama "+1,6 per kena".
-const MUSOU_PER_DMG: f32 = 0.045;
-
-/// Seberapa kuat tier senjata ini dibanding tier Kayu, supaya tier tinggi tidak mengisi
-/// musou lebih cepat hanya karena angka damage-nya besar.
-fn tier_scale(ci: u8, ti: u8) -> f32 {
-    let ti = (ti as usize).min(5);
-    match ci {
-        BOW => BOW_DMG[ti] / BOW_DMG[1],
-        GUN => GUN_DMG[ti] / GUN_DMG[1],
-        _ => TMUL[ti],
-    }
-}
+/// Jurus super = cooldown: bar terisi penuh dalam waktu ini (detik) setelah jurus dipakai,
+/// tidak tergantung damage atau senjata.
+pub const MUSOU_CD: f32 = 15.0;
 const BOW: u8 = 4;
 const GUN: u8 = 5;
 
@@ -825,6 +814,9 @@ impl Sim {
             }
         }
 
+        if h.mus_t <= 0.0 && !h.dead {
+            h.musou = (h.musou + 100.0 / MUSOU_CD * dt).min(100.0);
+        }
         if h.mus_t > 0.0 {
             h.mus_t -= dt;
             h.mus_tick -= dt;
@@ -977,8 +969,6 @@ impl Sim {
         if e.dead {
             return false;
         }
-        // Hanya damage yang benar-benar masuk (tanpa sisa yang melebihi HP) yang mengisi musou.
-        let applied = dmg.min(e.hp.max(0.0));
         e.hp -= dmg;
         e.hit_t = 0.12;
         let res = match e.kind {
@@ -998,10 +988,6 @@ impl Sim {
             e.st = St::Idle;
         }
         by.damage += dmg;
-        if by.mus_t <= 0.0 {
-            let gain = applied / tier_scale(by.ci, by.ti) * MUSOU_PER_DMG;
-            by.musou = (by.musou + gain).min(100.0);
-        }
         if e.hp > 0.0 {
             return true;
         }
@@ -1385,9 +1371,7 @@ impl Sim {
     }
 
     /// Port `hurtP()`.
-    /// Isi bar musou saat pemain terkena serangan: semut prajurit 5% dari damage,
-    /// kapten & ratu 10%.
-    fn hurt_hero(&mut self, id: u16, dmg: f32, by: Kind) {
+    fn hurt_hero(&mut self, id: u16, dmg: f32, _by: Kind) {
         if self.ending.is_some() {
             return;
         }
@@ -1398,8 +1382,6 @@ impl Sim {
             return;
         }
         h.hp -= dmg * if h.def_t > 0.0 { 0.9 } else { 1.0 };
-        let rate = if by == Kind::Sol { 0.05 } else { 0.10 };
-        h.musou = (h.musou + dmg * rate).min(100.0);
         if h.hp <= 0.0 {
             h.hp = 0.0;
             h.dead = true;
@@ -2007,7 +1989,6 @@ mod tests {
             (dealt - 20.0).abs() < 0.01,
             "tombak kayu tusukan pertama = 20, dapat {dealt}"
         );
-        assert!(s.heroes[&1].musou > 0.0);
     }
 
     #[test]
@@ -2118,34 +2099,6 @@ mod tests {
         assert!(s.enemies[0].ret && !s.enemies[0].chase);
     }
 
-    /// Musou per detik tiap senjata saat terus menyerang 3 semut di depan (tier Perak).
-    fn musou_rate(ci: u8, ti: u8) -> f32 {
-        let (mut s, _) = sim_with(1);
-        s.enemies.clear();
-        let (x, z) = (100.0, 100.0);
-        for k in 0..3 {
-            let id = s.spawn(Kind::Sol, x - 1.0 + k as f32, z + 2.2, (x, z + 2.2));
-            let _ = id;
-        }
-        s.set_weapon(1, ci, ti);
-        let h = s.heroes.get_mut(&1).unwrap();
-        (h.x, h.z, h.fx, h.fz) = (x, z, 0.0, 1.0);
-        let ticks = 100; // 5 detik
-        for t in 0..ticks {
-            for (k, e) in s.enemies.iter_mut().enumerate() {
-                // semut tahan banting & diam di tempat supaya semua senjata dapat target yang sama
-                (e.x, e.z, e.hp, e.stun, e.y, e.vy) =
-                    (x - 1.0 + k as f32, z + 2.2, 1e9, 1.0, 0.0, 0.0);
-                e.dead = false;
-            }
-            let h = s.heroes.get_mut(&1).unwrap();
-            (h.x, h.z, h.fx, h.fz, h.mus_t) = (x, z, 0.0, 1.0, 0.0);
-            s.control(1, t as u16 + 1, 0, 0, true, press::ATTACK);
-            s.step();
-        }
-        s.heroes[&1].musou / (ticks as f32 / 20.0)
-    }
-
     /// Damage satu denyut jurus ke semut di samping pemain, untuk senjata `ci` tier `ti`.
     fn musou_pulse(ci: u8, ti: u8) -> f32 {
         let (mut s, _) = sim_with(1);
@@ -2181,46 +2134,20 @@ mod tests {
     }
 
     #[test]
-    fn getting_hit_fills_musou_by_attacker_kind() {
+    fn musou_is_a_fixed_cooldown() {
         let (mut s, _) = sim_with(1);
-        s.hurt_hero(1, 20.0, Kind::Sol);
-        assert!(
-            (s.heroes[&1].musou - 1.0).abs() < 1e-4,
-            "prajurit: 5% dari 20"
-        );
         s.heroes.get_mut(&1).unwrap().musou = 0.0;
         s.hurt_hero(1, 30.0, Kind::Cap);
-        assert!(
-            (s.heroes[&1].musou - 3.0).abs() < 1e-4,
-            "kapten: 10% dari 30"
-        );
-        s.heroes.get_mut(&1).unwrap().musou = 0.0;
-        s.hurt_hero(1, 48.0, Kind::Boss);
-        assert!((s.heroes[&1].musou - 4.8).abs() < 1e-4, "ratu: 10% dari 48");
-    }
-
-    #[test]
-    fn musou_fills_at_similar_speed_for_every_weapon() {
-        let names = ["tombak", "pedang", "gada", "kapak", "panah", "gatling"];
-        let rates: Vec<f32> = (0..6).map(|ci| musou_rate(ci, 3)).collect();
-        for (n, r) in names.iter().zip(&rates) {
-            eprintln!("musou/detik {n}: {r:.1}");
+        assert_eq!(s.heroes[&1].musou, 0.0, "kena serangan tidak mengisi");
+        let ticks = (MUSOU_CD * 20.0) as usize;
+        for _ in 0..ticks - 2 {
+            s.step();
         }
-        let (lo, hi) = rates
-            .iter()
-            .fold((f32::MAX, 0.0f32), |(a, b), &r| (a.min(r), b.max(r)));
-        assert!(lo > 0.0, "semua senjata mengisi musou");
-        assert!(
-            hi / lo < 2.5,
-            "selisih senjata tercepat vs terlambat ≤ 2,5× (sebelumnya ±6×)"
-        );
-        // Damage per kena sudah dinetralkan per tier; sisa selisih hanya dari jeda pemulihan combo
-        // yang lebih singkat di tier tinggi (lebih banyak ayunan per detik). Sebelumnya ±2×.
-        let (kayu, kristal) = (musou_rate(3, 1), musou_rate(3, 5));
-        assert!(
-            (kristal / kayu - 1.0).abs() < 0.5,
-            "kayu {kayu:.1} vs kristal {kristal:.1}"
-        );
+        assert!(s.heroes[&1].musou < 100.0, "belum penuh sebelum {MUSOU_CD} s");
+        for _ in 0..4 {
+            s.step();
+        }
+        assert!(s.heroes[&1].musou >= 100.0, "penuh setelah {MUSOU_CD} s");
     }
 
     #[test]
