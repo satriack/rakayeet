@@ -25,8 +25,10 @@ pub const LEVEL_MAX: u8 = 50;
 pub const LV_HP: f32 = 0.02;
 /// Damage +0,5% per level.
 pub const LV_DMG: f32 = 0.005;
-/// Damage musou +0,4% per level (bukan LV_DMG); stun musou tidak ikut level.
-pub const LV_MUS_DMG: f32 = 0.004;
+/// Damage musou +2% per level (bukan LV_DMG); stun musou tidak ikut level.
+pub const LV_MUS_DMG: f32 = 0.02;
+/// Damage dash +2% per level (bukan LV_DMG).
+pub const LV_DASH_DMG: f32 = 0.02;
 /// Durasi stun dash +10% dari dasarnya per level.
 pub const LV_DASH_STUN: f32 = 0.10;
 /// Kecepatan serang / fire rate +0,15% per level.
@@ -346,6 +348,11 @@ impl Hero {
     fn mus_mul(&self) -> f32 {
         let buff = if self.dmg_t > 0.0 { 1.05 } else { 1.0 };
         buff * (1.0 + LV_MUS_DMG * (self.level.max(1) - 1) as f32)
+    }
+
+    fn dash_mul(&self) -> f32 {
+        let buff = if self.dmg_t > 0.0 { 1.05 } else { 1.0 };
+        buff * (1.0 + LV_DASH_DMG * (self.level.max(1) - 1) as f32)
     }
 
     fn dash_stun_mul(&self) -> f32 {
@@ -866,7 +873,7 @@ impl Sim {
                 if d < HERO_RAD + stats(e.kind).rad + 0.5 {
                     h.dash_hit.insert(e.id);
                     let sm = h.dash_stun_mul();
-                    let dmg = 10.0 * h.dmg_mul();
+                    let dmg = 10.0 * h.dash_mul();
                     if self.hurt(i, h, dmg, dx / d, dz / d, 3.0, 0.0, false) {
                         let e = &mut self.enemies[i];
                         e.stun = if e.kind == Kind::Boss { 0.06 } else { 0.2 } * sm;
@@ -2263,7 +2270,8 @@ mod tests {
         assert!((h.dmg_mul() - 1.01).abs() < 1e-5);
         assert!((h.spd_mul() - 1.003).abs() < 1e-5);
         assert!((h.hp - 1040.0).abs() < 1e-3, "max HP +40, mulai penuh");
-        assert!((s.heroes[&1].mus_mul() - 1.008).abs() < 1e-5);
+        assert!((s.heroes[&1].mus_mul() - 1.04).abs() < 1e-5);
+        assert!((s.heroes[&1].dash_mul() - 1.04).abs() < 1e-5);
         assert!((s.heroes[&1].dash_stun_mul() - 1.2).abs() < 1e-5);
         s.hurt_hero(1, 100.0, Kind::Sol);
         assert!((s.heroes[&1].hp - 940.0).abs() < 1e-3, "damage tidak dikurangi");
