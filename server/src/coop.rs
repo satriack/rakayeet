@@ -20,7 +20,7 @@ const HERO_RAD: f32 = 0.6;
 const HERO_MAX_HP: f32 = 1000.0;
 
 // ---- EXP & level karakter (per akun). Angka sementara: tuning manual ada di backlog.
-pub const LEVEL_MAX: u8 = 30;
+pub const LEVEL_MAX: u8 = 50;
 /// Per level di atas 1: damage yang diterima dibagi (1 + LV_HP·(lv−1)) → HP efektif +2%/level.
 pub const LV_HP: f32 = 0.02;
 /// Damage +1,5% per level.
@@ -28,10 +28,10 @@ pub const LV_DMG: f32 = 0.015;
 /// Kecepatan serang / fire rate +1% per level.
 pub const LV_SPD: f32 = 0.01;
 const EXP_SOL: u32 = 1;
-const EXP_CAP: u32 = 10;
-const EXP_BOSS: u32 = 100;
-const EXP_WIN: u32 = 100;
-const EXP_LOSE: u32 = 30;
+const EXP_CAP: u32 = 2;
+const EXP_BOSS: u32 = 3;
+const EXP_WIN: u32 = 3;
+const EXP_LOSE: u32 = 0;
 
 /// EXP untuk naik dari level `lv` ke `lv + 1`.
 pub fn exp_to_next(lv: u8) -> u64 {
@@ -2239,8 +2239,7 @@ mod tests {
         assert_eq!(s.take_exp(None), vec![(7, 12)]);
         assert!(s.take_exp(None).is_empty(), "tidak dobel");
         s.force_end_for_test();
-        assert_eq!(s.take_exp(None), vec![(7, EXP_LOSE)]);
-        assert!(s.take_exp(None).is_empty(), "bonus sekali");
+        assert!(s.take_exp(None).is_empty(), "kalah = 0 EXP");
     }
 
     #[test]
