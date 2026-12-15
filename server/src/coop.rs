@@ -2433,12 +2433,12 @@ mod tests {
                 types[d[4] as usize] += 1;
             }
         }
-        // bobot 20/20/25/45 (total 110) → dinormalkan
+        // bobot 15/15/25/45 (total 100)
         let pct = |n: u32| n as f32 / 140.0;
-        assert!((pct(res[prize::DEFENSE_UP as usize]) - 2000.0 / 110.0).abs() < 1.5, "{res:?}");
-        assert!((pct(res[prize::ATTACK_UP as usize]) - 2000.0 / 110.0).abs() < 1.5, "{res:?}");
-        assert!((pct(res[prize::HEAL10 as usize]) - 2500.0 / 110.0).abs() < 1.5, "{res:?}");
-        assert!((pct(res[prize::ORB as usize]) - 4500.0 / 110.0).abs() < 1.5, "{res:?}");
+        assert!((pct(res[prize::DEFENSE_UP as usize]) - 15.0).abs() < 1.5, "{res:?}");
+        assert!((pct(res[prize::ATTACK_UP as usize]) - 15.0).abs() < 1.5, "{res:?}");
+        assert!((pct(res[prize::HEAL10 as usize]) - 25.0).abs() < 1.5, "{res:?}");
+        assert!((pct(res[prize::ORB as usize]) - 45.0).abs() < 1.5, "{res:?}");
         let orbs: u32 = types.iter().sum();
         for t in types {
             assert!((t as f32 / orbs as f32 - 1.0 / 7.0).abs() < 0.02, "jenis orb tidak rata: {types:?}");
