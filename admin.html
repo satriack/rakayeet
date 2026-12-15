@@ -30,6 +30,7 @@ button:disabled{opacity:.5;cursor:default}
 table{width:100%;border-collapse:collapse}
 th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
 th{color:var(--mut);font-weight:500;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.tun h3{margin:18px 0 8px;font-size:15px}.tun .g{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:4px 14px}.tun label{margin:6px 0 2px;font-size:12.5px}.tun input.chg{border-color:var(--acc)}.tun .def{font-size:11px;color:var(--mut)}.mt{border-collapse:collapse}.mt td,.mt th{padding:3px 4px;border:0}.mt input{width:92px;padding:5px 6px}
 .tag{display:inline-block;padding:1px 7px;border-radius:9px;font-size:12px;background:var(--line)}
 .tag.bad{background:#5a2328;color:#ffb3b3}.tag.warn{background:#5a4a1f;color:#ffe29a}
 .qr{background:#fff;display:inline-block;padding:8px;border-radius:8px}
@@ -125,14 +126,14 @@ async function showMain() {
   const me = await api('/me');
   if (!me.ok) return showLogin(me.status === 401 ? '' : msg(me));
   app.textContent = '';
-  const tabs = [['users', 'Pemain'], ['resets', 'Reset password'], ['audit', 'Log audit']];
+  const tabs = [['users', 'Pemain'], ['resets', 'Reset password'], ['tuning', 'Tuning'], ['audit', 'Log audit']];
   const nav = el('nav');
   const body = el('main');
   const render = () => {
     nav.textContent = '';
     for (const [k, t] of tabs) nav.append(el('button', { textContent: t, class: k === tab ? 'on' : '', on: { click: () => { tab = k; render(); } } }));
     body.textContent = '';
-    ({ users: usersView, resets: resetsView, audit: auditView })[tab](body);
+    ({ users: usersView, resets: resetsView, tuning: tuningView, audit: auditView })[tab](body);
   };
   const out = el('button', { class: 's', textContent: 'Keluar', on: { click: async () => { await api('/logout', {}); showLogin(); } } });
   app.append(el('header', null, el('h1', { textContent: 'Admin Rakayeet' }), nav, el('div', { class: 'sp' }), el('span', { class: 'mut', textContent: me.username }), out), body);
@@ -221,10 +222,106 @@ function resetsView(root) {
   load();
 }
 
+
+// ---------- tuning ----------
+const TIERS = ['Plastik', 'Kayu', 'Batu', 'Perunggu', 'Perak', 'Emas'];
+const WEAPONS = ['Tombak', 'Pedang', 'Gada', 'Kapak'];
+const ENEMY = [['hp', 'HP'], ['dmg', 'Damage serangan'], ['spd', 'Kecepatan lari (m/dtk)'], ['rng', 'Jarak serang (m)'], ['aggro', 'Jarak mulai mengejar (m)']];
+const SECTIONS = [
+  ['Karakter utama', [
+    ['hero_max_hp', 'Max HP dasar'], ['dash_cd', 'Cooldown dash (dtk)'], ['dash_dmg', 'Damage dash'],
+    ['dash_stun', 'Stun dash ke semut/kapten (dtk)'], ['dash_stun_boss', 'Stun dash ke ratu (dtk)'],
+    ['musou_cd', 'Cooldown musou (dtk)'], ['musou_dmg', 'Damage musou per pulsa (semut/kapten)'], ['musou_dmg_boss', 'Damage musou per pulsa (ratu)'],
+    ['musou_radius', 'Radius musou (m)'], ['hit_stun', 'Stun pukulan ke semut/kapten (dtk)'], ['hit_stun_boss', 'Stun pukulan ke ratu (dtk)'],
+    ['heal_box', 'Heal kotak hijau (0–1 = % max HP)'], ['heal_small', 'Heal hadiah kecil (0–1)'], ['gun_rate', 'Gatling: tembakan per detik'],
+  ]],
+  ['Level & EXP', [
+    ['level_max', 'Level maksimal', 1], ['lv_hp', 'Max HP +/level (0,02 = 2%)'], ['lv_dmg', 'Damage serangan +/level'],
+    ['lv_mus_dmg', 'Damage musou +/level'], ['lv_dash_dmg', 'Damage dash +/level'], ['lv_dash_stun', 'Stun dash +/level'], ['lv_spd', 'Kecepatan serang +/level'],
+    ['exp_sol', 'EXP bunuh semut', 1], ['exp_cap', 'EXP bunuh kapten', 1], ['exp_boss', 'EXP bunuh ratu', 1], ['exp_win', 'EXP menang', 1], ['exp_lose', 'EXP kalah', 1],
+    ['exp_base', 'Kurva: basis EXP', 1], ['exp_div_start', 'Kurva: pembagi ke level 3'], ['exp_div_step', 'Kurva: pembagi turun per level'], ['exp_div_until', 'Kurva: pembagi berhenti di level', 1],
+  ]],
+  ['Jumlah & perilaku musuh', [
+    ['sol_per_base', 'Semut per kastil', 1], ['sol_center', 'Semut di tengah', 1], ['boss_escort', 'Pengawal ratu', 1], ['max_alive', 'Maks musuh hidup sekaligus', 1],
+    ['cap_giveup', 'Kapten berhenti mengejar setelah (m)'], ['cap_leash', 'Kapten maks jauh dari kastil (m)'],
+  ]],
+];
+function tuningView(root) {
+  const e = el('div', { class: 'err' });
+  const box = el('div', { class: 'card tun' });
+  const hist = el('div', { class: 'card' });
+  root.append(box, hist);
+  let cur, def;
+  const inputs = []; // [getter, setter-path]
+  const r6 = (x) => Number(Number(x).toPrecision(6));
+  const num = (v, d, int) => {
+    v = r6(v); d = r6(d);
+    const i = el('input', { type: 'number', step: int ? '1' : 'any', value: String(v) });
+    const mark = () => i.classList.toggle('chg', Number(i.value) !== d);
+    i.addEventListener('input', mark); mark();
+    i.title = 'Default: ' + d;
+    return i;
+  };
+  const load = async () => {
+    const r = await api('/tuning');
+    if (!guard(r, e)) return;
+    cur = r.current; def = r.defaults; inputs.length = 0; box.textContent = '';
+    box.append(el('p', { class: 'mut', textContent: 'Perubahan langsung berlaku di game yang sedang jalan setelah disimpan (HP & jumlah musuh berlaku untuk musuh yang baru muncul / match berikutnya). Kotak oranye = beda dari default.' }));
+    for (const [title, fields] of SECTIONS) {
+      const g = el('div', { class: 'g' });
+      for (const [k, label, int] of fields) {
+        const i = num(cur[k], def[k], int);
+        inputs.push([k, null, null, i, int]);
+        g.append(el('div', null, el('label', { textContent: label }), i, el('div', { class: 'def', textContent: 'default ' + r6(def[k]) })));
+      }
+      box.append(el('h3', { textContent: title }), g);
+    }
+    // senjata
+    const wt = el('table', { class: 'mt' }, el('tr', null, el('th'), ...['Serang 1', 'Serang 2', 'Serang 3', 'Serang 4'].map(t => el('th', { textContent: t }))));
+    cur.weapon_dmg.forEach((row, w) => wt.append(el('tr', null, el('th', { textContent: WEAPONS[w] }), ...row.map((v, c) => { const i = num(v, def.weapon_dmg[w][c]); inputs.push(['weapon_dmg', w, c, i]); return el('td', null, i); }))));
+    box.append(el('h3', { textContent: 'Damage combo senjata dekat (sebelum pengali tier)' }), wt);
+    const tt = el('table', { class: 'mt' }, el('tr', null, el('th'), ...TIERS.map(t => el('th', { textContent: t }))));
+    for (const [k, label] of [['tier_mul', 'Pengali tier'], ['bow_dmg', 'Damage panah'], ['bow_cd', 'Jeda panah (dtk)'], ['gun_dmg', 'Damage gatling/peluru']])
+      tt.append(el('tr', null, el('th', { textContent: label }), ...cur[k].map((v, c) => { const i = num(v, def[k][c]); inputs.push([k, c, null, i]); return el('td', null, i); })));
+    box.append(el('h3', { textContent: 'Per tier senjata' }), tt);
+    const et = el('table', { class: 'mt' }, el('tr', null, el('th'), ...ENEMY.map(x => el('th', { textContent: x[1] }))));
+    for (const [k, label] of [['sol', 'Semut'], ['cap', 'Kapten'], ['boss', 'Ratu']])
+      et.append(el('tr', null, el('th', { textContent: label }), ...ENEMY.map(([f]) => { const i = num(cur[k][f], def[k][f]); inputs.push([k, f, null, i, 'obj']); return el('td', null, i); })));
+    box.append(el('h3', { textContent: 'Musuh' }), et);
+    const note = el('input', { placeholder: 'Catatan perubahan (opsional), mis. "musou +10%"' });
+    const save = el('button', { class: 'p', textContent: 'Simpan & aktifkan' });
+    const reset = el('button', { class: 's', textContent: 'Isi semua default', on: { click: () => { for (const it of inputs) { const [k, a, b, i] = it; const d = it[4] === 'obj' ? def[k][a] : a === null ? def[k] : b === null ? def[k][a] : def[k][a][b]; i.value = r6(d); i.dispatchEvent(new Event('input')); } } } });
+    save.addEventListener('click', async () => {
+      const data = JSON.parse(JSON.stringify(cur));
+      for (const it of inputs) {
+        const [k, a, b, i] = it; const v = Number(i.value);
+        if (it[4] === 'obj') data[k][a] = v; else if (a === null) data[k] = v; else if (b === null) data[k][a] = v; else data[k][a][b] = v;
+      }
+      if (!confirm('Simpan dan langsung aktifkan config ini di server?')) return;
+      save.disabled = true;
+      const r = await api('/tuning', { data, note: note.value });
+      save.disabled = false;
+      if (r.status === 400 && r.errors) { e.textContent = 'Tidak valid: ' + r.errors.join(' · '); return; }
+      if (guard(r, e)) { e.textContent = ''; load(); }
+    });
+    box.append(el('div', { class: 'row', style: 'margin-top:18px' }, el('div', { style: 'flex:1;min-width:240px' }, note), save, reset), e);
+    hist.textContent = '';
+    hist.append(el('h3', { textContent: 'Riwayat versi', style: 'margin-top:0' }));
+    if (!r.history.length) hist.append(el('p', { class: 'mut', textContent: 'Belum ada versi tersimpan (server memakai default).' }));
+    r.history.forEach((v, idx) => hist.append(el('div', { class: 'row', style: 'padding:6px 0;border-bottom:1px solid var(--line)' },
+      el('b', { textContent: 'v' + v.id }), el('span', { textContent: fmt(v.at) + ' · ' + (v.admin || '—') }), el('span', { class: 'mut', style: 'flex:1', textContent: v.note || '' }),
+      idx === 0 ? el('span', { class: 'tag', textContent: 'aktif' }) : el('button', { class: 's', textContent: 'Aktifkan lagi', on: { click: async () => {
+        if (!confirm('Kembalikan config ke versi ' + v.id + '?')) return;
+        const x = await api('/tuning/' + v.id + '/activate', {}); if (guard(x, e)) load();
+      } } }))));
+  };
+  load();
+}
+
 function auditView(root) {
   const e = el('div', { class: 'err' });
   const tbody = el('tbody');
-  const NAMES = { login: 'Login', totp_enabled: 'Aktifkan 2FA', ban: 'Blokir', unban: 'Buka blokir', reset_exp: 'Reset EXP', reset_approve: 'Setujui reset', reset_reject: 'Tolak reset' };
+  const NAMES = { login: 'Login', totp_enabled: 'Aktifkan 2FA', ban: 'Blokir', unban: 'Buka blokir', reset_exp: 'Reset EXP', reset_approve: 'Setujui reset', reset_reject: 'Tolak reset', tuning_save: 'Simpan tuning', tuning_rollback: 'Rollback tuning' };
   (async () => {
     const r = await api('/audit');
     if (!guard(r, e)) return;

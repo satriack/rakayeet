@@ -20,11 +20,14 @@ use crate::{
     config::TrustedProxy,
     coop::level_for,
     protocol::err,
-    totp, ws,
+    totp,
+    tuning::{self, Tuning},
+    ws,
 };
 
 pub const COOKIE: &str = "rk_admin";
 const SESSION_HOURS: i64 = 12;
+
 /// Gagal login admin per IP sebelum ditolak sementara (lebih ketat dari pemain).
 const MAX_FAILS: u32 = 5;
 const FAIL_WINDOW: Duration = Duration::from_secs(15 * 60);
@@ -72,6 +75,8 @@ pub fn router(st: AdminState) -> Router {
         .route("/admin/api/resets/{id}/approve", post(approve_reset))
         .route("/admin/api/resets/{id}/reject", post(reject_reset))
         .route("/admin/api/audit", get(audit))
+        .route("/admin/api/tuning", get(tuning_get).post(tuning_save))
+        .route("/admin/api/tuning/{id}/activate", post(tuning_activate))
         .route_layer(middleware::from_fn_with_state(st.clone(), require_admin));
     Router::new()
         .route("/admin/api/login", post(login))
@@ -79,7 +84,7 @@ pub fn router(st: AdminState) -> Router {
         .route("/admin/api/logout", post(logout))
         .merge(authed)
         .layer(middleware::from_fn_with_state(st.clone(), origin_guard))
-        .layer(DefaultBodyLimit::max(4096))
+        .layer(DefaultBodyLimit::max(32 * 1024))
         .with_state(st)
 }
 
@@ -494,6 +499,92 @@ async fn audit(State(st): State<AdminState>) -> Response {
                 .collect();
             reply(StatusCode::OK, json!({ "audit": list }))
         }
+        Err(_) => fail(StatusCode::INTERNAL_SERVER_ERROR, "server"),
+    }
+}
+
+/// Muat config gameplay terbaru dari database (dipanggil saat server start).
+pub async fn load_tuning(db: &PgPool) {
+    let row = sqlx::query("SELECT id, data::text FROM game_config ORDER BY id DESC LIMIT 1").fetch_optional(db).await;
+    match row {
+        Ok(Some(r)) => match serde_json::from_str::<Tuning>(&r.get::<String, _>(1)) {
+            Ok(t) if t.validate().is_ok() => {
+                tracing::info!(version = r.get::<i64, _>(0), "config gameplay dimuat");
+                tuning::set(t);
+            }
+            _ => tracing::error!("config gameplay di database tidak valid; pakai default"),
+        },
+        Ok(None) => tracing::info!("belum ada config gameplay di database; pakai default"),
+        Err(e) => tracing::error!(error = %e, "gagal memuat config gameplay"),
+    }
+}
+
+async fn tuning_history(db: &PgPool) -> Result<Vec<Value>, sqlx::Error> {
+    let rows = sqlx::query(
+        "SELECT g.id, g.note, a.username, extract(epoch from g.created_at)::float8
+         FROM game_config g LEFT JOIN admins a ON a.id=g.created_by ORDER BY g.id DESC LIMIT 50",
+    )
+    .fetch_all(db)
+    .await?;
+    Ok(rows
+        .iter()
+        .map(|r| json!({ "id": r.get::<i64, _>(0), "note": r.get::<Option<String>, _>(1), "admin": r.get::<Option<String>, _>(2), "at": ts(r, 3) }))
+        .collect())
+}
+
+async fn tuning_get(State(st): State<AdminState>) -> Response {
+    match tuning_history(&st.db).await {
+        Ok(h) => reply(StatusCode::OK, json!({ "current": *tuning::get(), "defaults": Tuning::default(), "history": h })),
+        Err(_) => fail(StatusCode::INTERNAL_SERVER_ERROR, "server"),
+    }
+}
+
+#[derive(Deserialize)]
+struct TuningReq {
+    data: Value,
+    #[serde(default)]
+    note: String,
+}
+
+async fn store_tuning(st: &AdminState, admin: i64, t: Tuning, note: &str, action: &str) -> Response {
+    if let Err(errs) = t.validate() {
+        return reply(StatusCode::BAD_REQUEST, json!({ "error": "invalid", "errors": errs }));
+    }
+    let note: String = note.trim().chars().take(200).collect();
+    let r = sqlx::query("INSERT INTO game_config (data, note, created_by) VALUES ($1::jsonb, $2, $3) RETURNING id")
+        .bind(serde_json::to_string(&t).unwrap_or_default())
+        .bind(&note)
+        .bind(admin)
+        .fetch_one(&st.db)
+        .await;
+    match r {
+        Ok(r) => {
+            let id: i64 = r.get(0);
+            tuning::set(t);
+            log(&st.db, admin, action, None, &format!("versi {id} {note}")).await;
+            reply(StatusCode::OK, json!({ "id": id }))
+        }
+        Err(_) => fail(StatusCode::INTERNAL_SERVER_ERROR, "server"),
+    }
+}
+
+/// Simpan versi baru (field yang tidak dikirim memakai nilai default) lalu langsung aktif.
+async fn tuning_save(State(st): State<AdminState>, axum::Extension(a): axum::Extension<Admin>, Json(b): Json<TuningReq>) -> Response {
+    match serde_json::from_value::<Tuning>(b.data) {
+        Ok(t) => store_tuning(&st, a.id, t, &b.note, "tuning_save").await,
+        Err(e) => reply(StatusCode::BAD_REQUEST, json!({ "error": "invalid", "errors": [e.to_string()] })),
+    }
+}
+
+/// Rollback: versi lama disalin jadi versi baru.
+async fn tuning_activate(State(st): State<AdminState>, axum::Extension(a): axum::Extension<Admin>, Path(id): Path<i64>) -> Response {
+    let row = sqlx::query("SELECT data::text FROM game_config WHERE id=$1").bind(id).fetch_optional(&st.db).await;
+    match row {
+        Ok(Some(r)) => match serde_json::from_str::<Tuning>(&r.get::<String, _>(0)) {
+            Ok(t) => store_tuning(&st, a.id, t, &format!("rollback ke versi {id}"), "tuning_rollback").await,
+            Err(_) => fail(StatusCode::BAD_REQUEST, "invalid"),
+        },
+        Ok(None) => fail(StatusCode::NOT_FOUND, "not_found"),
         Err(_) => fail(StatusCode::INTERNAL_SERVER_ERROR, "server"),
     }
 }

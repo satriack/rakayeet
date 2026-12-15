@@ -101,7 +101,13 @@ Byte pertama setiap pesan adalah **tipe pesan**. Semua angka big-endian (default
 | GET | `/resets` · POST `/resets/{id}/approve` · `/reject` | Permintaan reset password |
 | GET | `/audit` | Log audit |
 
-Belum: menu tuning config gameplay, penanda anti-cheat.
+| GET | `/tuning` | Config aktif + default + riwayat |
+| POST | `/tuning` `{data, note}` | Simpan versi baru (divalidasi), langsung aktif |
+| POST | `/tuning/{id}/activate` | Rollback ke versi lama |
+
+Config gameplay (`server/src/tuning.rs`) disimpan berversi di `game_config`, dimuat saat start, dan langsung dipakai game loop setelah disimpan.
+
+Belum: penanda anti-cheat.
 
 Leaderboard memakai nickname, jadi nickname tidak unik. Ini diterima untuk tahap awal.
 

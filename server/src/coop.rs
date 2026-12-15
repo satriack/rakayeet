@@ -14,52 +14,36 @@ use crate::{
     game::sanitize_name,
     map::{map, BoxKind, MapData, NG},
     protocol::{self, angle_to_u16, pos_to_i16},
+    tuning::Tuning,
 };
 
 const HERO_RAD: f32 = 0.6;
-const HERO_MAX_HP: f32 = 1000.0;
+fn tun() -> std::sync::Arc<Tuning> {
+    crate::tuning::get()
+}
 
-// ---- EXP & level karakter (per akun). Angka sementara: tuning manual ada di backlog.
-pub const LEVEL_MAX: u8 = 50;
-/// Max HP +2% per level di atas 1 (1000 → +20 HP/level). Bar HP tetap, angkanya yang naik.
-pub const LV_HP: f32 = 0.02;
-/// Damage +0,5% per level.
-pub const LV_DMG: f32 = 0.005;
-/// Damage musou +2% per level (bukan LV_DMG); stun musou tidak ikut level.
-pub const LV_MUS_DMG: f32 = 0.02;
-/// Damage dash +2% per level (bukan LV_DMG).
-pub const LV_DASH_DMG: f32 = 0.02;
-/// Durasi stun dash +10% dari dasarnya per level.
-pub const LV_DASH_STUN: f32 = 0.10;
-/// Kecepatan serang / fire rate +0,15% per level.
-pub const LV_SPD: f32 = 0.0015;
-const EXP_SOL: u32 = 1;
-const EXP_CAP: u32 = 2;
-const EXP_BOSS: u32 = 3;
-const EXP_WIN: u32 = 3;
-const EXP_LOSE: u32 = 0;
+/// Level maksimal (dari config admin).
+pub fn level_max() -> u8 {
+    tun().level_max.max(1)
+}
 
-/// EXP untuk naik dari level `lv` ke `lv + 1`.
+/// EXP untuk naik dari level `lv` ke `lv + 1` (rumus di [`Tuning::exp_to_next`]).
 pub fn exp_to_next(lv: u8) -> u64 {
-    // Basis 1000 × (lv): ke level N pengalinya ×(N−1). Ke level 3..11 dibagi 1,9; 1,8; … 1,1
-    // (ke level 2 dibagi 1); mulai ke level 12 tanpa pembagi.
-    let lv = lv.max(1) as u64;
-    match lv {
-        2..=10 => (20_000 * lv + (21 - lv)) / (2 * (21 - lv)), // 1000·lv / ((21−lv)/10), dibulatkan
-        _ => 1000 * lv,
-    }
+    tun().exp_to_next(lv)
 }
 
 /// Max HP untuk level tertentu.
 pub fn max_hp_for(lv: u8) -> f32 {
-    HERO_MAX_HP * (1.0 + LV_HP * (lv.max(1) - 1) as f32)
+    let t = tun();
+    t.hero_max_hp * (1.0 + t.lv_hp * (lv.max(1) - 1) as f32)
 }
 
 /// Level dari total EXP (mulai 1, maks `LEVEL_MAX`).
 pub fn level_for(exp: u64) -> u8 {
+    let t = tun();
     let (mut lv, mut need) = (1u8, 0u64);
-    while lv < LEVEL_MAX {
-        need += exp_to_next(lv);
+    while lv < t.level_max.max(1) {
+        need += t.exp_to_next(lv);
         if exp < need {
             break;
         }
@@ -67,14 +51,6 @@ pub fn level_for(exp: u64) -> u8 {
     }
     lv
 }
-const DASH_CD: f32 = 5.0;
-const CAP_GIVEUP: f32 = 34.0;
-const CAP_LEASH: f32 = 70.0;
-const MAX_ALIVE: usize = 340;
-/// Jumlah semut prajurit (digandakan 13 Des 2026; kapten tetap 1 per kastil).
-const SOL_PER_BASE: usize = 44;
-const SOL_CENTER: usize = 60;
-const BOSS_ESCORT: usize = 60;
 const WORLD_LIMIT: f32 = 110.0;
 /// Musuh dalam radius ini (m) dikirim di WORLD; kamera melihat ±45 m.
 const VIEW_RADIUS: f32 = 60.0;
@@ -156,32 +132,24 @@ const MOVES: [[Move; 4]; 4] = [
     ],
 ];
 
-const TMUL: [f32; 6] = [0.7, 1.0, 1.2, 1.45, 1.75, 2.1];
 const REC: [f32; 6] = [0.6, 0.5, 0.42, 0.34, 0.26, 0.18];
 const GAP: [f32; 6] = [0.25, 0.2, 0.16, 0.12, 0.08, 0.05];
 /// 13 Des 2026: DPS panah −20% (Plastik) / −40% (tier lain); gatling = 0,8× DPS panah.
-const BOW_DMG: [f32; 6] = [22.4, 24.0, 33.0, 43.2, 55.2, 69.0];
 const BOW_L: [f32; 6] = [9.5, 11.0, 12.5, 14.0, 15.5, 17.0];
 const BOW_W: [f32; 6] = [1.0, 1.2, 1.3, 1.4, 1.5, 1.6];
-const BOW_CD: [f32; 6] = [0.7, 0.6, 0.55, 0.5, 0.45, 0.4];
-const GUN_DMG: [f32; 6] = [2.0, 2.6, 3.8, 5.5, 7.8, 11.0];
 const GUN_L: [f32; 6] = [6.0, 7.0, 8.0, 9.0, 10.0, 11.0];
 const GUN_W: [f32; 6] = [0.9, 1.0, 1.0, 1.1, 1.1, 1.2];
 const GUN_R: [f32; 6] = [1.7, 2.0, 2.3, 2.6, 2.9, 3.2];
-/// Jeda antar peluru gatling: 0,08 s ÷ 0,95 (fire rate −5%, 13 Des 2026) → 11,875 tembakan/detik.
-const GUN_TK: f32 = 0.08 / 0.95;
-/// Jurus super = cooldown: bar terisi penuh dalam waktu ini (detik) setelah jurus dipakai,
-/// tidak tergantung damage atau senjata.
-pub const MUSOU_CD: f32 = 15.0;
 const BOW: u8 = 4;
 const GUN: u8 = 5;
 
 /// Gerakan combo ke-`i` untuk senjata `ci` tingkat `ti` (port `setWeapon`).
 fn combo_move(ci: u8, ti: u8, i: usize) -> Move {
+    let t = tun();
     let base = MOVES[ci.min(3) as usize][i];
     let plastic = ti == 0;
     Move {
-        dmg: base.dmg * TMUL[ti as usize],
+        dmg: t.weapon_dmg[ci.min(3) as usize][i] * t.tier_mul[ti.min(5) as usize],
         d: base.d * if plastic { 1.1 } else { 1.0 },
         r: base.r * if plastic { 0.9 } else { 1.0 },
         kb: base.kb * if plastic { 0.6 } else { 1.0 },
@@ -208,32 +176,13 @@ struct Stats {
 }
 
 fn stats(k: Kind) -> Stats {
-    match k {
-        Kind::Sol => Stats {
-            hp: 40.0,
-            dmg: 6.0,
-            spd: 4.6,
-            rad: 0.6,
-            rng: 1.9,
-            ag: 26.0,
-        },
-        Kind::Cap => Stats {
-            hp: 340.0,
-            dmg: 30.0,
-            spd: 5.0,
-            rad: 0.95,
-            rng: 2.8,
-            ag: 30.0,
-        },
-        Kind::Boss => Stats {
-            hp: 2600.0,
-            dmg: 48.0,
-            spd: 5.5,
-            rad: 1.7,
-            rng: 4.2,
-            ag: 999.0,
-        },
-    }
+    let t = tun();
+    let (e, rad) = match k {
+        Kind::Sol => (t.sol, 0.6),
+        Kind::Cap => (t.cap, 0.95),
+        Kind::Boss => (t.boss, 1.7),
+    };
+    Stats { hp: e.hp, dmg: e.dmg, spd: e.spd, rad, rng: e.rng, ag: e.aggro }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -342,25 +291,25 @@ struct Hero {
 impl Hero {
     fn dmg_mul(&self) -> f32 {
         let buff = if self.dmg_t > 0.0 { 1.05 } else { 1.0 };
-        buff * (1.0 + LV_DMG * (self.level.max(1) - 1) as f32)
+        buff * (1.0 + tun().lv_dmg * (self.level.max(1) - 1) as f32)
     }
 
     fn mus_mul(&self) -> f32 {
         let buff = if self.dmg_t > 0.0 { 1.05 } else { 1.0 };
-        buff * (1.0 + LV_MUS_DMG * (self.level.max(1) - 1) as f32)
+        buff * (1.0 + tun().lv_mus_dmg * (self.level.max(1) - 1) as f32)
     }
 
     fn dash_mul(&self) -> f32 {
         let buff = if self.dmg_t > 0.0 { 1.05 } else { 1.0 };
-        buff * (1.0 + LV_DASH_DMG * (self.level.max(1) - 1) as f32)
+        buff * (1.0 + tun().lv_dash_dmg * (self.level.max(1) - 1) as f32)
     }
 
     fn dash_stun_mul(&self) -> f32 {
-        1.0 + LV_DASH_STUN * (self.level.max(1) - 1) as f32
+        1.0 + tun().lv_dash_stun * (self.level.max(1) - 1) as f32
     }
 
     fn spd_mul(&self) -> f32 {
-        1.0 + LV_SPD * (self.level.max(1) - 1) as f32
+        1.0 + tun().lv_spd * (self.level.max(1) - 1) as f32
     }
 
     fn max_hp(&self) -> f32 {
@@ -494,8 +443,8 @@ impl Sim {
     fn populate(&mut self) {
         for b in 0..self.map.bases.len() {
             let (bx, bz) = (self.map.bases[b].x, self.map.bases[b].z);
-            self.base_init[b] = SOL_PER_BASE as u32;
-            for _ in 0..SOL_PER_BASE {
+            self.base_init[b] = tun().sol_per_base;
+            for _ in 0..tun().sol_per_base {
                 let (x, z) = (
                     bx + (self.rand() - 0.5) * 34.0,
                     bz + (self.rand() - 0.5) * 34.0,
@@ -505,7 +454,7 @@ impl Sim {
             let cap = self.spawn(Kind::Cap, bx, bz - 2.0, (bx, bz));
             self.enemy_mut(cap).base = Some(b);
         }
-        for _ in 0..SOL_CENTER {
+        for _ in 0..tun().sol_center {
             let (x, z) = ((self.rand() - 0.5) * 24.0, 34.0 - self.rand() * 50.0);
             self.spawn(Kind::Sol, x, z, (x, z));
         }
@@ -600,7 +549,7 @@ impl Sim {
                 z: 64.0,
                 fx: 0.0,
                 fz: -1.0,
-                hp: HERO_MAX_HP,
+                hp: tun().hero_max_hp,
                 dead: false,
                 ci: 0,
                 ti: 1,
@@ -697,7 +646,7 @@ impl Sim {
     pub fn take_exp(&mut self, only: Option<u16>) -> Vec<(i64, u32)> {
         if self.ended && !self.exp_bonus_done {
             self.exp_bonus_done = true;
-            let bonus = if self.boss_dead { EXP_WIN } else { EXP_LOSE };
+            let bonus = if self.boss_dead { tun().exp_win } else { tun().exp_lose };
             for h in self.heroes.values_mut() {
                 h.exp_gain += bonus;
             }
@@ -816,7 +765,7 @@ impl Sim {
         if pressed(press::DASH) && h.dash_cd <= 0.0 && h.mus_t <= 0.0 {
             h.dash_t = 0.24;
             h.dash_hit.clear();
-            h.dash_cd = DASH_CD;
+            h.dash_cd = tun().dash_cd;
             h.combo = -1;
             h.atk_t = 0.0;
             if moving {
@@ -873,10 +822,10 @@ impl Sim {
                 if d < HERO_RAD + stats(e.kind).rad + 0.5 {
                     h.dash_hit.insert(e.id);
                     let sm = h.dash_stun_mul();
-                    let dmg = 10.0 * h.dash_mul();
+                    let dmg = tun().dash_dmg * h.dash_mul();
                     if self.hurt(i, h, dmg, dx / d, dz / d, 3.0, 0.0, false) {
                         let e = &mut self.enemies[i];
-                        e.stun = if e.kind == Kind::Boss { 0.06 } else { 0.2 } * sm;
+                        e.stun = if e.kind == Kind::Boss { tun().dash_stun_boss } else { tun().dash_stun } * sm;
                     }
                 }
             }
@@ -926,7 +875,7 @@ impl Sim {
         }
 
         if h.mus_t <= 0.0 && !h.dead {
-            h.musou = (h.musou + 100.0 / MUSOU_CD * dt).min(100.0);
+            h.musou = (h.musou + 100.0 / tun().musou_cd * dt).min(100.0);
         }
         if h.mus_t > 0.0 {
             h.mus_t -= dt;
@@ -938,17 +887,17 @@ impl Sim {
                     let e = &self.enemies[i];
                     let (dx, dz) = (e.x - h.x, e.z - h.z);
                     let d = nz(dx.hypot(dz));
-                    if d < 7.5 {
+                    if d < tun().musou_radius {
                         // Jurus ikut skala tier (pengali sama untuk semua senjata; Kayu = 45 / ratu 30).
-                        let tier = TMUL[(h.ti as usize).min(5)];
+                        let tier = tun().tier_mul[(h.ti as usize).min(5)];
                         let dmg =
-                            if e.kind == Kind::Boss { 30.0 } else { 45.0 } * tier * h.mus_mul();
+                            if e.kind == Kind::Boss { tun().musou_dmg_boss } else { tun().musou_dmg } * tier * h.mus_mul();
                         self.hurt(i, h, dmg, dx / d, dz / d, 9.0, 6.0, false);
                     }
                 }
                 for b in 0..self.prizes.len() {
                     let p = self.map.boxes[b];
-                    if (p.x - h.x).hypot(p.z - h.z) < 7.5 {
+                    if (p.x - h.x).hypot(p.z - h.z) < tun().musou_radius {
                         self.hit_box(b, h);
                     }
                 }
@@ -1018,20 +967,21 @@ impl Sim {
             if h.sh_cd > 0.0 {
                 return;
             }
-            h.sh_cd = BOW_CD[ti];
+            h.sh_cd = tun().bow_cd[ti];
             h.fire_t = 0.3;
             h.shots = h.shots.wrapping_add(1);
-            self.area_hit(h, BOW_DMG[ti], BOW_L[ti], BOW_W[ti], 0.0, 5.0);
+            self.area_hit(h, tun().bow_dmg[ti], BOW_L[ti], BOW_W[ti], 0.0, 5.0);
         } else {
             h.fire_t = 0.15;
             h.gun_t -= dt * h.spd_mul();
-            if h.gun_t < -GUN_TK {
+            let gun_tk = 1.0 / tun().gun_rate;
+            if h.gun_t < -gun_tk {
                 h.gun_t = 0.0;
             }
             while h.gun_t <= 0.0 {
-                h.gun_t += GUN_TK;
+                h.gun_t += gun_tk;
                 h.shots = h.shots.wrapping_add(1);
-                self.area_hit(h, GUN_DMG[ti], GUN_L[ti], GUN_W[ti], GUN_R[ti], 1.5);
+                self.area_hit(h, tun().gun_dmg[ti], GUN_L[ti], GUN_W[ti], GUN_R[ti], 1.5);
             }
         }
     }
@@ -1095,7 +1045,7 @@ impl Sim {
             if up > 0.0 && e.kind != Kind::Boss {
                 e.vy = up * res;
             }
-            e.stun = if e.kind == Kind::Boss { 0.06 } else { 0.225 };
+            e.stun = if e.kind == Kind::Boss { tun().hit_stun_boss } else { tun().hit_stun };
             e.st = St::Idle;
         }
         by.damage += dmg;
@@ -1111,9 +1061,9 @@ impl Sim {
         self.ko += 1;
         by.kills += 1;
         by.exp_gain += match kind {
-            Kind::Sol => EXP_SOL,
-            Kind::Cap => EXP_CAP,
-            Kind::Boss => EXP_BOSS,
+            Kind::Sol => tun().exp_sol,
+            Kind::Cap => tun().exp_cap,
+            Kind::Boss => tun().exp_boss,
         };
         if let Some(b) = base {
             self.take_base(b);
@@ -1146,7 +1096,7 @@ impl Sim {
         let id = self.spawn(Kind::Boss, bx, bz + 4.0, (bx, bz));
         self.boss_id = Some(id);
         self.boss_spawn_t = 10.0;
-        for _ in 0..BOSS_ESCORT {
+        for _ in 0..tun().boss_escort {
             let (x, z) = (
                 bx + (self.rand() - 0.5) * 32.0,
                 bz + (self.rand() - 0.5) * 26.0,
@@ -1171,12 +1121,12 @@ impl Sim {
         }
         p.open = true;
         let result = if self.map.boxes[b].kind == BoxKind::Heal {
-            h.hp = (h.hp + h.max_hp() * 0.2).min(h.max_hp());
+            h.hp = (h.hp + h.max_hp() * tun().heal_box).min(h.max_hp());
             prize::HEAL20
         } else {
             match (self.rand() * 3.0) as u8 {
                 0 => {
-                    h.hp = (h.hp + h.max_hp() * 0.1).min(h.max_hp());
+                    h.hp = (h.hp + h.max_hp() * tun().heal_small).min(h.max_hp());
                     prize::HEAL10
                 }
                 1 => {
@@ -1252,11 +1202,11 @@ impl Sim {
             self.boss_spawn_t -= dt;
             if self.boss_spawn_t <= 0.0 {
                 self.boss_spawn_t = 10.0;
-                spots.push((BOSS_ESCORT, self.map.boss.x, self.map.boss.z));
+                spots.push((tun().boss_escort as usize, self.map.boss.x, self.map.boss.z));
             }
         }
         for (init, bx, bz) in spots {
-            let n = ((init as f32 * 0.2).round() as usize).min(MAX_ALIVE.saturating_sub(alive));
+            let n = ((init as f32 * 0.2).round() as usize).min((tun().max_alive as usize).saturating_sub(alive));
             for _ in 0..n {
                 let (x, z) = (
                     bx + (self.rand() - 0.5) * 10.0,
@@ -1434,7 +1384,7 @@ impl Sim {
                 } else if e.chase {
                     // Pulang hanya kalau pemain kabur, atau sudah terlalu jauh dari markas
                     // DAN tidak ada pemain di jangkauan pandang.
-                    if d > CAP_GIVEUP || (hd > CAP_LEASH && !threat) {
+                    if d > tun().cap_giveup || (hd > tun().cap_leash && !threat) {
                         e.chase = false;
                         e.ret = true;
                     }
@@ -1925,7 +1875,7 @@ mod tests {
     fn world_starts_like_single_player() {
         let (s, _) = sim_with(1);
         let count = |k| s.enemies.iter().filter(|e| e.kind == k).count();
-        assert_eq!(count(Kind::Sol), 3 * SOL_PER_BASE + SOL_CENTER);
+        assert_eq!(count(Kind::Sol), 3 * Tuning::default().sol_per_base as usize + Tuning::default().sol_center as usize);
         assert_eq!(count(Kind::Cap), 3);
         assert_eq!(count(Kind::Boss), 0);
     }
@@ -2262,7 +2212,7 @@ mod tests {
         assert_eq!(level_for(1000), 2);
         assert_eq!(level_for(2053), 3);
         assert_eq!(level_for(2052), 2);
-        assert_eq!(level_for(u64::MAX / 2), LEVEL_MAX);
+        assert_eq!(level_for(u64::MAX / 2), level_max());
         let (mut s, _) = sim_with(1);
         s.set_account(1, 7, 2053);
         let h = &s.heroes[&1];
@@ -2294,15 +2244,16 @@ mod tests {
         s.heroes.get_mut(&1).unwrap().musou = 0.0;
         s.hurt_hero(1, 30.0, Kind::Cap);
         assert_eq!(s.heroes[&1].musou, 0.0, "kena serangan tidak mengisi");
-        let ticks = (MUSOU_CD * 20.0) as usize;
+        let musou_cd = Tuning::default().musou_cd;
+        let ticks = (musou_cd * 20.0) as usize;
         for _ in 0..ticks - 2 {
             s.step();
         }
-        assert!(s.heroes[&1].musou < 100.0, "belum penuh sebelum {MUSOU_CD} s");
+        assert!(s.heroes[&1].musou < 100.0, "belum penuh sebelum {musou_cd} s");
         for _ in 0..4 {
             s.step();
         }
-        assert!(s.heroes[&1].musou >= 100.0, "penuh setelah {MUSOU_CD} s");
+        assert!(s.heroes[&1].musou >= 100.0, "penuh setelah {musou_cd} s");
     }
 
     #[test]

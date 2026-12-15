@@ -37,6 +37,9 @@ async fn main() -> anyhow::Result<()> {
             tracing::warn!("ADMIN_USERNAME diabaikan: panel admin butuh DATABASE_URL");
         }
     }
+    if let Some(db) = accounts.pg() {
+        rakayeet_server::admin::load_tuning(db).await;
+    }
     let app = rakayeet_server::build_with(&server, game, accounts);
     let listener = TcpListener::bind(server.bind_addr).await?;
     tracing::info!(

@@ -8,6 +8,7 @@ pub mod lobby;
 pub mod map;
 pub mod protocol;
 pub mod totp;
+pub mod tuning;
 pub mod ws;
 
 use std::{

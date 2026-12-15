@@ -523,7 +523,7 @@ const MOVES={
   {d:.6,r:3.2,a:.45,dmg:76,kb:14,up:8,hs:.16,lu:6,ht:[.4],clip:'Punch',fx:'chop',lean:k=>-.55+1.15*k,y:t=>Math.sin(t*Math.PI)*.6}]};
 // jeda pemulihan setelah gerakan penutup (ke-4), makin singkat di tingkat tinggi
 // jeda dash ke dash (detik)
-const DASH_CD=5;
+let DASH_CD=5;
 const REC=[.6,.5,.42,.34,.26,.18];
 // jeda kecil antar tebasan dalam satu combo (tebasan 1-2-3-4)
 const GAP=[.25,.2,.16,.12,.08,.05];
@@ -835,7 +835,7 @@ function el(t,a,...c){const e=document.createElement(t);if(a)for(const k in a){i
 async function api(path,body){try{const r=await fetch(path,{method:body===undefined?'GET':'POST',headers:body===undefined?{}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),credentials:'same-origin'});let j={};try{j=await r.json()}catch(e){}return{ok:r.ok,status:r.status,...j}}catch(e){return{ok:false,error:'net'}}}
 const AERR={bad_username:'Username 3–16 karakter: huruf, angka, atau _',bad_password:'Password minimal 8 karakter',taken:'Username sudah dipakai',invalid_login:'Username atau password salah',invalid_code:'Username atau kode pemulihan salah',rate_limited:'Terlalu banyak percobaan. Coba lagi beberapa menit lagi.',banned:'Akun ini diblokir',server:'Server sedang bermasalah, coba lagi',net:'Tidak tersambung ke server',origin:'Permintaan ditolak'};
 const aerr=j=>(AERR[j.error]||'Gagal')+(j.error=='banned'&&j.reason?': '+j.reason:'');
-async function refreshMe(){const j=await api('/api/me');ME=j.ok?j:null;renderAcct()}
+async function refreshMe(){const j=await api('/api/me');ME=j.ok?j:null;if(ME&&ME.dash_cd)DASH_CD=ME.dash_cd;renderAcct()}
 function renderAcct(){const a=$('acct');a.textContent='';$('stat').querySelector('b').textContent=ME?ME.username+' · Lv '+ME.level:'Raka si Pemberani';
  if(!ME){a.append(el('div',{textContent:'Masuk dulu untuk bermain.'}),el('button',{className:'lnk',textContent:'Masuk',on:{click:()=>showAuth('login')}}),el('button',{className:'lnk',textContent:'Daftar akun baru',on:{click:()=>showAuth('register')}}));return}
  const lv=el('div');lv.append('Masuk sebagai ',el('b',{textContent:ME.username}),' · Level '+ME.level+(ME.level>=ME.level_max?' (maks)':''));a.append(lv);

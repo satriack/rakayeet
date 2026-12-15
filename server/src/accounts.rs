@@ -31,7 +31,7 @@ use tokio::sync::Semaphore;
 
 use crate::{
     config::TrustedProxy,
-    coop::{exp_to_next, level_for, max_hp_for, LEVEL_MAX},
+    coop::{exp_to_next, level_for, level_max, max_hp_for},
     ws,
 };
 
@@ -413,6 +413,7 @@ const MIGRATIONS: &[(i32, &str)] = &[
     (1, include_str!("../migrations/0001_accounts.sql")),
     (2, include_str!("../migrations/0002_exp.sql")),
     (3, include_str!("../migrations/0003_admin.sql")),
+    (4, include_str!("../migrations/0004_tuning.sql")),
 ];
 
 async fn migrate(db: &PgPool) -> anyhow::Result<()> {
@@ -801,7 +802,7 @@ async fn me(State(st): State<ApiState>, h: HeaderMap) -> Response {
                     "username": u.username, "banned": u.banned(), "ban_reason": u.ban_reason,
                     "reset_pending": pending, "exp": u.exp, "level": level_for(u.exp),
                     "level_exp": exp_floor(level_for(u.exp)), "next_exp": exp_floor(level_for(u.exp)) + exp_to_next(level_for(u.exp)),
-                    "level_max": LEVEL_MAX, "max_hp": max_hp_for(level_for(u.exp)).round() as u32,
+                    "level_max": level_max(), "dash_cd": crate::tuning::get().dash_cd, "max_hp": max_hp_for(level_for(u.exp)).round() as u32,
                 }),
             )
         }
