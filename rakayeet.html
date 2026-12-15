@@ -841,6 +841,7 @@ function renderAcct(){const a=$('acct');a.textContent='';$('stat').querySelector
  const lv=el('div');lv.append('Masuk sebagai ',el('b',{textContent:ME.username}),' · Level '+ME.level+(ME.level>=ME.level_max?' (maks)':''));a.append(lv);
  const pct=ME.level>=ME.level_max?100:Math.round((ME.exp-ME.level_exp)/(ME.next_exp-ME.level_exp)*100);
  const bar=el('div',{className:'xp'},el('i'));bar.firstChild.style.width=pct+'%';a.append(bar,el('div',{className:'note',textContent:ME.level>=ME.level_max?ME.exp+' EXP':(ME.exp-ME.level_exp)+' / '+(ME.next_exp-ME.level_exp)+' EXP ke level berikutnya'}));
+ a.append(el('div',{textContent:'🪙 '+(ME.coins||0).toLocaleString('id-ID')+' coin'}));
  if(ME.banned)a.append(el('div',{className:'aerr',textContent:'Akun diblokir'+(ME.ban_reason?': '+ME.ban_reason:'')}));
  if(ME.reset_pending)a.append(el('div',{className:'note',textContent:'Ada permintaan reset password yang menunggu admin.'}),el('button',{className:'lnk',textContent:'Batalkan permintaan itu',on:{click:async()=>{await api('/api/reset-cancel',{});refreshMe()}}}));
  a.append(el('button',{className:'lnk',textContent:'Keluar',on:{click:async()=>{await api('/api/logout',{});sessionStorage.removeItem('rkTok');refreshMe()}}}))}

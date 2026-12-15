@@ -28,6 +28,9 @@ pub fn level_max() -> u8 {
 }
 
 /// EXP untuk naik dari level `lv` ke `lv + 1` (rumus di [`Tuning::exp_to_next`]).
+/// Hadiah yang belum disimpan: (akun, EXP, coin).
+pub type Award = (i64, u32, u32);
+
 pub fn exp_to_next(lv: u8) -> u64 {
     tun().exp_to_next(lv)
 }
@@ -140,6 +143,18 @@ const BOW_W: [f32; 6] = [1.0, 1.2, 1.3, 1.4, 1.5, 1.6];
 const GUN_L: [f32; 6] = [6.0, 7.0, 8.0, 9.0, 10.0, 11.0];
 const GUN_W: [f32; 6] = [0.9, 1.0, 1.0, 1.1, 1.1, 1.2];
 const GUN_R: [f32; 6] = [1.7, 2.0, 2.3, 2.6, 2.9, 3.2];
+/// Seberapa kuat tier senjata ini dibanding tier Kayu, supaya tier tinggi tidak mengisi
+/// musou lebih cepat hanya karena angka damage-nya besar (bonus level tetap ikut mempercepat).
+fn tier_scale(ci: u8, ti: u8) -> f32 {
+    let t = tun();
+    let ti = (ti as usize).min(5);
+    let s = match ci {
+        BOW => t.bow_dmg[ti] / t.bow_dmg[1],
+        GUN => t.gun_dmg[ti] / t.gun_dmg[1],
+        _ => t.tier_mul[ti],
+    };
+    if s.is_finite() && s > 0.0 { s } else { 1.0 }
+}
 const BOW: u8 = 4;
 const GUN: u8 = 5;
 
@@ -286,6 +301,7 @@ struct Hero {
     level: u8,
     /// EXP yang didapat di permainan ini dan belum disimpan.
     exp_gain: u32,
+    coin_gain: u32,
 }
 
 impl Hero {
@@ -586,6 +602,7 @@ impl Sim {
                 account: None,
                 level: 1,
                 exp_gain: 0,
+                coin_gain: 0,
             },
         );
     }
@@ -643,7 +660,7 @@ impl Sim {
 
     /// EXP yang belum disimpan: dari satu pemain (`Some(id)`, saat keluar) atau semua pemain.
     /// Saat permainan selesai, bonus menang/kalah ditambahkan sekali.
-    pub fn take_exp(&mut self, only: Option<u16>) -> Vec<(i64, u32)> {
+    pub fn take_exp(&mut self, only: Option<u16>) -> Vec<Award> {
         if self.ended && !self.exp_bonus_done {
             self.exp_bonus_done = true;
             let bonus = if self.boss_dead { tun().exp_win } else { tun().exp_lose };
@@ -656,7 +673,8 @@ impl Sim {
             .filter(|h| only.is_none_or(|id| id == h.id))
             .filter_map(|h| {
                 let n = std::mem::take(&mut h.exp_gain);
-                h.account.filter(|_| n > 0).map(|a| (a, n))
+                let c = std::mem::take(&mut h.coin_gain);
+                h.account.filter(|_| n > 0 || c > 0).map(|a| (a, n, c))
             })
             .collect()
     }
@@ -874,9 +892,6 @@ impl Sim {
             }
         }
 
-        if h.mus_t <= 0.0 && !h.dead {
-            h.musou = (h.musou + 100.0 / tun().musou_cd * dt).min(100.0);
-        }
         if h.mus_t > 0.0 {
             h.mus_t -= dt;
             h.mus_tick -= dt;
@@ -1030,6 +1045,8 @@ impl Sim {
         if e.dead {
             return false;
         }
+        // Hanya damage yang benar-benar masuk (tanpa sisa melebihi HP) yang mengisi musou.
+        let applied = dmg.min(e.hp.max(0.0));
         e.hp -= dmg;
         e.hit_t = 0.12;
         let res = match e.kind {
@@ -1049,6 +1066,10 @@ impl Sim {
             e.st = St::Idle;
         }
         by.damage += dmg;
+        if by.mus_t <= 0.0 {
+            let gain = applied / tier_scale(by.ci, by.ti) * tun().musou_per_dmg;
+            by.musou = (by.musou + gain).min(100.0);
+        }
         if e.hp > 0.0 {
             return true;
         }
@@ -1064,6 +1085,11 @@ impl Sim {
             Kind::Sol => tun().exp_sol,
             Kind::Cap => tun().exp_cap,
             Kind::Boss => tun().exp_boss,
+        };
+        by.coin_gain += match kind {
+            Kind::Sol => tun().coin_sol,
+            Kind::Cap => tun().coin_cap,
+            Kind::Boss => tun().coin_boss,
         };
         if let Some(b) = base {
             self.take_base(b);
@@ -1437,7 +1463,7 @@ impl Sim {
     }
 
     /// Port `hurtP()`.
-    fn hurt_hero(&mut self, id: u16, dmg: f32, _by: Kind) {
+    fn hurt_hero(&mut self, id: u16, dmg: f32, by: Kind) {
         if self.ending.is_some() {
             return;
         }
@@ -1448,6 +1474,8 @@ impl Sim {
             return;
         }
         h.hp -= dmg * if h.def_t > 0.0 { 0.9 } else { 1.0 };
+        let rate = if by == Kind::Sol { tun().musou_hurt_sol } else { tun().musou_hurt_big };
+        h.musou = (h.musou + dmg * rate / 100.0).min(100.0);
         if h.hp <= 0.0 {
             h.hp = 0.0;
             h.dead = true;
@@ -2232,28 +2260,43 @@ mod tests {
         let (mut s, _) = sim_with(1);
         s.set_account(1, 7, 0);
         s.heroes.get_mut(&1).unwrap().exp_gain = 12;
-        assert_eq!(s.take_exp(None), vec![(7, 12)]);
+        assert_eq!(s.take_exp(None), vec![(7, 12, 0)]);
         assert!(s.take_exp(None).is_empty(), "tidak dobel");
         s.force_end_for_test();
         assert!(s.take_exp(None).is_empty(), "kalah = 0 EXP");
     }
 
     #[test]
-    fn musou_is_a_fixed_cooldown() {
+    fn musou_fills_from_damage_not_time() {
         let (mut s, _) = sim_with(1);
         s.heroes.get_mut(&1).unwrap().musou = 0.0;
+        for _ in 0..200 {
+            s.step();
+        }
+        assert_eq!(s.heroes[&1].musou, 0.0, "tidak terisi seiring waktu");
         s.hurt_hero(1, 30.0, Kind::Cap);
-        assert_eq!(s.heroes[&1].musou, 0.0, "kena serangan tidak mengisi");
-        let musou_cd = Tuning::default().musou_cd;
-        let ticks = (musou_cd * 20.0) as usize;
-        for _ in 0..ticks - 2 {
-            s.step();
+        assert!((s.heroes[&1].musou - 3.0).abs() < 1e-4, "kapten 10% dari 30");
+        s.heroes.get_mut(&1).unwrap().musou = 0.0;
+        s.hurt_hero(1, 20.0, Kind::Sol);
+        assert!((s.heroes[&1].musou - 1.0).abs() < 1e-4, "semut 5% dari 20");
+    }
+
+    #[test]
+    fn kills_give_coins() {
+        let (mut s, _) = sim_with(1);
+        s.set_account(1, 7, 0);
+        s.heroes.get_mut(&1).unwrap().coin_gain = 0;
+        s.heroes.get_mut(&1).unwrap().exp_gain = 0;
+        s.enemies.clear();
+        for (k, kind) in [Kind::Sol, Kind::Cap, Kind::Boss].into_iter().enumerate() {
+            s.spawn(kind, 10.0 + k as f32 * 5.0, 10.0, (0.0, 0.0));
         }
-        assert!(s.heroes[&1].musou < 100.0, "belum penuh sebelum {musou_cd} s");
-        for _ in 0..4 {
-            s.step();
+        for i in 0..3 {
+            let mut by = s.heroes.remove(&1).unwrap();
+            s.hurt(i, &mut by, 1e9, 0.0, 1.0, 0.0, 0.0, false);
+            s.heroes.insert(1, by);
         }
-        assert!(s.heroes[&1].musou >= 100.0, "penuh setelah {musou_cd} s");
+        assert_eq!(s.heroes[&1].coin_gain, 1100);
     }
 
     #[test]

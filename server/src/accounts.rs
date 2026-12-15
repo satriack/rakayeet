@@ -55,6 +55,7 @@ pub struct User {
     pub ban_reason: Option<String>,
     /// Total EXP karakter.
     pub exp: u64,
+    pub coins: u64,
 }
 
 impl User {
@@ -196,7 +197,7 @@ impl Store {
                 let id = m.users.len() as i64 + 1;
                 m.users.push((
                     UserRow {
-                        user: User { id, username: username.into(), ban_reason: None, exp: 0 },
+                        user: User { id, username: username.into(), ban_reason: None, exp: 0, coins: 0 },
                         pass_hash: ph.into(),
                         recovery_hash: rh.into(),
                     },
@@ -210,7 +211,7 @@ impl Store {
     async fn find(&self, username: &str) -> Result<Option<UserRow>, AuthError> {
         match self {
             Store::Pg(db) => Ok(sqlx::query(
-                "SELECT id, username, ban_reason, banned_at IS NOT NULL, pass_hash, recovery_hash, exp FROM users WHERE username=$1",
+                "SELECT id, username, ban_reason, banned_at IS NOT NULL, pass_hash, recovery_hash, exp, coins FROM users WHERE username=$1",
             )
             .bind(username)
             .fetch_optional(db)
@@ -258,7 +259,7 @@ impl Store {
     async fn session_user(&self, hash: &[u8]) -> Result<Option<User>, AuthError> {
         match self {
             Store::Pg(db) => Ok(sqlx::query(
-                "SELECT u.id, u.username, u.ban_reason, u.banned_at IS NOT NULL, u.pass_hash, u.recovery_hash, u.exp
+                "SELECT u.id, u.username, u.ban_reason, u.banned_at IS NOT NULL, u.pass_hash, u.recovery_hash, u.exp, u.coins
                  FROM sessions s JOIN users u ON u.id = s.user_id
                  WHERE s.token_hash=$1 AND s.expires_at > now()",
             )
@@ -377,18 +378,20 @@ impl Store {
         Ok(())
     }
 
-    async fn add_exp(&self, uid: i64, n: u32) -> Result<(), AuthError> {
+    async fn add_exp(&self, uid: i64, n: u32, c: u32) -> Result<(), AuthError> {
         match self {
             Store::Pg(db) => {
-                sqlx::query("UPDATE users SET exp = exp + $2 WHERE id=$1")
+                sqlx::query("UPDATE users SET exp = exp + $2, coins = coins + $3 WHERE id=$1")
                     .bind(uid)
                     .bind(n as i64)
+                    .bind(c as i64)
                     .execute(db)
                     .await?;
             }
             Store::Mem(m) => {
                 if let Some((u, _)) = m.lock().unwrap().users.iter_mut().find(|(u, _)| u.user.id == uid) {
                     u.user.exp += n as u64;
+                    u.user.coins += c as u64;
                 }
             }
         }
@@ -414,6 +417,7 @@ const MIGRATIONS: &[(i32, &str)] = &[
     (2, include_str!("../migrations/0002_exp.sql")),
     (3, include_str!("../migrations/0003_admin.sql")),
     (4, include_str!("../migrations/0004_tuning.sql")),
+    (5, include_str!("../migrations/0005_coins.sql")),
 ];
 
 async fn migrate(db: &PgPool) -> anyhow::Result<()> {
@@ -444,6 +448,7 @@ fn row_to_user(r: sqlx::postgres::PgRow) -> UserRow {
             username: r.get(1),
             ban_reason: banned.then(|| reason.unwrap_or_default()),
             exp: r.get::<i64, _>(6).max(0) as u64,
+            coins: r.get::<i64, _>(7).max(0) as u64,
         },
         pass_hash: r.get(4),
         recovery_hash: r.get(5),
@@ -573,7 +578,7 @@ impl Accounts {
         let rh = self.hash(normalize_code(&code)).await?;
         let id = self.store.create_user(&username, &ph, &rh, &ip.to_string()).await?;
         Self::bump(&self.registers, ip);
-        let user = User { id, username, ban_reason: None, exp: 0 };
+        let user = User { id, username, ban_reason: None, exp: 0, coins: 0 };
         self.store.touch_login(id, &ip.to_string()).await?;
         Ok(Issued { token: self.new_session(&user).await?, user, recovery_code: Some(code) })
     }
@@ -652,13 +657,13 @@ impl Accounts {
     }
 
     /// Simpan EXP dari game loop (dijalankan di task terpisah).
-    pub fn spawn_exp_writer(self: &Arc<Self>) -> tokio::sync::mpsc::UnboundedSender<(i64, u32)> {
-        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<(i64, u32)>();
+    pub fn spawn_exp_writer(self: &Arc<Self>) -> tokio::sync::mpsc::UnboundedSender<crate::coop::Award> {
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<crate::coop::Award>();
         let me = self.clone();
         tokio::spawn(async move {
-            while let Some((uid, n)) = rx.recv().await {
-                if me.store.add_exp(uid, n).await.is_err() {
-                    tracing::warn!(uid, n, "gagal menyimpan EXP");
+            while let Some((uid, n, c)) = rx.recv().await {
+                if me.store.add_exp(uid, n, c).await.is_err() {
+                    tracing::warn!(uid, n, c, "gagal menyimpan EXP/coin");
                 }
             }
         });
@@ -800,7 +805,7 @@ async fn me(State(st): State<ApiState>, h: HeaderMap) -> Response {
                 StatusCode::OK,
                 json!({
                     "username": u.username, "banned": u.banned(), "ban_reason": u.ban_reason,
-                    "reset_pending": pending, "exp": u.exp, "level": level_for(u.exp),
+                    "reset_pending": pending, "exp": u.exp, "coins": u.coins, "level": level_for(u.exp),
                     "level_exp": exp_floor(level_for(u.exp)), "next_exp": exp_floor(level_for(u.exp)) + exp_to_next(level_for(u.exp)),
                     "level_max": level_max(), "dash_cd": crate::tuning::get().dash_cd, "max_hp": max_hp_for(level_for(u.exp)).round() as u32,
                 }),

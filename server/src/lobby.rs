@@ -91,7 +91,7 @@ struct Room {
 
 pub struct Lobby {
     cfg: GameConfig,
-    exp_tx: Option<mpsc::UnboundedSender<(i64, u32)>>,
+    exp_tx: Option<mpsc::UnboundedSender<crate::coop::Award>>,
     rooms: BTreeMap<u16, Room>,
     player_room: HashMap<u16, u16>,
     next_player_id: u16,
@@ -390,7 +390,7 @@ impl Lobby {
     }
 
     /// EXP dikirim ke penulis database (tidak pernah menunggu di game loop).
-    fn send_exp(&self, awards: Vec<(i64, u32)>) {
+    fn send_exp(&self, awards: Vec<crate::coop::Award>) {
         if let Some(tx) = &self.exp_tx {
             for a in awards {
                 let _ = tx.send(a);
@@ -399,7 +399,7 @@ impl Lobby {
     }
 
     /// Pasang saluran penyimpan EXP (akun, tambahan EXP).
-    pub fn with_exp_sink(mut self, tx: mpsc::UnboundedSender<(i64, u32)>) -> Self {
+    pub fn with_exp_sink(mut self, tx: mpsc::UnboundedSender<crate::coop::Award>) -> Self {
         self.exp_tx = Some(tx);
         self
     }

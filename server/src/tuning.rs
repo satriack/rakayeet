@@ -32,7 +32,6 @@ pub struct Tuning {
     pub dash_dmg: f32,
     pub dash_stun: f32,
     pub dash_stun_boss: f32,
-    pub musou_cd: f32,
     pub musou_dmg: f32,
     pub musou_dmg_boss: f32,
     pub musou_radius: f32,
@@ -43,6 +42,11 @@ pub struct Tuning {
     /// % pengurangan kecepatan musuh kena panah/peluru
     pub ranged_slow_pct: f32,
     pub ranged_slow_t: f32,
+    /// Isi bar musou per poin damage yang masuk (setara tier Kayu)
+    pub musou_per_dmg: f32,
+    /// % dari damage yang diterima yang mengisi musou
+    pub musou_hurt_sol: f32,
+    pub musou_hurt_big: f32,
     /// Damage combo per senjata jarak dekat [tombak, pedang, gada, kapak] × [serang 1..4].
     pub weapon_dmg: [[f32; 4]; 4],
     /// Pengali damage per tier [Plastik, Kayu, Batu, Perunggu, Perak, Emas].
@@ -65,6 +69,9 @@ pub struct Tuning {
     pub exp_boss: u32,
     pub exp_win: u32,
     pub exp_lose: u32,
+    pub coin_sol: u32,
+    pub coin_cap: u32,
+    pub coin_boss: u32,
     /// EXP ke level N = exp_base × (N−1) ÷ pembagi; pembagi ke level 3 = `exp_div_start`,
     /// turun `exp_div_step` per level sampai level `exp_div_until`, sesudahnya 1 (ke level 2 juga 1).
     pub exp_base: u32,
@@ -91,7 +98,6 @@ impl Default for Tuning {
             dash_dmg: 10.0,
             dash_stun: 0.2,
             dash_stun_boss: 0.06,
-            musou_cd: 15.0,
             musou_dmg: 45.0,
             musou_dmg_boss: 30.0,
             musou_radius: 7.5,
@@ -101,6 +107,9 @@ impl Default for Tuning {
             heal_small: 0.1,
             ranged_slow_pct: 15.0,
             ranged_slow_t: 0.6,
+            musou_per_dmg: 0.045,
+            musou_hurt_sol: 5.0,
+            musou_hurt_big: 10.0,
             weapon_dmg: [
                 [20.0, 20.0, 32.0, 46.0],
                 [19.0, 19.0, 26.0, 42.0],
@@ -124,6 +133,9 @@ impl Default for Tuning {
             exp_boss: 3,
             exp_win: 3,
             exp_lose: 0,
+            coin_sol: 100,
+            coin_cap: 300,
+            coin_boss: 700,
             exp_base: 1000,
             exp_div_start: 1.9,
             exp_div_step: 0.1,
@@ -155,7 +167,6 @@ impl Tuning {
         chk("dash_dmg", self.dash_dmg, 0.0, 100000.0);
         chk("dash_stun", self.dash_stun, 0.0, 10.0);
         chk("dash_stun_boss", self.dash_stun_boss, 0.0, 10.0);
-        chk("musou_cd", self.musou_cd, 1.0, 600.0);
         chk("musou_dmg", self.musou_dmg, 0.0, 100000.0);
         chk("musou_dmg_boss", self.musou_dmg_boss, 0.0, 100000.0);
         chk("musou_radius", self.musou_radius, 1.0, 40.0);
@@ -165,6 +176,9 @@ impl Tuning {
         chk("heal_small", self.heal_small, 0.0, 1.0);
         chk("ranged_slow_pct", self.ranged_slow_pct, 0.0, 100.0);
         chk("ranged_slow_t", self.ranged_slow_t, 0.0, 10.0);
+        chk("musou_per_dmg", self.musou_per_dmg, 0.0, 100.0);
+        chk("musou_hurt_sol", self.musou_hurt_sol, 0.0, 1000.0);
+        chk("musou_hurt_big", self.musou_hurt_big, 0.0, 1000.0);
         for (w, row) in self.weapon_dmg.iter().enumerate() {
             for (i, v) in row.iter().enumerate() {
                 chk(&format!("weapon_dmg[{w}][{i}]"), *v, 0.0, 100000.0);
@@ -265,7 +279,7 @@ mod tests {
         assert_eq!(t.dash_cd, 3.0);
         assert_eq!(t.sol.hp, 80.0);
         assert_eq!(t.sol.dmg, 6.0);
-        assert_eq!(t.musou_cd, 15.0);
+        assert_eq!(t.musou_per_dmg, 0.045);
         let bad = Tuning { dash_cd: -1.0, musou_radius: f32::NAN, ..Tuning::default() };
         let errs = bad.validate().unwrap_err();
         assert!(errs.iter().any(|e| e.starts_with("dash_cd")));
