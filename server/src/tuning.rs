@@ -40,6 +40,9 @@ pub struct Tuning {
     pub hit_stun_boss: f32,
     pub heal_box: f32,
     pub heal_small: f32,
+    /// % pengurangan kecepatan musuh kena panah/peluru
+    pub ranged_slow_pct: f32,
+    pub ranged_slow_t: f32,
     /// Damage combo per senjata jarak dekat [tombak, pedang, gada, kapak] × [serang 1..4].
     pub weapon_dmg: [[f32; 4]; 4],
     /// Pengali damage per tier [Plastik, Kayu, Batu, Perunggu, Perak, Emas].
@@ -96,6 +99,8 @@ impl Default for Tuning {
             hit_stun_boss: 0.06,
             heal_box: 0.2,
             heal_small: 0.1,
+            ranged_slow_pct: 15.0,
+            ranged_slow_t: 0.6,
             weapon_dmg: [
                 [20.0, 20.0, 32.0, 46.0],
                 [19.0, 19.0, 26.0, 42.0],
@@ -158,6 +163,8 @@ impl Tuning {
         chk("hit_stun_boss", self.hit_stun_boss, 0.0, 5.0);
         chk("heal_box", self.heal_box, 0.0, 1.0);
         chk("heal_small", self.heal_small, 0.0, 1.0);
+        chk("ranged_slow_pct", self.ranged_slow_pct, 0.0, 100.0);
+        chk("ranged_slow_t", self.ranged_slow_t, 0.0, 10.0);
         for (w, row) in self.weapon_dmg.iter().enumerate() {
             for (i, v) in row.iter().enumerate() {
                 chk(&format!("weapon_dmg[{w}][{i}]"), *v, 0.0, 100000.0);

@@ -1038,7 +1038,7 @@ impl Sim {
             Kind::Sol => 1.0,
         };
         if ranged {
-            e.slow_t = 0.6;
+            e.slow_t = tun().ranged_slow_t;
         } else {
             e.vx = nx * kb * res * 0.5;
             e.vz = nz_ * kb * res * 0.5;
@@ -1320,7 +1320,7 @@ impl Sim {
                 None => (None, e.x, e.z, f32::INFINITY, 0.0, 1.0),
             };
             let face = |e: &mut Enemy, kk: f32| e.yaw = lerp_angle(e.yaw, dx.atan2(dz), k(kk));
-            let slow = if e.slow_t > 0.0 { 0.85 } else { 1.0 };
+            let slow = if e.slow_t > 0.0 { 1.0 - tun().ranged_slow_pct / 100.0 } else { 1.0 };
 
             if e.st == St::Wind {
                 e.wt -= dt;
