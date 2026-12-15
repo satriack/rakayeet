@@ -2538,7 +2538,7 @@ mod tests {
         let mut n = 0;
         s.enemies.retain(|e| e.kind == Kind::Boss || (e.hunt && { n += 1; n <= 5 }));
         s.boss_spawn_t = 1e9;
-        let mut put = |s: &mut Sim, x: f32, z: f32, secs: usize| {
+        let put = |s: &mut Sim, x: f32, z: f32, secs: usize| {
             for _ in 0..secs * 20 {
                 let h = s.heroes.get_mut(&1).unwrap();
                 (h.x, h.z, h.hp, h.dead) = (x, z, 1e9, false);
