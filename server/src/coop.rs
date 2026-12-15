@@ -2411,6 +2411,42 @@ mod tests {
     }
 
     #[test]
+    fn box_prizes_follow_weights_and_orb_types_are_even() {
+        let (mut s, _) = sim_with(1);
+        s.set_account(1, 7, 0);
+        let qi = (0..s.map.boxes.len()).find(|&b| s.map.boxes[b].kind != BoxKind::Heal).unwrap();
+        let mut res = [0u32; 5];
+        let mut types = [0u32; 7];
+        for _ in 0..14_000 {
+            s.prizes[qi].open = false;
+            s.prizes[qi].hp = 1;
+            s.pending.clear();
+            let mut h = s.heroes.remove(&1).unwrap();
+            h.inv_n = 0;
+            s.hit_box(qi, &mut h);
+            s.heroes.insert(1, h);
+            let m = s.pending.last().unwrap();
+            res[m[2] as usize] += 1;
+            if m[2] == prize::ORB {
+                s.pending.pop();
+                let d = s.pending.last().unwrap();
+                types[d[4] as usize] += 1;
+            }
+        }
+        // bobot 20/20/25/45 (total 110) → dinormalkan
+        let pct = |n: u32| n as f32 / 140.0;
+        assert!((pct(res[prize::DEFENSE_UP as usize]) - 2000.0 / 110.0).abs() < 1.5, "{res:?}");
+        assert!((pct(res[prize::ATTACK_UP as usize]) - 2000.0 / 110.0).abs() < 1.5, "{res:?}");
+        assert!((pct(res[prize::HEAL10 as usize]) - 2500.0 / 110.0).abs() < 1.5, "{res:?}");
+        assert!((pct(res[prize::ORB as usize]) - 4500.0 / 110.0).abs() < 1.5, "{res:?}");
+        let orbs: u32 = types.iter().sum();
+        for t in types {
+            assert!((t as f32 / orbs as f32 - 1.0 / 7.0).abs() < 0.02, "jenis orb tidak rata: {types:?}");
+        }
+        s.drops.clear();
+    }
+
+    #[test]
     fn win_drops_weapons_and_full_bag_loses_items() {
         let (mut s, _) = sim_with(1);
         s.set_account(1, 7, 0);
