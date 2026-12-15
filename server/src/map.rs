@@ -203,6 +203,9 @@ impl MapData {
 
     /// Jarak BFS dari sel `start` ke semua sel (−1 = tidak terjangkau). Port `navUpdate()`.
     pub fn flow_field(&self, start: usize, dist: &mut Vec<i32>) {
+        // Tanpa daftar `touched`, isi lama harus dikosongkan seluruhnya (kalau tidak, BFS
+        // berhenti di sel lama dan arah tetap menuju titik awal sebelumnya).
+        dist.clear();
         self.flow_field_bounded(start, dist, &mut Vec::new(), i32::MAX);
     }
 

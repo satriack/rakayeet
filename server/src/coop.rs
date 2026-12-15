@@ -2529,6 +2529,43 @@ mod tests {
         }
     }
 
+    /// Pemain pindah jauh: ratu & pemburu harus mengikuti posisi baru, bukan posisi lama.
+    #[test]
+    fn hunters_follow_player_who_moves() {
+        let (mut s, _) = sim_with(1);
+        s.enemies.clear();
+        s.spawn_boss();
+        let mut n = 0;
+        s.enemies.retain(|e| e.kind == Kind::Boss || (e.hunt && { n += 1; n <= 5 }));
+        s.boss_spawn_t = 1e9;
+        let mut put = |s: &mut Sim, x: f32, z: f32, secs: usize| {
+            for _ in 0..secs * 20 {
+                let h = s.heroes.get_mut(&1).unwrap();
+                (h.x, h.z, h.hp, h.dead) = (x, z, 1e9, false);
+                s.step();
+            }
+        };
+        put(&mut s, 48.0, 8.0, 3); // peta jalur dibuat untuk posisi timur
+        put(&mut s, -48.0, 22.0, 50); // pindah ke barat
+        for b in s.enemies.iter().filter(|e| !e.dead) {
+            let d = (b.x + 48.0).hypot(b.z - 22.0);
+            assert!(d < 12.0, "{:?} masih {d:.0} m dari posisi baru, di ({:.0},{:.0})", b.kind, b.x, b.z);
+        }
+    }
+
+    #[test]
+    fn flow_field_recompute_is_fresh() {
+        let m = map();
+        let mut d = Vec::new();
+        let a = MapData::nav_index(0.0, 64.0).unwrap(); // titik awal pemain (pasti bebas)
+        let b = MapData::nav_index(0.5, 50.0).unwrap();
+        assert!(!m.is_blocked(a) && !m.is_blocked(b));
+        m.flow_field(a, &mut d);
+        m.flow_field(b, &mut d);
+        assert_eq!(d[b], 0);
+        assert!(d[a] >= 10, "jarak dari titik baru harus dihitung ulang: {}", d[a]);
+    }
+
     #[test]
     fn win_drops_weapons_and_full_bag_loses_items() {
         let (mut s, _) = sim_with(1);
