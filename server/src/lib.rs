@@ -1,4 +1,5 @@
 pub mod accounts;
+pub mod admin;
 pub mod config;
 pub mod coop;
 pub mod game;
@@ -6,6 +7,7 @@ pub mod http;
 pub mod lobby;
 pub mod map;
 pub mod protocol;
+pub mod totp;
 pub mod ws;
 
 use std::{
@@ -59,5 +61,18 @@ pub fn build_with(
         allowed_origins: Arc::new(server.allowed_origins.clone()),
         cookie_secure: server.cookie_secure,
     };
-    http::router(&server.client_dir, state).merge(accounts::router(api))
+    let mut app = http::router(&server.client_dir, state).merge(accounts::router(api.clone()));
+    if let Some(db) = api.accounts.pg() {
+        let html = std::fs::read_to_string(server.client_dir.join("admin.html")).unwrap_or_else(|_| "admin.html tidak ditemukan".into());
+        app = app
+            .merge(admin::router(admin::AdminState {
+                db: db.clone(),
+                accounts: api.accounts.clone(),
+                trusted_proxy: server.trusted_proxy,
+                allowed_origins: api.allowed_origins.clone(),
+                cookie_secure: server.cookie_secure,
+            }))
+            .merge(Router::new().route("/admin", axum::routing::get(admin::page)).with_state(Arc::new(html)));
+    }
+    app
 }

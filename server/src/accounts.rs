@@ -116,7 +116,7 @@ pub fn normalize_username(raw: &str) -> Result<String, AuthError> {
     }
 }
 
-fn check_password(p: &str) -> Result<(), AuthError> {
+pub(crate) fn check_password(p: &str) -> Result<(), AuthError> {
     if (8..=128).contains(&p.len()) {
         Ok(())
     } else {
@@ -149,11 +149,11 @@ fn normalize_code(c: &str) -> String {
         .collect()
 }
 
-fn sha256(token: &[u8]) -> Vec<u8> {
+pub(crate) fn sha256(token: &[u8]) -> Vec<u8> {
     Sha256::digest(token).to_vec()
 }
 
-fn new_token() -> String {
+pub(crate) fn new_token() -> String {
     let mut b = [0u8; 32];
     OsRng.fill_bytes(&mut b);
     b.iter().map(|x| format!("{x:02x}")).collect()
@@ -412,6 +412,7 @@ impl Store {
 const MIGRATIONS: &[(i32, &str)] = &[
     (1, include_str!("../migrations/0001_accounts.sql")),
     (2, include_str!("../migrations/0002_exp.sql")),
+    (3, include_str!("../migrations/0003_admin.sql")),
 ];
 
 async fn migrate(db: &PgPool) -> anyhow::Result<()> {
@@ -452,9 +453,11 @@ fn row_to_user(r: sqlx::postgres::PgRow) -> UserRow {
 
 pub struct Accounts {
     store: Store,
+    /// Putuskan koneksi game milik akun (id akun, kode ERROR) — dipakai saat ban / reset password.
+    pub kick: tokio::sync::broadcast::Sender<(i64, u8)>,
     /// Argon2 berat untuk CPU: maks 2 sekaligus supaya game loop tetap lancar di VPS 1 vCPU.
     hashing: Semaphore,
-    fails: Mutex<HashMap<IpAddr, (Instant, u32)>>,
+    pub(crate) fails: Mutex<HashMap<IpAddr, (Instant, u32)>>,
     registers: Mutex<HashMap<IpAddr, (Instant, u32)>>,
     /// Hash palsu untuk username yang tidak ada, supaya waktu respons sama.
     dummy_hash: String,
@@ -468,6 +471,18 @@ pub struct Issued {
 }
 
 impl Accounts {
+    /// Pool Postgres (panel admin hanya tersedia dengan database).
+    pub fn pg(&self) -> Option<&PgPool> {
+        match &self.store {
+            Store::Pg(p) => Some(p),
+            Store::Mem(_) => None,
+        }
+    }
+
+    pub(crate) fn dummy_hash(&self) -> String {
+        self.dummy_hash.clone()
+    }
+
     pub fn in_memory() -> Arc<Self> {
         Arc::new(Self::with(Store::Mem(Mutex::new(MemDb::default()))))
     }
@@ -504,6 +519,7 @@ impl Accounts {
         let dummy_hash = hash_now("rakayeet-dummy-password").expect("argon2");
         Self {
             store,
+            kick: tokio::sync::broadcast::channel(64).0,
             hashing: Semaphore::new(2),
             fails: Mutex::new(HashMap::new()),
             registers: Mutex::new(HashMap::new()),
@@ -511,14 +527,14 @@ impl Accounts {
         }
     }
 
-    async fn hash(&self, secret: String) -> Result<String, AuthError> {
+    pub(crate) async fn hash(&self, secret: String) -> Result<String, AuthError> {
         let _p = self.hashing.acquire().await.map_err(|_| AuthError::Server)?;
         tokio::task::spawn_blocking(move || hash_now(&secret))
             .await
             .map_err(|_| AuthError::Server)?
     }
 
-    async fn verify(&self, secret: String, hash: String) -> bool {
+    pub(crate) async fn verify(&self, secret: String, hash: String) -> bool {
         let Ok(_p) = self.hashing.acquire().await else { return false };
         tokio::task::spawn_blocking(move || {
             PasswordHash::new(&hash)
@@ -529,13 +545,13 @@ impl Accounts {
         .unwrap_or(false)
     }
 
-    fn limited(map: &Mutex<HashMap<IpAddr, (Instant, u32)>>, ip: IpAddr, window: Duration, max: u32) -> bool {
+    pub(crate) fn limited(map: &Mutex<HashMap<IpAddr, (Instant, u32)>>, ip: IpAddr, window: Duration, max: u32) -> bool {
         let mut m = map.lock().unwrap();
         m.retain(|_, (t, _)| t.elapsed() < window);
         m.get(&ip).is_some_and(|(_, n)| *n >= max)
     }
 
-    fn bump(map: &Mutex<HashMap<IpAddr, (Instant, u32)>>, ip: IpAddr) {
+    pub(crate) fn bump(map: &Mutex<HashMap<IpAddr, (Instant, u32)>>, ip: IpAddr) {
         map.lock().unwrap().entry(ip).or_insert((Instant::now(), 0)).1 += 1;
     }
 
@@ -717,7 +733,7 @@ struct ResetReq {
     new_password: String,
 }
 
-fn reply(status: StatusCode, body: serde_json::Value) -> Response {
+pub(crate) fn reply(status: StatusCode, body: serde_json::Value) -> Response {
     let mut r = (status, Json(body)).into_response();
     r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     r
@@ -736,9 +752,9 @@ fn fail(e: AuthError) -> Response {
     reply(status, json!({ "error": e.code(), "reason": reason }))
 }
 
-fn secure(st: &ApiState, peer: IpAddr, h: &HeaderMap) -> bool {
-    st.cookie_secure
-        || (st.trusted_proxy.trusts(peer)
+pub(crate) fn secure_req(cookie_secure: bool, tp: TrustedProxy, peer: IpAddr, h: &HeaderMap) -> bool {
+    cookie_secure
+        || (tp.trusts(peer)
             && h.get("x-forwarded-proto").and_then(|v| v.to_str().ok()) == Some("https"))
 }
 
@@ -757,7 +773,7 @@ fn issued(st: &ApiState, peer: IpAddr, h: &HeaderMap, i: Issued) -> Response {
         StatusCode::OK,
         json!({ "username": i.user.username, "recovery_code": i.recovery_code }),
     );
-    set_cookie(&mut r, &i.token, SESSION_DAYS * 86400, secure(st, peer, h));
+    set_cookie(&mut r, &i.token, SESSION_DAYS * 86400, secure_req(st.cookie_secure, st.trusted_proxy, peer, h));
     r
 }
 
@@ -822,7 +838,7 @@ async fn logout(State(st): State<ApiState>, ConnectInfo(p): Peer, h: HeaderMap) 
         st.accounts.logout(&t).await;
     }
     let mut r = reply(StatusCode::OK, json!({}));
-    set_cookie(&mut r, "", 0, secure(&st, p.ip(), &h));
+    set_cookie(&mut r, "", 0, secure_req(st.cookie_secure, st.trusted_proxy, p.ip(), &h));
     r
 }
 

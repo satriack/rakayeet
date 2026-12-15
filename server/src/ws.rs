@@ -218,6 +218,9 @@ async fn handle_socket(socket: WebSocket, state: AppState, login: Option<(String
         };
 
     let (out_tx, mut out_rx) = mpsc::channel::<Bytes>(OUT_QUEUE);
+    let kick_out = out_tx.clone();
+    let mut kick_rx = state.accounts.as_ref().map(|a| a.kick.subscribe());
+    let account_id = account.map(|(a, _)| a);
     let (reply_tx, reply_rx) = oneshot::channel();
     if state
         .game_tx
@@ -278,6 +281,12 @@ async fn handle_socket(socket: WebSocket, state: AppState, login: Option<(String
     loop {
         tokio::select! {
             _ = &mut writer => break,
+            code = wait_kick(&mut kick_rx, account_id) => {
+                tracing::info!(id, code, "diputus oleh admin");
+                let _ = kick_out.try_send(protocol::error(code));
+                tokio::time::sleep(Duration::from_millis(300)).await;
+                break;
+            }
             _ = tokio::time::sleep_until(last_seen + idle) => {
                 tracing::info!(id, "diputus: tidak ada respons");
                 break;
@@ -323,6 +332,20 @@ async fn handle_socket(socket: WebSocket, state: AppState, login: Option<(String
 
     let _ = state.game_tx.send(Cmd::Leave { id }).await;
     writer.abort();
+}
+
+/// Tunggu perintah admin untuk memutus akun ini (tidak pernah selesai kalau tanpa akun).
+async fn wait_kick(rx: &mut Option<tokio::sync::broadcast::Receiver<(i64, u8)>>, account: Option<i64>) -> u8 {
+    let (Some(rx), Some(me)) = (rx.as_mut(), account) else {
+        return std::future::pending().await;
+    };
+    loop {
+        match rx.recv().await {
+            Ok((a, code)) if a == me => return code,
+            Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+            Err(_) => return std::future::pending().await,
+        }
+    }
 }
 
 async fn next_binary(stream: &mut SplitStream<WebSocket>) -> Option<Bytes> {

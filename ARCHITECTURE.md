@@ -82,79 +82,26 @@ Byte pertama setiap pesan adalah **tipe pesan**. Semua angka big-endian (default
 
 ## Admin
 
-- Akun dibuat lewat CLI (`server create-admin <username>`). **Tidak ada endpoint register.**
-- Login → JWT berisi `role=admin`. Semua `/admin/*` dicek oleh middleware.
-- Setiap aksi dicatat di `admin_audit_log`.
+- Halaman `/admin` (admin.html, JS polos, CSP ketat, tidak bisa di-iframe). Hanya aktif bila `DATABASE_URL` diisi.
+- Akun admin pertama dibuat saat start dari env `ADMIN_USERNAME` + `ADMIN_PASSWORD` (min. 12 karakter) bila belum ada; password tersimpan tidak ditimpa. **Tidak ada endpoint register.**
+- **TOTP 2FA wajib**: login pertama menampilkan QR; sebelum kode pertama diverifikasi, sesi tidak bisa mengakses apa pun. Kode yang sama tidak bisa dipakai ulang.
+- Sesi = token opak (hash SHA-256 di `admin_sessions`), cookie `rk_admin` `Path=/admin`, 12 jam. Gagal login 5×/15 menit per IP → ditolak sementara.
+- Setiap aksi dicatat di `admin_audit_log`. Ban dan persetujuan reset password langsung memutus koneksi game pemain (ERROR 5 / 6).
+- Lupa TOTP: hapus baris admin di DB (`DELETE FROM admins WHERE username='...'`), restart server → dibuat ulang dari env, lalu pindai QR baru.
 
-### API admin
+### API admin (`/admin/api/...`)
 
 | Method | Endpoint | Fungsi |
 |---|---|---|
-| POST | `/admin/login` | Login |
-| GET | `/admin/config` | Config aktif |
-| GET | `/admin/config/history` | Riwayat versi |
-| POST | `/admin/config` | Simpan versi baru (divalidasi), lalu aktifkan |
-| POST | `/admin/config/{id}/activate` | Rollback |
-| GET | `/admin/players` | Pemain online |
-| POST | `/admin/players/{id}/kick` | Kick |
-| GET | `/admin/stats` | Tick time, RAM, jumlah pemain |
+| POST | `/login` | Username + password (+ `code` TOTP) |
+| POST | `/totp/enable` | Aktifkan TOTP (login pertama) |
+| POST | `/logout` | Keluar |
+| GET | `/users?q=&filter=banned\|reset` | Daftar pemain |
+| POST | `/users/{id}/ban` `{reason}` · `/unban` · `/reset-exp` | Kelola pemain |
+| GET | `/resets` · POST `/resets/{id}/approve` · `/reject` | Permintaan reset password |
+| GET | `/audit` | Log audit |
 
-### Tuning gameplay (hot reload)
-
-1. Admin menyimpan config, lalu server memvalidasi rentang nilainya dan menyimpannya sebagai versi baru di `game_configs`.
-2. Config baru dikirim ke game loop dan diganti **di antara tick** (`arc-swap`), tanpa restart.
-3. Nilai yang dibutuhkan client (kecepatan gerak, cooldown) ikut di-broadcast supaya prediksi di browser tetap sinkron.
-4. Kalau server game lebih dari satu: pakai Postgres `LISTEN/NOTIFY`.
-
-Parameter awal (semua punya batas min/max):
-
-- Pemain: `move_speed`, `max_hp`, `respawn_delay_s`
-- Tombak: `spear_damage`, `attack_cooldown_ms`, `spear_speed`, `spear_lifetime_s`, `spear_hitbox_radius`, `headshot_multiplier`
-- Aura/skill: `aura_atk_bonus_pct`, `aura_def_reduction_pct`, `musou_duration_s`, `musou_cooldown_s`
-- Server: `tick_rate`, `max_players`
-
-## Database (PostgreSQL)
-
-```sql
-CREATE TABLE admins (
-  id            BIGSERIAL PRIMARY KEY,
-  username      TEXT UNIQUE NOT NULL,
-  password_hash TEXT NOT NULL,              -- argon2
-  totp_secret   TEXT,                       -- disiapkan untuk prod
-  totp_enabled  BOOLEAN NOT NULL DEFAULT false,
-  last_login_at TIMESTAMPTZ,
-  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE TABLE game_configs (
-  id         BIGSERIAL PRIMARY KEY,
-  data       JSONB NOT NULL,
-  note       TEXT,
-  created_by BIGINT REFERENCES admins(id),
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  is_active  BOOLEAN NOT NULL DEFAULT false
-);
-CREATE UNIQUE INDEX one_active_config ON game_configs (is_active) WHERE is_active;
-
-CREATE TABLE admin_audit_log (
-  id         BIGSERIAL PRIMARY KEY,
-  admin_id   BIGINT REFERENCES admins(id),
-  action     TEXT NOT NULL,
-  detail     JSONB,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE TABLE match_results (
-  id        BIGSERIAL PRIMARY KEY,
-  nickname  TEXT NOT NULL,
-  kills     INT NOT NULL,
-  deaths    INT NOT NULL,
-  damage    INT NOT NULL,
-  played_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-```
-
-Server hanya menulis ke DB saat ada event penting (config berubah, match selesai), **tidak setiap tick**.
+Belum: menu tuning config gameplay, penanda anti-cheat.
 
 Leaderboard memakai nickname, jadi nickname tidak unik. Ini diterima untuk tahap awal.
 
@@ -162,11 +109,11 @@ Leaderboard memakai nickname, jadi nickname tidak unik. Ini diterima untuk tahap
 
 `APP_ENV=dev|prod`. Saat start dengan `APP_ENV=prod`, server **menolak jalan** jika:
 
-- auth tambahan admin belum aktif (`ADMIN_MFA_REQUIRED` harus true);
-- `JWT_SECRET` kurang dari 32 karakter;
-- ada opsi pembuatan admin lewat endpoint yang masih menyala.
+- `DATABASE_URL` kosong (akun pemain & admin wajib di database).
 
-Rekomendasi auth tambahan untuk prod: **TOTP 2FA wajib untuk admin** (`totp-rs`) **+ `/admin` dibatasi IP/VPN di Caddy**.
+Admin selalu wajib TOTP (tidak bisa dimatikan).
+
+Tambahan yang disarankan di VPS: `/admin` dibatasi IP/VPN di Caddy.
 
 ## Perkiraan kapasitas (50 pemain)
 

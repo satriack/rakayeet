@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Admin Rakayeet</title>
+<style>
+:root{--bg:#14161c;--card:#1e222b;--line:#2f3542;--tx:#e8eaf0;--mut:#9aa3b5;--acc:#f5b324;--bad:#ff6b6b;--ok:#46c37b}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--tx)}
+header{display:flex;align-items:center;gap:16px;padding:12px 20px;border-bottom:1px solid var(--line);background:var(--card)}
+header h1{font-size:17px;margin:0}
+header .sp{flex:1}
+nav button{background:none;border:0;color:var(--mut);padding:6px 10px;border-radius:6px;cursor:pointer;font:inherit}
+nav button.on{background:var(--line);color:var(--tx)}
+main{max-width:1100px;margin:0 auto;padding:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px;margin-bottom:16px}
+.login{max-width:360px;margin:80px auto}
+label{display:block;color:var(--mut);margin:10px 0 4px}
+input,select{width:100%;padding:9px 10px;border-radius:7px;border:1px solid var(--line);background:#11141a;color:var(--tx);font:inherit}
+button.p,button.s,button.d{padding:8px 14px;border-radius:7px;border:0;font:inherit;cursor:pointer;font-weight:600}
+button.p{background:var(--acc);color:#1b1b1b}
+button.s{background:var(--line);color:var(--tx)}
+button.d{background:var(--bad);color:#fff}
+button:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.err{color:var(--bad);min-height:20px;margin-top:8px}
+.mut{color:var(--mut)}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mut);font-weight:500;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.tag{display:inline-block;padding:1px 7px;border-radius:9px;font-size:12px;background:var(--line)}
+.tag.bad{background:#5a2328;color:#ffb3b3}.tag.warn{background:#5a4a1f;color:#ffe29a}
+.qr{background:#fff;display:inline-block;padding:8px;border-radius:8px}
+.qr svg{display:block;width:200px;height:200px}
+code{background:#11141a;padding:2px 6px;border-radius:5px;word-break:break-all}
+td .row{gap:6px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+'use strict';
+const app = document.getElementById('app');
+function el(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  if (props) for (const [k, v] of Object.entries(props)) {
+    if (k === 'on') for (const [ev, fn] of Object.entries(v)) e.addEventListener(ev, fn);
+    else if (k === 'class') e.className = v;
+    else e[k] = v;
+  }
+  for (const k of kids) if (k != null) e.append(k);
+  return e;
+}
+async function api(path, body) {
+  const opt = body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+  const r = await fetch('/admin/api' + path, { credentials: 'same-origin', ...opt });
+  let j = {};
+  try { j = await r.json(); } catch (_) {}
+  return { ok: r.ok, status: r.status, ...j };
+}
+const ERR = {
+  invalid_login: 'Username atau password salah.', invalid_code: 'Kode authenticator salah atau sudah dipakai.',
+  totp_required: 'Masukkan kode 6 digit dari aplikasi authenticator.', rate_limited: 'Terlalu banyak percobaan. Tunggu 15 menit.',
+  reason_required: 'Alasan wajib diisi.', not_found: 'Data tidak ditemukan (mungkin sudah diproses).', origin: 'Permintaan ditolak (origin).',
+  server: 'Server error.', unauthorized: 'Sesi habis, silakan login lagi.',
+};
+const msg = (r) => ERR[r.error] || ('Gagal (' + (r.error || r.status) + ')');
+const fmt = (t) => t ? new Date(t * 1000).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : '—';
+
+// ---------- login ----------
+function showLogin(note) {
+  app.textContent = '';
+  const u = el('input', { autocomplete: 'username' }), p = el('input', { type: 'password', autocomplete: 'current-password' });
+  const c = el('input', { inputMode: 'numeric', autocomplete: 'one-time-code', maxLength: 6, placeholder: '123456' });
+  const e = el('div', { class: 'err', textContent: note || '' });
+  const go = el('button', { class: 'p', textContent: 'Masuk' });
+  const submit = async (ev) => {
+    ev.preventDefault(); go.disabled = true; e.textContent = '';
+    const r = await api('/login', { username: u.value, password: p.value, code: c.value });
+    go.disabled = false;
+    if (!r.ok) { e.textContent = msg(r); return; }
+    if (r.mfa_ok) return showMain();
+    showSetup(r.setup);
+  };
+  app.append(el('div', { class: 'card login' },
+    el('h2', { textContent: 'Admin Rakayeet' }),
+    el('form', { on: { submit } },
+      el('label', { textContent: 'Username' }), u,
+      el('label', { textContent: 'Password' }), p,
+      el('label', { textContent: 'Kode authenticator (kosongkan saat login pertama)' }), c,
+      el('div', { class: 'row', style: 'margin-top:14px' }, go), e)));
+  u.focus();
+}
+
+function showSetup(s) {
+  app.textContent = '';
+  const qr = el('div', { class: 'qr' });
+  // SVG QR dari server (dibuat dari rahasia TOTP sendiri, bukan input pengguna).
+  const doc = new DOMParser().parseFromString(s.qr_svg, 'image/svg+xml');
+  const svg = doc.documentElement;
+  if (svg && svg.nodeName === 'svg') { svg.querySelectorAll('script').forEach(x => x.remove()); qr.append(document.importNode(svg, true)); }
+  const c = el('input', { inputMode: 'numeric', autocomplete: 'one-time-code', maxLength: 6, placeholder: '123456' });
+  const e = el('div', { class: 'err' });
+  const go = el('button', { class: 'p', textContent: 'Aktifkan' });
+  const submit = async (ev) => {
+    ev.preventDefault(); go.disabled = true;
+    const r = await api('/totp/enable', { code: c.value });
+    go.disabled = false;
+    if (r.ok) showMain(); else e.textContent = msg(r);
+  };
+  app.append(el('div', { class: 'card login', style: 'max-width:440px' },
+    el('h2', { textContent: 'Aktifkan 2FA (wajib)' }),
+    el('p', { class: 'mut', textContent: 'Pindai QR ini dengan Google Authenticator / Authy / 1Password, lalu masukkan kode 6 digit yang muncul.' }),
+    qr,
+    el('p', { class: 'mut', textContent: 'Tidak bisa pindai? Masukkan kunci ini manual:' }), el('code', { textContent: s.secret }),
+    el('form', { on: { submit } }, el('label', { textContent: 'Kode 6 digit' }), c, el('div', { class: 'row', style: 'margin-top:14px' }, go), e)));
+  c.focus();
+}
+
+// ---------- panel ----------
+let tab = 'users';
+async function showMain() {
+  const me = await api('/me');
+  if (!me.ok) return showLogin(me.status === 401 ? '' : msg(me));
+  app.textContent = '';
+  const tabs = [['users', 'Pemain'], ['resets', 'Reset password'], ['audit', 'Log audit']];
+  const nav = el('nav');
+  const body = el('main');
+  const render = () => {
+    nav.textContent = '';
+    for (const [k, t] of tabs) nav.append(el('button', { textContent: t, class: k === tab ? 'on' : '', on: { click: () => { tab = k; render(); } } }));
+    body.textContent = '';
+    ({ users: usersView, resets: resetsView, audit: auditView })[tab](body);
+  };
+  const out = el('button', { class: 's', textContent: 'Keluar', on: { click: async () => { await api('/logout', {}); showLogin(); } } });
+  app.append(el('header', null, el('h1', { textContent: 'Admin Rakayeet' }), nav, el('div', { class: 'sp' }), el('span', { class: 'mut', textContent: me.username }), out), body);
+  render();
+}
+
+function guard(r, box) {
+  if (r.status === 401) { showLogin(ERR.unauthorized); return false; }
+  if (!r.ok) { box.textContent = msg(r); return false; }
+  return true;
+}
+
+function usersView(root) {
+  const q = el('input', { placeholder: 'Cari username…' });
+  const f = el('select', null, el('option', { value: '', textContent: 'Semua' }), el('option', { value: 'banned', textContent: 'Diblokir' }), el('option', { value: 'reset', textContent: 'Minta reset' }));
+  const e = el('div', { class: 'err' });
+  const tbody = el('tbody');
+  const load = async () => {
+    e.textContent = '';
+    const r = await api('/users?q=' + encodeURIComponent(q.value) + '&filter=' + f.value);
+    if (!guard(r, e)) return;
+    tbody.textContent = '';
+    if (!r.users.length) tbody.append(el('tr', null, el('td', { colSpan: 5, class: 'mut', textContent: 'Tidak ada pemain.' })));
+    for (const u of r.users) {
+      const st = el('td');
+      if (u.banned) st.append(el('span', { class: 'tag bad', textContent: 'Diblokir' }), el('div', { class: 'mut', textContent: u.ban_reason || '' }));
+      if (u.reset_pending) st.append(el('span', { class: 'tag warn', textContent: 'Minta reset' }));
+      const act = el('div', { class: 'row' });
+      if (u.banned) act.append(el('button', { class: 's', textContent: 'Buka blokir', on: { click: () => doit('/users/' + u.id + '/unban', {}, 'Buka blokir ' + u.username + '?') } }));
+      else act.append(el('button', { class: 'd', textContent: 'Blokir', on: { click: async () => {
+        const reason = prompt('Alasan blokir ' + u.username + ' (wajib):');
+        if (reason && reason.trim()) doit('/users/' + u.id + '/ban', { reason });
+      } } }));
+      act.append(el('button', { class: 's', textContent: 'Reset EXP', on: { click: () => doit('/users/' + u.id + '/reset-exp', {}, 'Reset EXP ' + u.username + ' (Lv ' + u.level + ', ' + u.exp + ' EXP) ke 0? Tidak bisa dibatalkan.') } }));
+      tbody.append(el('tr', null,
+        el('td', null, el('b', { textContent: u.username }), el('div', { class: 'mut', textContent: '#' + u.id + ' · daftar ' + fmt(u.created_at) })),
+        el('td', { textContent: 'Lv ' + u.level + ' · ' + u.exp.toLocaleString('id-ID') + ' EXP' }),
+        el('td', null, el('div', { textContent: fmt(u.last_login_at) }), el('div', { class: 'mut', textContent: u.last_login_ip || '' })),
+        st, el('td', null, act)));
+    }
+  };
+  const doit = async (path, body, confirmText) => {
+    if (confirmText && !confirm(confirmText)) return;
+    const r = await api(path, body);
+    if (guard(r, e)) load();
+  };
+  let t;
+  q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(load, 300); });
+  f.addEventListener('change', load);
+  root.append(el('div', { class: 'card' },
+    el('div', { class: 'row' }, el('div', { style: 'flex:1;min-width:200px' }, q), el('div', { style: 'width:160px' }, f)), e,
+    el('table', null, el('thead', null, el('tr', null, ...['Pemain', 'Level', 'Login terakhir', 'Status', 'Aksi'].map(h => el('th', { textContent: h })))), tbody)));
+  load();
+}
+
+function resetsView(root) {
+  const e = el('div', { class: 'err' });
+  const list = el('div');
+  const load = async () => {
+    const r = await api('/resets');
+    if (!guard(r, e)) return;
+    list.textContent = '';
+    if (!r.resets.length) list.append(el('p', { class: 'mut', textContent: 'Tidak ada permintaan reset password.' }));
+    for (const x of r.resets) {
+      const same = x.req_ip && (x.req_ip === x.last_login_ip || x.req_ip === x.created_ip);
+      list.append(el('div', { class: 'card' },
+        el('h3', { textContent: x.username, style: 'margin:0 0 8px' }),
+        el('table', null, el('tbody', null,
+          el('tr', null, el('th', { textContent: 'Diminta' }), el('td', { textContent: fmt(x.created_at) })),
+          el('tr', null, el('th', { textContent: 'IP peminta' }), el('td', null, x.req_ip || '—', ' ', el('span', { class: 'tag ' + (same ? '' : 'warn'), textContent: same ? 'sama dgn IP akun' : 'IP berbeda' }))),
+          el('tr', null, el('th', { textContent: 'Browser peminta' }), el('td', { textContent: x.req_ua || '—' })),
+          el('tr', null, el('th', { textContent: 'Login terakhir' }), el('td', { textContent: fmt(x.last_login_at) + ' · ' + (x.last_login_ip || '—') })),
+          el('tr', null, el('th', { textContent: 'Akun dibuat' }), el('td', { textContent: fmt(x.user_created_at) + ' · ' + (x.created_ip || '—') })))),
+        el('div', { class: 'row', style: 'margin-top:12px' },
+          el('button', { class: 'p', textContent: 'Setujui', on: { click: () => decide(x, 'approve') } }),
+          el('button', { class: 's', textContent: 'Tolak', on: { click: () => decide(x, 'reject') } }))));
+    }
+  };
+  const decide = async (x, what) => {
+    const t = what === 'approve' ? 'Setujui reset password ' + x.username + '? Password lama tidak berlaku dan pemain keluar dari semua perangkat.' : 'Tolak permintaan reset ' + x.username + '?';
+    if (!confirm(t)) return;
+    const r = await api('/resets/' + x.id + '/' + what, {});
+    if (guard(r, e)) load();
+  };
+  root.append(e, list);
+  load();
+}
+
+function auditView(root) {
+  const e = el('div', { class: 'err' });
+  const tbody = el('tbody');
+  const NAMES = { login: 'Login', totp_enabled: 'Aktifkan 2FA', ban: 'Blokir', unban: 'Buka blokir', reset_exp: 'Reset EXP', reset_approve: 'Setujui reset', reset_reject: 'Tolak reset' };
+  (async () => {
+    const r = await api('/audit');
+    if (!guard(r, e)) return;
+    for (const a of r.audit) tbody.append(el('tr', null,
+      el('td', { textContent: fmt(a.at) }), el('td', { textContent: a.admin || '—' }), el('td', { textContent: NAMES[a.action] || a.action }),
+      el('td', { textContent: a.target || '' }), el('td', { class: 'mut', textContent: a.detail || '' })));
+  })();
+  root.append(el('div', { class: 'card' }, e, el('table', null, el('thead', null, el('tr', null, ...['Waktu', 'Admin', 'Aksi', 'Pemain', 'Detail'].map(h => el('th', { textContent: h })))), tbody)));
+}
+
+showMain();
+</script>
+</body>
+</html>

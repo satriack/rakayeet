@@ -30,6 +30,13 @@ async fn main() -> anyhow::Result<()> {
             rakayeet_server::accounts::Accounts::in_memory()
         }
     };
+    if let (Ok(u), Ok(p)) = (std::env::var("ADMIN_USERNAME"), std::env::var("ADMIN_PASSWORD")) {
+        if accounts.pg().is_some() {
+            rakayeet_server::admin::bootstrap(&accounts, u.trim(), &p).await?;
+        } else {
+            tracing::warn!("ADMIN_USERNAME diabaikan: panel admin butuh DATABASE_URL");
+        }
+    }
     let app = rakayeet_server::build_with(&server, game, accounts);
     let listener = TcpListener::bind(server.bind_addr).await?;
     tracing::info!(

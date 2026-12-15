@@ -24,7 +24,7 @@ RUN apt-get update \
 WORKDIR /app
 COPY --from=build /src/server/target/release/rakayeet-server /app/rakayeet-server
 # Hanya file yang memang dikirim ke pemain (lihat PUBLIC_FILES di server/src/http.rs).
-COPY rakayeet.html model.js manifest.webmanifest bite.mp3 hit1.mp3 hit2.mp3 lose.mp3 win.mp3 /app/client/
+COPY rakayeet.html admin.html model.js manifest.webmanifest bite.mp3 hit1.mp3 hit2.mp3 lose.mp3 win.mp3 /app/client/
 
 ENV CLIENT_DIR=/app/client \
     PORT=8765 \

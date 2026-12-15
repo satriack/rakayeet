@@ -5,9 +5,6 @@ use std::{
 
 use anyhow::{bail, ensure, Context};
 
-/// MFA admin belum dibuat. Selama `false`, server tidak bisa start di mode prod.
-const ADMIN_MFA_IMPLEMENTED: bool = false;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AppEnv {
     Dev,
@@ -51,8 +48,6 @@ pub struct ServerConfig {
     pub allowed_origins: Vec<String>,
     /// Batas total koneksi WebSocket baru per detik.
     pub max_new_conns_per_sec: u32,
-    pub admin_mfa_required: bool,
-    pub jwt_secret: Option<String>,
     /// Postgres untuk akun pemain. Kosong = akun disimpan di memori (hanya dev).
     pub database_url: Option<String>,
     /// Wajib login sebelum main (default true; test boleh mematikan).
@@ -114,8 +109,6 @@ impl ServerConfig {
                 Some(v) => v.parse().context("IDLE_TIMEOUT_S harus angka")?,
                 None => 30,
             },
-            admin_mfa_required: get("ADMIN_MFA_REQUIRED").as_deref() == Some("true"),
-            jwt_secret: get("JWT_SECRET"),
             database_url: get("DATABASE_URL").filter(|v| !v.is_empty()),
             auth_required: get("AUTH_REQUIRED").as_deref() != Some("false"),
             cookie_secure: get("COOKIE_SECURE").as_deref() == Some("true"),
@@ -127,19 +120,8 @@ impl ServerConfig {
         if self.app_env != AppEnv::Prod {
             return Ok(());
         }
-        ensure!(
-            ADMIN_MFA_IMPLEMENTED,
-            "PROD wajib auth tambahan untuk admin, tapi MFA belum dibuat"
-        );
-        ensure!(
-            self.admin_mfa_required,
-            "PROD wajib ADMIN_MFA_REQUIRED=true"
-        );
-        let secret_len = self.jwt_secret.as_deref().map_or(0, str::len);
-        ensure!(
-            secret_len >= 32,
-            "PROD wajib JWT_SECRET minimal 32 karakter"
-        );
+        // Admin selalu wajib TOTP (lihat admin.rs); prod wajib database untuk akun & admin.
+        ensure!(self.database_url.is_some(), "PROD wajib DATABASE_URL");
         Ok(())
     }
 }
@@ -333,15 +315,11 @@ mod tests {
     }
 
     #[test]
-    fn prod_refuses_to_start_without_admin_mfa() {
-        let c = ServerConfig::from_lookup(lookup(&[
-            ("APP_ENV", "prod"),
-            ("ADMIN_MFA_REQUIRED", "true"),
-            ("JWT_SECRET", "0123456789abcdef0123456789abcdef"),
-        ]))
-        .unwrap();
-        let err = c.check_prod().unwrap_err().to_string();
-        assert!(err.contains("MFA"), "{err}");
+    fn prod_requires_database() {
+        let c = ServerConfig::from_lookup(lookup(&[("APP_ENV", "prod")])).unwrap();
+        assert!(c.check_prod().unwrap_err().to_string().contains("DATABASE_URL"));
+        let c = ServerConfig::from_lookup(lookup(&[("APP_ENV", "prod"), ("DATABASE_URL", "postgres://x")])).unwrap();
+        assert!(c.check_prod().is_ok());
     }
 
     #[test]
