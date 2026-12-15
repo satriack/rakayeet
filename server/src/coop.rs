@@ -386,6 +386,15 @@ struct Flow {
 /// Jangkauan peta arah (sel ±1 m) dari pemain: jarak kejar terjauh (kapten 34 m) + cadangan.
 /// Semut lebih jauh berjalan lurus mendekat, lalu memakai peta arah setelah masuk jangkauan.
 const FLOW_MAX_D: i32 = 48;
+/// Di atas jarak ini pemburu memakai peta jalur penuh.
+const FAR_D: f32 = 40.0;
+
+#[derive(Default)]
+struct FarFlow {
+    dist: Vec<i32>,
+    cell: Option<usize>,
+    t: f32,
+}
 /// Saat pemain berlari, peta arah dihitung ulang paling sering tiap ini (kecuali pindah ≥ 2 sel).
 const FLOW_MIN_INTERVAL: f32 = 0.3;
 
@@ -424,10 +433,8 @@ pub struct Sim {
     boss_id: Option<u16>,
     boss_dead: bool,
     boss_spawn_t: f32,
-    /// Peta jalur seluruh map ke pemain incaran ratu (peta biasa hanya ±48 m).
-    boss_flow: Vec<i32>,
-    boss_flow_cell: Option<usize>,
-    boss_flow_t: f32,
+    /// Peta jalur seluruh map per pemain, untuk ratu & antek pemburu yang jauh (peta biasa hanya ±48 m).
+    far_flows: HashMap<u16, FarFlow>,
     ko: u32,
     /// (sisa detik, menang?) sebelum event akhir dikirim.
     ending: Option<(f32, bool)>,
@@ -470,9 +477,7 @@ impl Sim {
             boss_id: None,
             boss_dead: false,
             boss_spawn_t: 10.0,
-            boss_flow: Vec::new(),
-            boss_flow_cell: None,
-            boss_flow_t: 0.0,
+            far_flows: HashMap::new(),
             ko: 0,
             ending: None,
             ended: false,
@@ -837,7 +842,7 @@ impl Sim {
         }
 
         self.update_flows(dt);
-        self.update_boss_flow(dt);
+        self.update_far_flows(dt);
         self.spawn_waves(dt);
         self.separate();
         self.step_enemies(dt);
@@ -1280,32 +1285,37 @@ impl Sim {
         self.pending.push(protocol::drop_msg(h.id, kind as u8, sub, lvl, full));
     }
 
-    /// Ratu memburu pemain terdekat ke mana pun di map: peta jalur penuh, dihitung ulang
-    /// saat pemain pindah sel (paling sering tiap 0,5 dtk).
-    fn update_boss_flow(&mut self, dt: f32) {
-        self.boss_flow_t -= dt;
-        let Some(b) = self.boss_id.and_then(|id| self.enemies.iter().find(|e| e.id == id && !e.dead)) else {
-            self.boss_flow.clear();
-            self.boss_flow_cell = None;
-            return;
-        };
-        let (bx, bz) = (b.x, b.z);
-        let Some((hx, hz)) = self
-            .heroes
-            .values()
-            .filter(|h| !h.dead)
-            .map(|h| (h.x, h.z))
-            .min_by(|a, b| (a.0 - bx).hypot(a.1 - bz).total_cmp(&(b.0 - bx).hypot(b.1 - bz)))
-        else {
-            return;
-        };
-        let Some(c) = MapData::nav_index(hx, hz) else { return };
-        if self.boss_flow_cell == Some(c) || (self.boss_flow_t > 0.0 && self.boss_flow_cell.is_some()) {
-            return;
+    /// Ratu & antek pemburu mengejar pemain terdekat ke mana pun di map: peta jalur penuh
+    /// hanya untuk pemain yang sedang diburu dari jauh, dihitung ulang saat pemain pindah sel
+    /// (paling sering tiap 0,5 dtk).
+    fn update_far_flows(&mut self, dt: f32) {
+        let heroes: Vec<(u16, f32, f32)> = self.heroes.values().filter(|h| !h.dead).map(|h| (h.id, h.x, h.z)).collect();
+        let mut need: HashSet<u16> = HashSet::new();
+        for e in self.enemies.iter().filter(|e| !e.dead && (e.kind == Kind::Boss || e.hunt)) {
+            if let Some(&(id, x, z)) = heroes
+                .iter()
+                .min_by(|a, b| (a.1 - e.x).hypot(a.2 - e.z).total_cmp(&(b.1 - e.x).hypot(b.2 - e.z)))
+            {
+                if (x - e.x).hypot(z - e.z) > FAR_D {
+                    need.insert(id);
+                }
+            }
         }
-        self.boss_flow_cell = Some(c);
-        self.boss_flow_t = 0.5;
-        self.map.flow_field(c, &mut self.boss_flow);
+        self.far_flows.retain(|id, _| need.contains(id));
+        for (id, x, z) in heroes {
+            if !need.contains(&id) {
+                continue;
+            }
+            let Some(c) = MapData::nav_index(x, z) else { continue };
+            let f = self.far_flows.entry(id).or_default();
+            f.t -= dt;
+            if f.cell == Some(c) || (f.t > 0.0 && f.cell.is_some()) {
+                continue;
+            }
+            f.cell = Some(c);
+            f.t = 0.5;
+            self.map.flow_field(c, &mut f.dist);
+        }
     }
 
     fn update_flows(&mut self, dt: f32) {
@@ -1574,10 +1584,10 @@ impl Sim {
                             0.8
                         }
                         * slow;
-                    let dist = if e.kind == Kind::Boss && !self.boss_flow.is_empty() {
-                        &self.boss_flow[..]
-                    } else {
-                        tid.and_then(|t| self.flows.get(&t)).map_or(&[][..], |f| &f.dist[..])
+                    let far = (e.kind == Kind::Boss || e.hunt) && d > FAR_D;
+                    let dist = match tid.and_then(|t| self.far_flows.get(&t)).filter(|_| far) {
+                        Some(f) => &f.dist[..],
+                        None => tid.and_then(|t| self.flows.get(&t)).map_or(&[][..], |f| &f.dist[..]),
                     };
                     let (ux, uz) = self.map.steer(e.x, e.z, tx, tz, dx, dz, d, dist);
                     e.x += ux * spd * dt;
@@ -2498,10 +2508,12 @@ mod tests {
             let (mut s, _) = sim_with(1);
             s.enemies.clear();
             s.spawn_boss();
-            s.enemies.retain(|e| e.kind == Kind::Boss);
+            // ratu + 5 antek pemburu
+            let mut n = 0;
+            s.enemies.retain(|e| e.kind == Kind::Boss || (e.hunt && { n += 1; n <= 5 }));
             s.boss_spawn_t = 1e9;
             let start = {
-                let b = &s.enemies[0];
+                let b = s.enemies.iter().find(|e| e.kind == Kind::Boss).unwrap();
                 (b.x - px).hypot(b.z - pz)
             };
             for _ in 0..(45 * 20) {
@@ -2509,9 +2521,11 @@ mod tests {
                 (h.x, h.z, h.hp, h.dead) = (px, pz, 1e9, false);
                 s.step();
             }
-            let b = &s.enemies[0];
-            let d = (b.x - px).hypot(b.z - pz);
-            assert!(d < 12.0, "ratu masih {d:.0} m dari pemain di ({px},{pz}) (awal {start:.0} m), posisi ({:.0},{:.0})", b.x, b.z);
+            for b in s.enemies.iter().filter(|e| !e.dead) {
+                let d = (b.x - px).hypot(b.z - pz);
+                assert!(d < 12.0, "{:?} masih {d:.0} m dari pemain di ({px},{pz}) (awal ratu {start:.0} m), posisi ({:.0},{:.0})", b.kind, b.x, b.z);
+            }
+            assert!(s.enemies.len() >= 4, "ratu + antek ikut dites");
         }
     }
 
