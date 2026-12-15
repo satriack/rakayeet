@@ -294,7 +294,7 @@ function tuningView(root) {
     box.append(el('h3', { textContent: 'Per tier senjata' }), tt);
     const LV = ['+0', '+1', '+2', '+3', '+4', '+5', '+6', '+7'];
     const ot = el('table', { class: 'mt' }, el('tr', null, el('th'), ...LV.map(t => el('th', { textContent: t }))));
-    for (const [k, label] of [['orb_crimson', 'Crimson: damage +%'], ['orb_violet_melee_ms', 'Violet (dekat): jeda −ms'], ['orb_violet_bow_ms', 'Violet (jauh): jeda panah −ms'], ['orb_violet_gun_ms', 'Violet (jauh): jeda gatling −ms'], ['orb_solaris', 'Solaris: kecepatan gerak +%'], ['orb_verdant', 'Verdant: damage diterima −%'], ['orb_azure', 'Azure: knockback +% (dekat)'], ['orb_indigo', 'Indigo: slow +% (jauh)']])
+    for (const [k, label] of [['orb_crimson', 'Crimson: damage +%'], ['orb_violet_melee_ms', 'Violet (dekat): jeda −ms'], ['orb_violet_bow_ms', 'Illusory (jauh): jeda panah −ms'], ['orb_violet_gun_ms', 'Illusory (jauh): jeda gatling −ms'], ['orb_solaris', 'Solaris: kecepatan gerak +%'], ['orb_verdant', 'Verdant: damage diterima −%'], ['orb_azure', 'Azure: knockback +% (dekat)'], ['orb_indigo', 'Indigo: slow +% (jauh)']])
       ot.append(el('tr', null, el('th', { textContent: label }), ...cur[k].map((v, c) => { const i = num(v, def[k][c]); inputs.push([k, c, null, i]); return el('td', null, i); })));
     box.append(el('h3', { textContent: 'Efek orb per level' }), ot);
     const UP = ['+0→+1', '+1→+2', '+2→+3', '+3→+4', '+4→+5', '+5→+6', '+6→+7'];

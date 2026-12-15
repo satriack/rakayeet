@@ -76,13 +76,13 @@ button.go:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px}
 .cell{position:relative;aspect-ratio:1;border-radius:10px;border:2px solid #ffffff30;background:#ffffff0d;color:var(--ink);cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
 .cell.empty{cursor:default;opacity:.35}.cell.sel{outline:3px solid #ffd23f;outline-offset:1px}.cell.use{box-shadow:inset 0 0 0 2px #ffd23f88}
-.cell .ci{font-size:30px;line-height:1}.cell .oi{width:34px;height:34px;border-radius:50%;display:block}
+.cell .ci{font-size:30px;line-height:1}.cell .oi{width:38px;height:38px;display:block}.cell .oi svg{width:100%;height:100%}
 .cell .cb{position:absolute;right:3px;bottom:2px;font:800 11px Rubik;background:#000a;border-radius:6px;padding:1px 4px}
 .cell .cn{position:absolute;left:4px;top:2px;font:800 11px Rubik;color:#ffd23f}
 .cell .cd{position:absolute;left:4px;bottom:4px;display:flex;gap:2px}.cell .cd i{width:8px;height:8px;border-radius:50%;display:block}
 .st .sh{font:800 15px Rubik;margin-bottom:4px}.st .sr{font:600 13px Rubik;margin:2px 0}.st .sr b{font-weight:800;font-size:13px}.up{color:#5be37a;font-weight:800}
 .det{margin-top:12px;padding:10px 12px;border-radius:10px;background:#ffffff10;min-height:48px}.det b{font-size:16px}.slots{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
-.orb .oi{width:14px;height:14px;border-radius:50%;display:inline-block}
+.orb .oi{width:18px;height:18px;display:inline-block}.orb .oi svg{width:100%;height:100%;display:block}
 @media (orientation:landscape) and (max-height:520px){#bagC{max-width:96vw;width:96vw;max-height:94vh;padding:10px 12px}#bagC h2{font-size:18px;margin:0}
  .bbody{display:grid;grid-template-columns:1fr minmax(240px,38%);gap:12px;align-items:start}.bbody .det{margin-top:0;position:sticky;top:0;max-height:74vh;overflow:auto}.grid{grid-template-columns:repeat(auto-fill,minmax(54px,1fr))}.cell .ci{font-size:24px}.cell .oi{width:28px;height:28px}}
 #tip{position:fixed;z-index:40;max-width:340px;background:#111c;border:1px solid #ffffff40;border-radius:8px;padding:6px 9px;font:600 12px Rubik;pointer-events:none;display:none}
@@ -286,10 +286,19 @@ function fort(x,z,r,a=0){add(plazaG,L(0xf7d08a),x,.08,z,0,false).scale.set(r+4,1
   const n=Math.max(2,Math.round(Math.max(w,d)/1.6));for(let k=0;k<n;k++){const f=(k+.5)/n-.5,[mx,mz]=P(dx+(w>d?f*w:0),dz+(w>d?0:f*d));add(new THREE.BoxGeometry(.8,.7,.8),L(PAST[(i+k+1)%5]),mx,2.95,mz,a)}});
  const rc=roofC[Math.abs(Math.round(x+z))%3];[[-r,-r],[r,-r],[-r,r],[r,r]].forEach(([dx,dz])=>{const [tx,tz]=P(dx,dz);add(towerG,L(0xfff3e0),tx,2.1,tz);colC(tx,tz,1.6);add(roofG,L(rc),tx,5.4,tz)});
  const [kx,kz]=P(0,-r+.2);add(new THREE.BoxGeometry(3.6,3,3.6),L(0xfff3e0),kx,1.5,kz,a);colB(kx,kz,1.8,1.8,a);add(new THREE.ConeGeometry(3,2.6,4),L(rc),kx,4.3,kz,Math.PI/4+a)}
-const bannerT=c=>tex(g=>{g.fillStyle='#ffffff';g.fillRect(4,0,3,80);g.fillStyle=c;g.beginPath();g.moveTo(7,4);g.lineTo(40,4);g.lineTo(40,40);g.lineTo(24,32);g.lineTo(7,40);g.fill();g.strokeStyle='#0004';g.lineWidth=2;g.stroke();g.fillStyle='#fff9';g.beginPath();g.arc(23,18,6,0,7);g.fill()},44,80);
-const BLUE=bannerT('#2f8ae0'),RED=bannerT('#ff5a3c'),BLACK=bannerT('#5b3a7a');
-BASES.forEach(b=>{fort(b.x,b.z,8,b.x?Math.atan2(-Math.sign(b.x),0):0);b.flag=new THREE.Sprite(new THREE.SpriteMaterial({map:BLUE}));b.flag.center.set(.5,0);b.flag.scale.set(3.3,6,1);b.flag.position.set(b.x,0,b.z);S.add(b.flag);b.taken=false;b.spawnT=0});
-fort(BOSSP.x,BOSSP.z,10);{const f=new THREE.Sprite(new THREE.SpriteMaterial({map:BLACK}));f.center.set(.5,0);f.scale.set(4,7.3,1);f.position.set(BOSSP.x,0,BOSSP.z);S.add(f)}
+/* bendera 3D gaya low-poly: tiang, alas, bola emas, kain berkibar (warna = pemilik kastil) */
+const FLAGS=[],FCOL={blue:0x2f8ae0,red:0xff5a3c,purple:0x5b3a7a};
+function mkFlag(x,z,col,h,k=1){const pole=new THREE.CylinderGeometry(.11*k,.13*k,h,8);add(pole,L(0xfff3e0),x,h/2,z);
+ add(new THREE.CylinderGeometry(.55*k,.7*k,.45,8),L(0xd9c7a0),x,.22,z);add(new THREE.SphereGeometry(.28*k,10,8),L(0xffd23f),x,h+.2*k,z);
+ const W=2.7*k,H=1.7*k,geo=new THREE.PlaneGeometry(W,H,10,4).translate(W/2,0,0),mat=new THREE.MeshLambertMaterial({color:col,side:THREE.DoubleSide});
+ const cloth=add(geo,mat,x+.1,h-H/2-.15,z);const emb=new THREE.Mesh(new THREE.CircleGeometry(.36*k,16),new THREE.MeshLambertMaterial({color:0xfff3e0,side:THREE.DoubleSide}));const emb2=emb.clone();cloth.add(emb,emb2);
+ const f={cloth,emb,emb2,mat,base:geo.attributes.position.array.slice(),W,ph:Math.random()*6};FLAGS.push(f);return f}
+function waveFlags(t){for(const f of FLAGS){const p=f.cloth.geometry.attributes.position,a=p.array,b=f.base;
+ for(let i=0;i<a.length;i+=3){const u=b[i]/f.W;a[i+2]=Math.sin(t*4+f.ph-b[i]*1.6)*.32*u;a[i+1]=b[i+1]-u*u*.12}
+ p.needsUpdate=true;f.cloth.geometry.computeVertexNormals();const u=.45,zz=Math.sin(t*4+f.ph-f.W*u*1.6)*.32*u;f.emb.position.set(f.W*u,0,zz+.09);f.emb2.position.set(f.W*u,0,zz-.09)}}
+const setFlag=(b,c)=>b.flag.mat.color.setHex(FCOL[c]);
+BASES.forEach(b=>{fort(b.x,b.z,8,b.x?Math.atan2(-Math.sign(b.x),0):0);b.flag=mkFlag(b.x,b.z,FCOL.blue,6.2);b.taken=false;b.spawnT=0});
+fort(BOSSP.x,BOSSP.z,10);mkFlag(BOSSP.x,BOSSP.z,FCOL.purple,7.6,1.25);
 // wahana bermain
 const metal=L(0xb0bec5),red=L(0xff5252),blu=L(0x40a4ff),yel=L(0xffd740),wood=L(0xc98b4e),sand=L(0xf3dc9a);
 function slide(x,z,a){const g=new THREE.Group();const p=(geo,m,px,py,pz,rx=0)=>{const o=new THREE.Mesh(geo,m);o.position.set(px,py,pz);o.rotation.x=rx;o.castShadow=true;g.add(o)};
@@ -676,7 +685,7 @@ function anim(e,dt){let ex=0,lean=0,y=0;
  b.h.position.set(e.x,e.y+y,e.z);b.h.rotation.set(lean,e.yaw+ex,0);b.h.scale.setScalar(sc);b.h.visible=far<100;
  if(e.hitT>0){if(e===P)b.mat.emissive.setRGB(.7,.05,0);else b.mat.emissive.setRGB(1,1,1)}else b.mat.emissive.setRGB(0,0,0);
  if(b.h.visible&&(far<45||fc%3==0))b.mixer.update(far<45?dt:dt*3);if(e===P&&b.ranged)holdRanged(b,P.fireT>0,time)}
-function draw(dt){let n=0;fc++;anim(P,dt);const sh=e=>{M4.makeScale(e.t.rad*1.7,1,e.t.rad*1.7).setPosition(e.x,.02,e.z);shadow.setMatrixAt(n++,M4)};sh(P);let a=0;for(const e of E){if(e.far)continue;if(a>=CAP-1)break;antPut(e,a++);sh(e)}
+function draw(dt){let n=0;fc++;waveFlags(performance.now()/1000);anim(P,dt);const sh=e=>{M4.makeScale(e.t.rad*1.7,1,e.t.rad*1.7).setPosition(e.x,.02,e.z);shadow.setMatrixAt(n++,M4)};sh(P);let a=0;for(const e of E){if(e.far)continue;if(a>=CAP-1)break;antPut(e,a++);sh(e)}
  for(const p of APARTS){const m=AIM[p];m.count=a;m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true}
  shadow.count=n;shadow.instanceMatrix.needsUpdate=true;
  const far=cam.aspect<1?1.35:1,sx=(Math.random()-.5)*shake,sy=(Math.random()-.5)*shake;
@@ -736,7 +745,7 @@ function applyMe(x,z,hp,mus,buffs,seq){
  if(buffs&1){if(P.dmgT<=0)P.dmgT=INV?INV.cfg.buff_atk_t:45}else P.dmgT=0;if(buffs&2){if(P.defT<=0)P.defT=INV?INV.cfg.buff_def_t:45}else P.defT=0;
  if(hp<=0&&!P.dead){P.dead=true;P.combo=-1;P.fireT=0;P.dashT=0;shake=.6;sfx('heavy');toast('Terima kasih sudah mencoba demo version!',3)}}
 function onWorld(v){NET.tick=v.getUint32(1);srvClock(NET.tick);let o=5;ko=v.getUint16(o);o+=2;const fl=v.getUint8(o++);const bhp=v.getUint16(o);o+=2;if(bossE)bossE.hp=bhp;
- BASES.forEach((b,i)=>{if(fl>>i&1&&!b.taken){b.taken=true;b.flag.material.map=RED;obj()}});
+ BASES.forEach((b,i)=>{if(fl>>i&1&&!b.taken){b.taken=true;setFlag(b,'red');obj()}});
  if(fl&8)$('boss').style.display='block';
  const np=v.getUint8(o++),seen=new Set();
  for(let i=0;i<np;i++,o+=19){const id=v.getUint16(o),x=v.getInt16(o+2)/10,z=v.getInt16(o+4)/10,yaw=v.getUint16(o+6)/65536*Math.PI*2,hp=v.getUint16(o+8),
@@ -768,7 +777,7 @@ function onBoxOpen(v){const b=BOX0[v.getUint8(1)],res=v.getUint8(2),by=v.getUint
  if(b.open<0){b.open=0;sparks(b.x,1.5,b.z,30,10);sfx('ko')}
  if(res===4)return;/* orb: pesan DROP */if(by===NET.id)toast(['+20% Darah!','+10% Darah!','Serangan +5% · '+(INV?INV.cfg.buff_atk_t:45)+' detik','Pertahanan +10% · '+(INV?INV.cfg.buff_def_t:45)+' detik'][res]||'');else toast(pname(by)+' membuka kotak',1.2)}
 function onEvent(v){const k=v.getUint8(1),a=v.getUint16(2);
- if(k===1){const b=BASES[a];if(b){if(!b.taken){b.taken=true;b.flag.material.map=RED;obj()}toast(b.n+' direbut!');shake=.5;sfx('heavy')}}
+ if(k===1){const b=BASES[a];if(b){if(!b.taken){b.taken=true;setFlag(b,'red');obj()}toast(b.n+' direbut!');shake=.5;sfx('heavy')}}
  else if(k===2){toast('Ratu Semut muncul!',2.2);$('boss').style.display='block'}
  else if(k===5){if(a!==NET.id)toast(pname(a)+' tumbang!',1.6)}
  else if(k===3||k===4){sessionStorage.removeItem('rkTok');ko=a;if(k===3){shake=.8;sfx('heavy')}end(k===3)}}
@@ -855,7 +864,7 @@ async function api(path,body){try{const r=await fetch(path,{method:body===undefi
 const AERR={bad_username:'Username 3–16 karakter: huruf, angka, atau _',bad_password:'Password minimal 8 karakter',taken:'Username sudah dipakai',invalid_login:'Username atau password salah',invalid_code:'Username atau kode pemulihan salah',rate_limited:'Terlalu banyak percobaan. Coba lagi beberapa menit lagi.',banned:'Akun ini diblokir',server:'Server sedang bermasalah, coba lagi',net:'Tidak tersambung ke server',origin:'Permintaan ditolak'};
 const aerr=j=>(AERR[j.error]||'Gagal')+(j.error=='banned'&&j.reason?': '+j.reason:'');
 // ---- tas, orb & upgrade (aturan dicek ulang di server)
-const ORBN=['Crimson','Violet','Violet','Solaris','Verdant','Azure','Indigo'],ORBC=['#e53935','#ff9800','#ff9800','#fdd835','#43a047','#1e88e5','#5e35b1'];
+const ORBN=['Crimson','Violet','Illusory','Solaris','Verdant','Azure','Indigo'],ORBC=['#e53935','#ff9800','#e040fb','#fdd835','#43a047','#1e88e5','#5e35b1'];
 const ORBD=['Damage','Fire rate (dekat)','Fire rate (jauh)','Kecepatan gerak','Defense','Knockback (dekat)','Slow (jauh)'];
 const orbFits=(o,ci)=>o==1||o==5?ci<4:o==2||o==6?ci>=4:o<7;
 let INV=null,OFX={dmg:0,ms:0,spd:0,def:0,kb:0,slow:0},WID=+(localStorage.wpnItem||0);
@@ -865,7 +874,7 @@ async function loadInv(){const j=await api('/api/inv');if(j.ok){INV=j;if(!INV.we
 function selectItem(id){const w=INV&&INV.weapons.find(w=>w.id==id);if(!w)return;WID=w.id;try{localStorage.wpnItem=WID}catch(e){}OFX=w.fx;setWeapon(w.ci,w.ti);buildPick()}
 function cycleW(d){if(!INV||INV.weapons.length<2)return;const L=INV.weapons,i=L.findIndex(w=>w.id==WID);selectItem(L[(i+d+L.length)%L.length].id)}
 const wName=w=>WCLS[w.ci].n+' '+WT[w.ti],oName=o=>ORBN[o.t]+' +'+o.lv;
-function orbChip(o,on){const b=el('button',{className:'orb',title:ORBD[o.t],on:on?{click:on}:undefined},el('i'),oName(o));b.firstChild.style.background=ORBC[o.t];return b}
+function orbChip(o,on){return el('button',{className:'orb',title:ORBD[o.t],on:on?{click:on}:undefined},orbIcon(o.t),oName(o))}
 function buildPick(){const pk=$('pick');if(!pk)return;pk.textContent='';if(!INV)return;
  for(const w of INV.weapons){const b=el('button',{className:'wp'+(w.id==WID?' on':''),on:{click:()=>selectItem(w.id)}},wName(w));if(w.orbs.length){const d=el('span');for(const o of w.orbs){const i=el('i');i.style.cssText='display:inline-block;width:8px;height:8px;border-radius:50%;margin:2px 1px 0;background:'+ORBC[o.t];d.append(i)}b.append(d)}pk.append(b)}}
 function onDrop(v){const by=v.getUint16(1),k=v.getUint8(3),sub=v.getUint8(4),lv=v.getUint8(5),full=v.getUint8(6);
@@ -885,7 +894,29 @@ function spearSvg(ti){const h=SPH[ti],sh=SPS[ti],g=ti==5?`<defs><radialGradient 
   (ti>0?`<line x1="33" y1="27" x2="27" y2="33" stroke="${ln}" stroke-width="7" stroke-linecap="round"/><line x1="33" y1="27" x2="27" y2="33" stroke="${h}" stroke-width="4.5" stroke-linecap="round"/>`:'')+
   `<path d="M3 3 L27 12 L29 29 L12 27 Z" fill="${tip}" stroke="${ln}" stroke-width="1.6" stroke-linejoin="round"/><path d="M3 3 L29 29" stroke="#fff" stroke-opacity=".5" stroke-width="1.6"/><circle cx="56" cy="56" r="5" fill="${ti==0?h:sh}" stroke="${ln}" stroke-width="1.5"/>`+
   (ti==5?'<path d="M48 10l1.5 3.5L53 15l-3.5 1.5L48 20l-1.5-3.5L43 15l3.5-1.5z" fill="#fff"/>':'')+'</svg>'}
-function wIcon(ci,ti){if(ci===0){const i=el('span',{className:'ci'});i.innerHTML=spearSvg(ti);return i}return el('span',{className:'ci',textContent:WICO[ci]})}
+/* ikon senjata lain dengan gaya & warna yang sama dengan tombak */
+function weaponSvg(ci,ti){if(ci===0)return spearSvg(ti);const h=SPH[ti],sh=SPS[ti],ln=ti==0?'#fff':'#ffffffaa',m=ti==5?'url(#kg)':h;
+ const L=(x1,y1,x2,y2,c,w)=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${ln}" stroke-width="${w+3}" stroke-linecap="round"/><line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`;
+ const P=(d,c)=>`<path d="${d}" fill="${c}" stroke="${ln}" stroke-width="1.6" stroke-linejoin="round"/>`;
+ const C=(x,y,r,c)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${c}" stroke="${ln}" stroke-width="1.5"/>`;
+ let g=ti==5?`<defs><radialGradient id="kg"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="${h}"/></radialGradient></defs>`:'',b='';
+ const glow=(x,y,r)=>ti>=4?`<circle cx="${x}" cy="${y}" r="${r}" fill="${h}" opacity="${ti==5?.35:.2}"/>`:'';
+ const knob=ti==0?h:sh;
+ if(ci===1){/* pedang: bilah lurus, pelindung silang, gagang, pommel */
+  b=glow(20,20,17)+P('M5 5 L13 7 L42 36 L36 42 L7 13 Z',m)+'<path d="M6 6 L39 39" stroke="#fff" stroke-opacity=".5" stroke-width="1.4"/>'+L(46,32,32,46,ti>0?h:sh,5)+L(42,42,53,53,sh,6)+C(56,56,5,knob)}
+ else if(ci===2){/* gada: bola berduri di ujung gagang */
+  b=glow(20,20,18)+L(26,26,55,55,sh,6);const sp=[];for(let k=0;k<8;k++){const a=k*Math.PI/4,cx=20+Math.cos(a)*12,cy=20+Math.sin(a)*12,ex=20+Math.cos(a)*18,ey=20+Math.sin(a)*18,px=Math.cos(a+Math.PI/2)*3.2,py=Math.sin(a+Math.PI/2)*3.2;sp.push(P(`M${(cx+px).toFixed(1)} ${(cy+py).toFixed(1)} L${ex.toFixed(1)} ${ey.toFixed(1)} L${(cx-px).toFixed(1)} ${(cy-py).toFixed(1)} Z`,m))}
+  b+=sp.join('')+C(20,20,11,m)+'<circle cx="16.5" cy="16.5" r="3.5" fill="#fff" opacity=".45"/>'+C(56,56,4.5,knob)}
+ else if(ci===3){/* kapak: gagang diagonal, bilah setengah bulan di satu sisi */
+  b=glow(24,16,19)+L(14,14,55,55,sh,6)+P('M13 22 L24 5 Q48 0 50 26 Q38 26 31 36 Z',m)+'<path d="M26 5 Q46 3 48 23" stroke="#fff" stroke-opacity=".5" stroke-width="1.6" fill="none"/>'+C(56,56,4.5,knob)+(ti>0?L(18,18,22,22,h,4):'')}
+ else if(ci===4){/* panah (busur): lengkung kayu, tali, pegangan logam */
+  b=glow(30,30,20)+`<line x1="14" y1="54" x2="54" y2="14" stroke="${ti==0?'#fff':'#f4ead8'}" stroke-width="1.6"/>`+
+   `<path d="M14 54 Q10 10 54 14" fill="none" stroke="${ln}" stroke-width="8" stroke-linecap="round"/><path d="M14 54 Q10 10 54 14" fill="none" stroke="${sh}" stroke-width="5" stroke-linecap="round"/>`+
+   L(20,28,28,20,m==='url(#kg)'?h:h,5)+C(14,54,3.5,m)+C(54,14,3.5,m)}
+ else{/* gatling: tiga laras, badan, pegangan */
+  b=glow(18,18,17)+L(8,16,30,38,m==='url(#kg)'?h:h,4)+L(12,12,34,34,m==='url(#kg)'?h:h,4)+L(16,8,38,30,m==='url(#kg)'?h:h,4)+L(10,22,22,10,sh,4)+P('M30 22 L42 34 L34 42 L22 30 Z',m)+L(40,40,54,54,sh,7)+L(40,48,46,42,sh,4)+C(56,56,4,knob)}
+ return `<svg viewBox="0 0 64 64" width="40" height="40" xmlns="http://www.w3.org/2000/svg">${g}${b}`+(ti==5?'<path d="M50 6l1.5 3.5L55 11l-3.5 1.5L50 16l-1.5-3.5L45 11l3.5-1.5z" fill="#fff"/>':'')+'</svg>'}
+function wIcon(ci,ti){const i=el('span',{className:'ci'});i.innerHTML=weaponSvg(ci,ti);return i}
 const WICO=['🔱','🗡️','🔨','🪓','🏹','🔫'],TCOL=['#5ec8ff','#a0703c','#9aa4ad','#e6edf3','#ffc93c','#8ff3ff'];
 /* nilai efek orb dari Tuning server; t2 (violet jauh) beda untuk panah & gatling */
 function orbFx(t,lv){const C=INV.cfg,v=C.orb_val,l=Math.min(7,lv);const f=x=>Math.round(x*10)/10;
@@ -915,7 +946,20 @@ function weaponStats(w){const C=INV.cfg,f=w.fx,t=el('div',{className:'st'}),ti=w
  if(w.orbs.length)t.append(el('div',{className:'note',textContent:'Orb: '+w.orbs.map(oName).join(', ')}));return t}
 function orbStats(o,n){const t=el('div',{className:'st'});t.append(el('div',{className:'sh',textContent:ORBN[o.t]+' Orb +'+o.lv+(n>1?' ×'+n:'')}));
  const d=el('div',{className:'sr up',textContent:orbFx(o.t,o.lv)});t.append(d,el('div',{className:'note',textContent:'Untuk '+ORBFOR[o.t]+(o.lv<7?' · +'+(o.lv+1)+': '+orbFx(o.t,o.lv+1):'')}));return t}
-function orbIcon(t){const i=el('span',{className:'oi'});i.style.background=`radial-gradient(circle at 35% 30%,#fff8,${ORBC[t]} 45%,#0006)`;return i}
+/* ikon orb: bola kaca setengah berisi cairan warna orb, gelembung, berkas cahaya, kilap */
+let ORBN_=0;function mix(h,w,k){const a=parseInt(h.slice(1),16),b=parseInt(w.slice(1),16),c=i=>Math.round(((a>>i)&255)*(1-k)+((b>>i)&255)*k);return'#'+((c(16)<<16)|(c(8)<<8)|c(0)).toString(16).padStart(6,'0')}
+function orbSvg(t,sz=40){const c=ORBC[t],lt=mix(c,'#ffffff',.3),dk=mix(c,'#000000',.25),id='o'+(ORBN_++);
+ const rays=[-34,-17,0,17,34].map(a=>`<path d="M32 33 L${32+Math.tan((a-6)*Math.PI/180)*24} 9 L${32+Math.tan((a+6)*Math.PI/180)*24} 9 Z" fill="${lt}" opacity=".22"/>`).join('');
+ const bub=[[22,42,1.6],[30,49,2.2],[41,44,1.4],[36,38,1.1],[26,52,1],[44,51,1.8],[19,47,1]].map(([x,y,r])=>`<circle cx="${x}" cy="${y}" r="${r}" fill="#fff" opacity=".55"/>`).join('');
+ const sp=[[24,20,.8],[38,16,1],[30,24,.7],[44,24,.8],[20,27,.6]].map(([x,y,r])=>`<ellipse cx="${x}" cy="${y}" rx="${r*.7}" ry="${r*1.4}" fill="#fff" opacity=".7"/>`).join('');
+ return `<svg viewBox="0 0 64 64" width="${sz}" height="${sz}" xmlns="http://www.w3.org/2000/svg"><defs><clipPath id="${id}c"><circle cx="32" cy="32" r="26"/></clipPath>
+<linearGradient id="${id}g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${lt}"/><stop offset=".45" stop-color="${c}"/><stop offset="1" stop-color="${dk}"/></linearGradient>
+<radialGradient id="${id}s" cx=".5" cy=".38" r=".62"><stop offset=".6" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".45"/></radialGradient></defs>
+<circle cx="32" cy="32" r="28" fill="#1a1612" fill-opacity=".55"/><g clip-path="url(#${id}c)">${rays}${sp}<rect x="0" y="34" width="64" height="40" fill="url(#${id}g)"/>
+<ellipse cx="32" cy="34" rx="26" ry="4.2" fill="${mix(c,'#ffffff',.55)}"/><ellipse cx="28" cy="34" rx="12" ry="1.8" fill="#fff" opacity=".55"/>${bub}<circle cx="32" cy="32" r="26" fill="url(#${id}s)"/></g>
+<circle cx="32" cy="32" r="27.5" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="2"/><rect x="16" y="13" width="13" height="6" rx="3" transform="rotate(-22 22 16)" fill="#fff" opacity=".9"/>
+<path d="M53 22 A23 23 0 0 1 55 38" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="2.2" stroke-linecap="round"/></svg>`}
+function orbIcon(t){const i=el('span',{className:'oi'});i.innerHTML=orbSvg(t,34);return i}
 let TIP=null;function tipOn(e){const t=e.target.closest('[data-tip]');if(!t||!t._tip||!matchMedia('(hover:hover)').matches)return;if(!TIP){TIP=el('div',{id:'tip'});document.body.append(TIP)}TIP.textContent='';TIP.append(t._tip());TIP.style.display='block';const r=t.getBoundingClientRect();const tw=TIP.offsetWidth,th=TIP.offsetHeight;TIP.style.left=Math.max(4,Math.min(innerWidth-tw-4,r.left))+'px';TIP.style.top=(r.bottom+6+th>innerHeight?Math.max(4,r.top-th-6):r.bottom+6)+'px'}
 function tipOff(){if(TIP)TIP.style.display='none'}
 async function openBag(){if(!INV&&!(await loadInv()).ok)return;let sel=null;/* {w:id} | {o:'t_lv'} */
