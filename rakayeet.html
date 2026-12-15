@@ -877,7 +877,7 @@ const INVERR={orb_not_fit:'Orb ini tidak cocok untuk senjata itu',last_weapon:'S
 function bagShell(title){const c=$('bagC');c.textContent='';$('bag').hidden=false;const err=el('div',{className:'aerr'});
  c.append(el('h2',{textContent:title}),el('div',{className:'note',textContent:'Isi tas '+INV.count+'/'+INV.max+' · 🪙 '+INV.coins.toLocaleString('id-ID')+' coin'}),err);return{c,err,close:el('button',{className:'go',textContent:'Tutup',style:'margin-top:14px',on:{click:()=>{$('bag').hidden=true;renderAcct()}}})}}
 /* ikon tombak SVG per tier: mata tombak = warna logam tier, gagang = warna gagang tier (sama dengan model 3D) */
-const SPH=['#5ec8ff','#a0703c','#9aa4ad','#e6edf3','#ffc93c','#8ff3ff'],SPS=['#ffd23f','#6b4423','#3e2f25','#2f4f7f','#7a1f2b','#5b2a86'];
+const SPH=['#d9dde2','#a0703c','#9aa4ad','#cfd5db','#ffc93c','#8ff3e6'],SPS=['#ffffff','#6b4423','#3e2f25','#2f4f7f','#7a1f2b','#5b2a86'];
 function spearSvg(ti){const h=SPH[ti],sh=SPS[ti],g=ti==5?`<defs><radialGradient id="kg"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="${h}"/></radialGradient></defs>`:'';
  const glow=ti>=4?`<circle cx="16" cy="16" r="16" fill="${h}" opacity="${ti==5?.35:.2}"/>`:'';
  const tip=ti==5?'url(#kg)':h,ln=ti==0?'#fff':'#ffffffaa';
