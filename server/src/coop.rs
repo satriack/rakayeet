@@ -424,6 +424,10 @@ pub struct Sim {
     boss_id: Option<u16>,
     boss_dead: bool,
     boss_spawn_t: f32,
+    /// Peta jalur seluruh map ke pemain incaran ratu (peta biasa hanya ±48 m).
+    boss_flow: Vec<i32>,
+    boss_flow_cell: Option<usize>,
+    boss_flow_t: f32,
     ko: u32,
     /// (sisa detik, menang?) sebelum event akhir dikirim.
     ending: Option<(f32, bool)>,
@@ -466,6 +470,9 @@ impl Sim {
             boss_id: None,
             boss_dead: false,
             boss_spawn_t: 10.0,
+            boss_flow: Vec::new(),
+            boss_flow_cell: None,
+            boss_flow_t: 0.0,
             ko: 0,
             ending: None,
             ended: false,
@@ -830,6 +837,7 @@ impl Sim {
         }
 
         self.update_flows(dt);
+        self.update_boss_flow(dt);
         self.spawn_waves(dt);
         self.separate();
         self.step_enemies(dt);
@@ -1272,6 +1280,34 @@ impl Sim {
         self.pending.push(protocol::drop_msg(h.id, kind as u8, sub, lvl, full));
     }
 
+    /// Ratu memburu pemain terdekat ke mana pun di map: peta jalur penuh, dihitung ulang
+    /// saat pemain pindah sel (paling sering tiap 0,5 dtk).
+    fn update_boss_flow(&mut self, dt: f32) {
+        self.boss_flow_t -= dt;
+        let Some(b) = self.boss_id.and_then(|id| self.enemies.iter().find(|e| e.id == id && !e.dead)) else {
+            self.boss_flow.clear();
+            self.boss_flow_cell = None;
+            return;
+        };
+        let (bx, bz) = (b.x, b.z);
+        let Some((hx, hz)) = self
+            .heroes
+            .values()
+            .filter(|h| !h.dead)
+            .map(|h| (h.x, h.z))
+            .min_by(|a, b| (a.0 - bx).hypot(a.1 - bz).total_cmp(&(b.0 - bx).hypot(b.1 - bz)))
+        else {
+            return;
+        };
+        let Some(c) = MapData::nav_index(hx, hz) else { return };
+        if self.boss_flow_cell == Some(c) || (self.boss_flow_t > 0.0 && self.boss_flow_cell.is_some()) {
+            return;
+        }
+        self.boss_flow_cell = Some(c);
+        self.boss_flow_t = 0.5;
+        self.map.flow_field(c, &mut self.boss_flow);
+    }
+
     fn update_flows(&mut self, dt: f32) {
         self.flows.retain(|id, _| self.heroes.contains_key(id));
         for (&id, h) in &self.heroes {
@@ -1538,9 +1574,11 @@ impl Sim {
                             0.8
                         }
                         * slow;
-                    let dist = tid
-                        .and_then(|t| self.flows.get(&t))
-                        .map_or(&[][..], |f| &f.dist[..]);
+                    let dist = if e.kind == Kind::Boss && !self.boss_flow.is_empty() {
+                        &self.boss_flow[..]
+                    } else {
+                        tid.and_then(|t| self.flows.get(&t)).map_or(&[][..], |f| &f.dist[..])
+                    };
                     let (ux, uz) = self.map.steer(e.x, e.z, tx, tz, dx, dz, d, dist);
                     e.x += ux * spd * dt;
                     e.z += uz * spd * dt;
@@ -2451,6 +2489,30 @@ mod tests {
             assert!((t as f32 / orbs as f32 - 1.0 / 7.0).abs() < 0.02, "jenis orb tidak rata: {types:?}");
         }
         s.drops.clear();
+    }
+
+    /// Ratu harus datang ke pemain yang jauh (mis. di kastil barat), tidak tersangkut di sarang.
+    #[test]
+    fn boss_reaches_far_player() {
+        for (px, pz) in [(-48.0, 22.0), (48.0, 8.0), (0.0, -30.0), (-90.0, 60.0)] {
+            let (mut s, _) = sim_with(1);
+            s.enemies.clear();
+            s.spawn_boss();
+            s.enemies.retain(|e| e.kind == Kind::Boss);
+            s.boss_spawn_t = 1e9;
+            let start = {
+                let b = &s.enemies[0];
+                (b.x - px).hypot(b.z - pz)
+            };
+            for _ in 0..(45 * 20) {
+                let h = s.heroes.get_mut(&1).unwrap();
+                (h.x, h.z, h.hp, h.dead) = (px, pz, 1e9, false);
+                s.step();
+            }
+            let b = &s.enemies[0];
+            let d = (b.x - px).hypot(b.z - pz);
+            assert!(d < 12.0, "ratu masih {d:.0} m dari pemain di ({px},{pz}) (awal {start:.0} m), posisi ({:.0},{:.0})", b.x, b.z);
+        }
     }
 
     #[test]
