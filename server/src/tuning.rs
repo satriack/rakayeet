@@ -56,6 +56,47 @@ pub struct Tuning {
     pub gun_dmg: [f32; 6],
     /// Tembakan gatling per detik.
     pub gun_rate: f32,
+    /// Jangkauan tiap pukulan combo (m) [senjata][pukulan].
+    pub melee_range: [[f32; 4]; 4],
+    /// Jarak terpental semut per pukulan (m) [senjata][pukulan]; kapten ×0,6, ratu ×0,25.
+    pub melee_kb_m: [[f32; 4]; 4],
+    /// Jeda antar pukulan combo per tier (dtk).
+    pub combo_gap: [f32; 6],
+    /// Jeda setelah pukulan ke-4 per tier (dtk).
+    pub combo_rec: [f32; 6],
+    pub bow_range: [f32; 6],
+    pub gun_range: [f32; 6],
+    /// Radius sebaran peluru di ujung (m).
+    pub gun_spread: [f32; 6],
+
+    // ---- buff kotak & hadiah
+    pub buff_atk_t: f32,
+    pub buff_def_t: f32,
+    /// Bobot isi kotak hadiah acak (bukan kotak heal).
+    pub box_w_def: f32,
+    pub box_w_atk: f32,
+    pub box_w_heal: f32,
+    pub box_w_orb: f32,
+    /// % peluang dapat senjata per tier saat menang (per pemain).
+    pub drop_tier_pct: [f32; 6],
+    pub inv_max: u32,
+
+    // ---- orb: nilai per +0..+7, indeks jenis orb (lihat `inventory::ORB_*`)
+    pub orb_crimson: [f32; 8],
+    pub orb_violet_melee_ms: [f32; 8],
+    pub orb_violet_bow_ms: [f32; 8],
+    pub orb_violet_gun_ms: [f32; 8],
+    pub orb_solaris: [f32; 8],
+    pub orb_verdant: [f32; 8],
+    pub orb_azure: [f32; 8],
+    pub orb_indigo: [f32; 8],
+    /// Jeda serangan tidak boleh di bawah % ini dari aslinya.
+    pub orb_min_delay_pct: f32,
+    /// Biaya & peluang upgrade +N → +N+1 (indeks N).
+    pub orb_up_cost: [u32; 7],
+    pub orb_up_ok: [f32; 7],
+    pub orb_up_both: [f32; 7],
+    pub orb_up_one: [f32; 7],
     // ---- level & EXP
     pub level_max: u8,
     pub lv_hp: f32,
@@ -121,6 +162,39 @@ impl Default for Tuning {
             bow_cd: [0.7, 0.6, 0.55, 0.5, 0.45, 0.4],
             gun_dmg: [2.0, 2.6, 3.8, 5.5, 7.8, 11.0],
             gun_rate: 11.875,
+            melee_range: [[4.0, 4.3, 4.4, 3.8], [3.2, 3.2, 3.4, 3.7], [3.0, 3.0, 3.0, 4.2], [3.5, 3.5, 4.0, 3.2]],
+            melee_kb_m: [
+                [5.0 / 12.0, 5.0 / 12.0, 9.0 / 12.0, 13.0 / 12.0],
+                [5.0 / 12.0, 5.0 / 12.0, 6.0 / 12.0, 10.0 / 12.0],
+                [10.0 / 12.0, 10.0 / 12.0, 1.0, 15.0 / 12.0],
+                [8.0 / 12.0, 8.0 / 12.0, 10.0 / 12.0, 14.0 / 12.0],
+            ],
+            combo_gap: [0.25, 0.2, 0.16, 0.12, 0.08, 0.05],
+            combo_rec: [0.6, 0.5, 0.42, 0.34, 0.26, 0.18],
+            bow_range: [9.5, 11.0, 12.5, 14.0, 15.5, 17.0],
+            gun_range: [6.0, 7.0, 8.0, 9.0, 10.0, 11.0],
+            gun_spread: [1.7, 2.0, 2.3, 2.6, 2.9, 3.2],
+            buff_atk_t: 45.0,
+            buff_def_t: 45.0,
+            box_w_def: 20.0,
+            box_w_atk: 20.0,
+            box_w_heal: 25.0,
+            box_w_orb: 45.0,
+            drop_tier_pct: [23.0, 11.0, 0.0, 0.0, 0.0, 0.0],
+            inv_max: 300,
+            orb_crimson: [2.0, 5.0, 8.0, 11.0, 14.0, 17.0, 20.0, 23.0],
+            orb_violet_melee_ms: [6.0, 12.0, 18.0, 25.0, 32.0, 40.0, 50.0, 60.0],
+            orb_violet_bow_ms: [10.0, 20.0, 30.0, 40.0, 55.0, 70.0, 85.0, 100.0],
+            orb_violet_gun_ms: [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0],
+            orb_solaris: [1.0, 3.0, 5.0, 7.0, 9.0, 11.0, 13.0, 15.0],
+            orb_verdant: [1.0, 2.5, 4.0, 5.5, 7.0, 8.5, 10.0, 11.5],
+            orb_azure: [3.0, 8.0, 13.0, 18.0, 23.0, 28.0, 33.0, 38.0],
+            orb_indigo: [1.0, 2.5, 4.0, 5.5, 7.0, 8.5, 10.0, 11.5],
+            orb_min_delay_pct: 40.0,
+            orb_up_cost: [500, 1000, 2000, 4000, 8000, 16000, 32000],
+            orb_up_ok: [83.0, 73.0, 61.0, 47.0, 23.0, 11.0, 5.0],
+            orb_up_both: [1.0, 5.0, 7.0, 9.0, 5.0, 7.0, 9.0],
+            orb_up_one: [2.0, 7.0, 11.0, 17.0, 19.0, 23.0, 29.0],
             level_max: 50,
             lv_hp: 0.02,
             lv_dmg: 0.005,
@@ -157,6 +231,7 @@ impl Tuning {
     /// Semua angka harus masuk akal; daftar error lengkap (per field) supaya mudah diperbaiki di panel.
     pub fn validate(&self) -> Result<(), Vec<String>> {
         let mut e = Vec::new();
+        let mut x: Vec<String> = Vec::new();
         let mut chk = |name: &str, v: f32, lo: f32, hi: f32| {
             if !v.is_finite() || v < lo || v > hi {
                 e.push(format!("{name}: harus {lo}–{hi}"));
@@ -191,6 +266,56 @@ impl Tuning {
             chk(&format!("gun_dmg[{i}]"), self.gun_dmg[i], 0.0, 100000.0);
         }
         chk("gun_rate", self.gun_rate, 0.5, 40.0);
+        for w in 0..4 {
+            for i in 0..4 {
+                chk(&format!("melee_range[{w}][{i}]"), self.melee_range[w][i], 0.5, 20.0);
+                chk(&format!("melee_kb_m[{w}][{i}]"), self.melee_kb_m[w][i], 0.0, 20.0);
+            }
+        }
+        for i in 0..6 {
+            chk(&format!("combo_gap[{i}]"), self.combo_gap[i], 0.0, 3.0);
+            chk(&format!("combo_rec[{i}]"), self.combo_rec[i], 0.0, 5.0);
+            chk(&format!("bow_range[{i}]"), self.bow_range[i], 1.0, 60.0);
+            chk(&format!("gun_range[{i}]"), self.gun_range[i], 1.0, 60.0);
+            chk(&format!("gun_spread[{i}]"), self.gun_spread[i], 0.0, 20.0);
+            chk(&format!("drop_tier_pct[{i}]"), self.drop_tier_pct[i], 0.0, 100.0);
+        }
+        if self.drop_tier_pct.iter().sum::<f32>() > 100.0 {
+            x.push("drop_tier_pct: total maksimal 100".into());
+        }
+        chk("buff_atk_t", self.buff_atk_t, 0.0, 600.0);
+        chk("buff_def_t", self.buff_def_t, 0.0, 600.0);
+        for (n, v) in [("box_w_def", self.box_w_def), ("box_w_atk", self.box_w_atk), ("box_w_heal", self.box_w_heal), ("box_w_orb", self.box_w_orb)] {
+            chk(n, v, 0.0, 1000.0);
+        }
+        if self.box_w_def + self.box_w_atk + self.box_w_heal + self.box_w_orb <= 0.0 {
+            x.push("box_w_*: total harus > 0".into());
+        }
+        chk("inv_max", self.inv_max as f32, 1.0, 5000.0);
+        for (n, a, hi) in [
+            ("orb_crimson", &self.orb_crimson, 500.0),
+            ("orb_violet_melee_ms", &self.orb_violet_melee_ms, 2000.0),
+            ("orb_violet_bow_ms", &self.orb_violet_bow_ms, 2000.0),
+            ("orb_violet_gun_ms", &self.orb_violet_gun_ms, 2000.0),
+            ("orb_solaris", &self.orb_solaris, 300.0),
+            ("orb_verdant", &self.orb_verdant, 45.0),
+            ("orb_azure", &self.orb_azure, 1000.0),
+            ("orb_indigo", &self.orb_indigo, 100.0),
+        ] {
+            for (i, v) in a.iter().enumerate() {
+                chk(&format!("{n}[{i}]"), *v, 0.0, hi);
+            }
+        }
+        chk("orb_min_delay_pct", self.orb_min_delay_pct, 5.0, 100.0);
+        for i in 0..7 {
+            chk(&format!("orb_up_cost[{i}]"), self.orb_up_cost[i] as f32, 0.0, 1e9);
+            chk(&format!("orb_up_ok[{i}]"), self.orb_up_ok[i], 0.0, 100.0);
+            chk(&format!("orb_up_both[{i}]"), self.orb_up_both[i], 0.0, 100.0);
+            chk(&format!("orb_up_one[{i}]"), self.orb_up_one[i], 0.0, 100.0);
+            if self.orb_up_ok[i] + self.orb_up_both[i] + self.orb_up_one[i] > 100.0 {
+                x.push(format!("orb_up[{i}]: sukses + pecah keduanya + pecah satu maksimal 100"));
+            }
+        }
         chk("level_max", self.level_max as f32, 1.0, 200.0);
         for (n, v) in [
             ("lv_hp", self.lv_hp),
@@ -218,6 +343,7 @@ impl Tuning {
         chk("max_alive", self.max_alive as f32, 10.0, 600.0);
         chk("cap_giveup", self.cap_giveup, 5.0, 46.0);
         chk("cap_leash", self.cap_leash, 5.0, 300.0);
+        e.append(&mut x);
         let last = self.exp_div_start - self.exp_div_step * (self.exp_div_until.max(3) - 3) as f32;
         if !(self.exp_div_start.is_finite() && self.exp_div_start <= 100.0 && last >= 0.1) {
             e.push("exp_div_start: pembagi terakhir harus ≥ 0,1".into());

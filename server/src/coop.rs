@@ -14,6 +14,7 @@ use crate::{
     game::sanitize_name,
     map::{map, BoxKind, MapData, NG},
     protocol::{self, angle_to_u16, pos_to_i16},
+    inventory::{self, OrbFx, WeaponLoad},
     tuning::Tuning,
 };
 
@@ -30,6 +31,14 @@ pub fn level_max() -> u8 {
 /// EXP untuk naik dari level `lv` ke `lv + 1` (rumus di [`Tuning::exp_to_next`]).
 /// Hadiah yang belum disimpan: (akun, EXP, coin).
 pub type Award = (i64, u32, u32);
+
+/// Hadiah untuk ditulis ke database (di luar game loop).
+#[derive(Debug, Clone, PartialEq)]
+pub enum Reward {
+    Exp(Award),
+    /// (akun, jenis barang, sub, level)
+    Item(i64, i16, u8, u8),
+}
 
 pub fn exp_to_next(lv: u8) -> u64 {
     tun().exp_to_next(lv)
@@ -135,14 +144,9 @@ const MOVES: [[Move; 4]; 4] = [
     ],
 ];
 
-const REC: [f32; 6] = [0.6, 0.5, 0.42, 0.34, 0.26, 0.18];
-const GAP: [f32; 6] = [0.25, 0.2, 0.16, 0.12, 0.08, 0.05];
 /// 13 Des 2026: DPS panah −20% (Plastik) / −40% (tier lain); gatling = 0,8× DPS panah.
-const BOW_L: [f32; 6] = [9.5, 11.0, 12.5, 14.0, 15.5, 17.0];
 const BOW_W: [f32; 6] = [1.0, 1.2, 1.3, 1.4, 1.5, 1.6];
-const GUN_L: [f32; 6] = [6.0, 7.0, 8.0, 9.0, 10.0, 11.0];
 const GUN_W: [f32; 6] = [0.9, 1.0, 1.0, 1.1, 1.1, 1.2];
-const GUN_R: [f32; 6] = [1.7, 2.0, 2.3, 2.6, 2.9, 3.2];
 /// Seberapa kuat tier senjata ini dibanding tier Kayu, supaya tier tinggi tidak mengisi
 /// musou lebih cepat hanya karena angka damage-nya besar (bonus level tetap ikut mempercepat).
 fn tier_scale(ci: u8, ti: u8) -> f32 {
@@ -161,15 +165,25 @@ const GUN: u8 = 5;
 /// Gerakan combo ke-`i` untuk senjata `ci` tingkat `ti` (port `setWeapon`).
 fn combo_move(ci: u8, ti: u8, i: usize) -> Move {
     let t = tun();
-    let base = MOVES[ci.min(3) as usize][i];
+    let w = ci.min(3) as usize;
+    let base = MOVES[w][i];
     let plastic = ti == 0;
     Move {
-        dmg: t.weapon_dmg[ci.min(3) as usize][i] * t.tier_mul[ti.min(5) as usize],
+        dmg: t.weapon_dmg[w][i] * t.tier_mul[ti.min(5) as usize],
         d: base.d * if plastic { 1.1 } else { 1.0 },
-        r: base.r * if plastic { 0.9 } else { 1.0 },
-        kb: base.kb * if plastic { 0.6 } else { 1.0 },
+        r: t.melee_range[w][i] * if plastic { 0.9 } else { 1.0 },
+        // Jarak terpental semut (m) → dorongan awal (gesekan e^-6t: jarak = v0/6, v0 = kb/2).
+        kb: t.melee_kb_m[w][i] * 12.0 * if plastic { 0.6 } else { 1.0 },
         ..base
     }
+}
+
+/// Gerakan combo dengan efek orb pemain (jeda lebih cepat, knockback lebih jauh).
+fn hero_move(h: &Hero, i: usize) -> Move {
+    let mut m = combo_move(h.ci, h.ti, i);
+    m.d = inventory::faster(&tun(), m.d, h.orb.ms);
+    m.kb *= 1.0 + h.orb.kb / 100.0;
+    m
 }
 
 // ---------- musuh ----------
@@ -229,6 +243,7 @@ struct Enemy {
     chg: f32,
     mv: bool,
     slow_t: f32,
+    slow_pct: f32,
     hunt: bool,
     chase: bool,
     ret: bool,
@@ -302,12 +317,16 @@ struct Hero {
     /// EXP yang didapat di permainan ini dan belum disimpan.
     exp_gain: u32,
     coin_gain: u32,
+    /// Senjata milik akun (dibawa saat masuk) + jumlah barang di tas.
+    loadout: Vec<WeaponLoad>,
+    inv_n: u32,
+    orb: OrbFx,
 }
 
 impl Hero {
     fn dmg_mul(&self) -> f32 {
         let buff = if self.dmg_t > 0.0 { 1.05 } else { 1.0 };
-        buff * (1.0 + tun().lv_dmg * (self.level.max(1) - 1) as f32)
+        buff * (1.0 + tun().lv_dmg * (self.level.max(1) - 1) as f32) * (1.0 + self.orb.dmg / 100.0)
     }
 
     fn mus_mul(&self) -> f32 {
@@ -385,6 +404,8 @@ pub mod prize {
     pub const HEAL10: u8 = 1;
     pub const ATTACK_UP: u8 = 2;
     pub const DEFENSE_UP: u8 = 3;
+    /// Orb (jenisnya dikirim terpisah lewat pesan DROP).
+    pub const ORB: u8 = 4;
 }
 
 pub struct Sim {
@@ -408,6 +429,8 @@ pub struct Sim {
     ending: Option<(f32, bool)>,
     ended: bool,
     exp_bonus_done: bool,
+    /// Barang dari permainan yang belum disimpan.
+    drops: Vec<Reward>,
     flows: HashMap<u16, Flow>,
     /// Grid pemisah semut, dipakai ulang tiap tick (hindari alokasi).
     sep_grid: HashMap<i64, Vec<usize>>,
@@ -447,6 +470,7 @@ impl Sim {
             ending: None,
             ended: false,
             exp_bonus_done: false,
+            drops: Vec::new(),
             flows: HashMap::new(),
             sep_grid: HashMap::new(),
             pending: Vec::new(),
@@ -512,6 +536,7 @@ impl Sim {
             chg: 4.0,
             mv: false,
             slow_t: 0.0,
+            slow_pct: 0.0,
             hunt: false,
             chase: false,
             ret: false,
@@ -603,6 +628,9 @@ impl Sim {
                 level: 1,
                 exp_gain: 0,
                 coin_gain: 0,
+                loadout: Vec::new(),
+                inv_n: 0,
+                orb: OrbFx::default(),
             },
         );
     }
@@ -660,23 +688,78 @@ impl Sim {
 
     /// EXP yang belum disimpan: dari satu pemain (`Some(id)`, saat keluar) atau semua pemain.
     /// Saat permainan selesai, bonus menang/kalah ditambahkan sekali.
-    pub fn take_exp(&mut self, only: Option<u16>) -> Vec<Award> {
+    pub fn take_exp(&mut self, only: Option<u16>) -> Vec<Reward> {
         if self.ended && !self.exp_bonus_done {
             self.exp_bonus_done = true;
             let bonus = if self.boss_dead { tun().exp_win } else { tun().exp_lose };
             for h in self.heroes.values_mut() {
                 h.exp_gain += bonus;
             }
+            if self.boss_dead {
+                self.drop_weapons();
+            }
         }
-        self.heroes
+        let mut out: Vec<Reward> = self
+            .heroes
             .values_mut()
             .filter(|h| only.is_none_or(|id| id == h.id))
             .filter_map(|h| {
                 let n = std::mem::take(&mut h.exp_gain);
                 let c = std::mem::take(&mut h.coin_gain);
-                h.account.filter(|_| n > 0 || c > 0).map(|a| (a, n, c))
+                h.account.filter(|_| n > 0 || c > 0).map(|a| Reward::Exp((a, n, c)))
             })
-            .collect()
+            .collect();
+        out.append(&mut self.drops);
+        out
+    }
+
+    /// Menang: tiap pemain diundi sendiri-sendiri untuk dapat senjata acak.
+    fn drop_weapons(&mut self) {
+        let ids: Vec<u16> = self.heroes.keys().copied().collect();
+        for id in ids {
+            let r = self.rand() * 100.0;
+            let mut acc = 0.0;
+            let mut tier = None;
+            for (ti, p) in tun().drop_tier_pct.iter().enumerate() {
+                acc += p;
+                if r < acc {
+                    tier = Some(ti as u8);
+                    break;
+                }
+            }
+            let Some(ti) = tier else { continue };
+            let ci = ((self.rand() * inventory::WEAPONS as f32) as u8).min(inventory::WEAPONS - 1);
+            let mut h = self.heroes.remove(&id).expect("ada");
+            self.give(&mut h, inventory::KIND_WEAPON, ci, ti);
+            self.heroes.insert(id, h);
+        }
+    }
+
+    /// Senjata & orb akun, dibawa saat masuk; senjata pertama langsung dipakai.
+    pub fn set_loadout(&mut self, id: u16, loadout: Vec<WeaponLoad>, inv_n: u32) {
+        if let Some(h) = self.heroes.get_mut(&id) {
+            h.loadout = loadout;
+            h.inv_n = inv_n;
+        }
+        if let Some(first) = self.heroes.get(&id).and_then(|h| h.loadout.first()).map(|w| w.id) {
+            self.select_weapon(id, first);
+        }
+    }
+
+    /// Pilih senjata dari tas (id barang); senjata yang tidak dimiliki diabaikan.
+    pub fn select_weapon(&mut self, id: u16, item: i64) {
+        let Some(h) = self.heroes.get_mut(&id) else {
+            return;
+        };
+        let Some(w) = h.loadout.iter().find(|w| w.id == item).cloned() else {
+            return;
+        };
+        if (h.ci, h.ti) != (w.ci, w.ti) {
+            h.combo = -1;
+        }
+        h.ci = w.ci.min(5);
+        h.ti = w.ti.min(5);
+        h.orb = inventory::fx(&tun(), w.ci, &w.orbs);
     }
 
     pub fn leave(&mut self, id: u16) {
@@ -710,7 +793,8 @@ impl Sim {
         let Some(h) = self.heroes.get_mut(&id) else {
             return;
         };
-        if ci < 6 && ti < 6 && (h.ci, h.ti) != (ci, ti) {
+        // Dengan akun (database), senjata hanya dari tas lewat `select_weapon`.
+        if h.loadout.is_empty() && ci < 6 && ti < 6 && (h.ci, h.ti) != (ci, ti) {
             h.ci = ci;
             h.ti = ti;
             h.combo = -1;
@@ -813,7 +897,7 @@ impl Sim {
             } else if h.combo < 0 {
                 h.buf_j = false;
                 h.combo = 0;
-                h.atk_t = combo_move(h.ci, h.ti, 0).d;
+                h.atk_t = hero_move(h, 0).d;
                 h.hit_n = 0;
                 h.queued = false;
             } else {
@@ -854,6 +938,7 @@ impl Sim {
         } else if h.fire_t > 0.0 {
             sp = if h.ci == GUN { 4.5 } else { 2.0 };
         }
+        sp *= 1.0 + h.orb.spd / 100.0;
         if moving && sp > 0.0 {
             h.x += mx * sp * dt;
             h.z += mz * sp * dt;
@@ -863,7 +948,7 @@ impl Sim {
         }
 
         if h.combo >= 0 {
-            let c = combo_move(h.ci, h.ti, h.combo as usize);
+            let c = hero_move(h, h.combo as usize);
             if moving && h.atk_t > c.d * 0.7 {
                 h.fx = mx / ml;
                 h.fz = mz / ml;
@@ -877,15 +962,15 @@ impl Sim {
                 h.hit_n += 1;
                 self.strike(h, &c);
             }
-            if h.atk_t <= 0.0 && (h.combo == 3 || h.atk_t <= -GAP[h.ti as usize]) {
+            if h.atk_t <= 0.0 && (h.combo == 3 || h.atk_t <= -inventory::faster(&tun(), tun().combo_gap[h.ti as usize], h.orb.ms)) {
                 if h.queued && h.combo < 3 {
                     h.combo += 1;
-                    h.atk_t = combo_move(h.ci, h.ti, h.combo as usize).d;
+                    h.atk_t = hero_move(h, h.combo as usize).d;
                     h.hit_n = 0;
                     h.queued = false;
                 } else {
                     if h.combo == 3 {
-                        h.rec_t = REC[h.ti as usize];
+                        h.rec_t = inventory::faster(&tun(), tun().combo_rec[h.ti as usize], h.orb.ms);
                     }
                     h.combo = -1;
                 }
@@ -961,9 +1046,9 @@ impl Sim {
         let ti = h.ti as usize;
         if !moving {
             let range = if h.ci == BOW {
-                BOW_L[ti]
+                tun().bow_range[ti]
             } else {
-                GUN_L[ti] + GUN_R[ti]
+                tun().gun_range[ti] + tun().gun_spread[ti]
             };
             let nearest = self
                 .enemies
@@ -982,21 +1067,21 @@ impl Sim {
             if h.sh_cd > 0.0 {
                 return;
             }
-            h.sh_cd = tun().bow_cd[ti];
+            h.sh_cd = inventory::faster(&tun(), tun().bow_cd[ti], h.orb.ms);
             h.fire_t = 0.3;
             h.shots = h.shots.wrapping_add(1);
-            self.area_hit(h, tun().bow_dmg[ti], BOW_L[ti], BOW_W[ti], 0.0, 5.0);
+            self.area_hit(h, tun().bow_dmg[ti], tun().bow_range[ti], BOW_W[ti], 0.0, 5.0);
         } else {
             h.fire_t = 0.15;
             h.gun_t -= dt * h.spd_mul();
-            let gun_tk = 1.0 / tun().gun_rate;
+            let gun_tk = inventory::faster(&tun(), 1.0 / tun().gun_rate, h.orb.ms);
             if h.gun_t < -gun_tk {
                 h.gun_t = 0.0;
             }
             while h.gun_t <= 0.0 {
                 h.gun_t += gun_tk;
                 h.shots = h.shots.wrapping_add(1);
-                self.area_hit(h, tun().gun_dmg[ti], GUN_L[ti], GUN_W[ti], GUN_R[ti], 1.5);
+                self.area_hit(h, tun().gun_dmg[ti], tun().gun_range[ti], GUN_W[ti], tun().gun_spread[ti], 1.5);
             }
         }
     }
@@ -1056,6 +1141,7 @@ impl Sim {
         };
         if ranged {
             e.slow_t = tun().ranged_slow_t;
+            e.slow_pct = (tun().ranged_slow_pct + by.orb.slow).min(100.0);
         } else {
             e.vx = nx * kb * res * 0.5;
             e.vz = nz_ * kb * res * 0.5;
@@ -1150,22 +1236,35 @@ impl Sim {
             h.hp = (h.hp + h.max_hp() * tun().heal_box).min(h.max_hp());
             prize::HEAL20
         } else {
-            match (self.rand() * 3.0) as u8 {
-                0 => {
-                    h.hp = (h.hp + h.max_hp() * tun().heal_small).min(h.max_hp());
-                    prize::HEAL10
-                }
-                1 => {
-                    h.dmg_t = 15.0;
-                    prize::ATTACK_UP
-                }
-                _ => {
-                    h.def_t = 10.0;
-                    prize::DEFENSE_UP
-                }
+            let t = tun();
+            let total = t.box_w_def + t.box_w_atk + t.box_w_heal + t.box_w_orb;
+            let r = self.rand() * total;
+            if r < t.box_w_def {
+                h.def_t = t.buff_def_t;
+                prize::DEFENSE_UP
+            } else if r < t.box_w_def + t.box_w_atk {
+                h.dmg_t = t.buff_atk_t;
+                prize::ATTACK_UP
+            } else if r < t.box_w_def + t.box_w_atk + t.box_w_heal {
+                h.hp = (h.hp + h.max_hp() * t.heal_small).min(h.max_hp());
+                prize::HEAL10
+            } else {
+                let orb = ((self.rand() * inventory::ORB_TYPES as f32) as u8).min(inventory::ORB_TYPES - 1);
+                self.give(h, inventory::KIND_ORB, orb, 0);
+                prize::ORB
             }
         };
         self.pending.push(protocol::box_open(b as u8, result, h.id));
+    }
+
+    /// Barang masuk tas akun (kalau tas penuh, barang hilang); semua pemain diberi tahu.
+    fn give(&mut self, h: &mut Hero, kind: i16, sub: u8, lvl: u8) {
+        let full = h.inv_n >= tun().inv_max;
+        if let (Some(a), false) = (h.account, full) {
+            h.inv_n += 1;
+            self.drops.push(Reward::Item(a, kind, sub, lvl));
+        }
+        self.pending.push(protocol::drop_msg(h.id, kind as u8, sub, lvl, full));
     }
 
     fn update_flows(&mut self, dt: f32) {
@@ -1346,7 +1445,7 @@ impl Sim {
                 None => (None, e.x, e.z, f32::INFINITY, 0.0, 1.0),
             };
             let face = |e: &mut Enemy, kk: f32| e.yaw = lerp_angle(e.yaw, dx.atan2(dz), k(kk));
-            let slow = if e.slow_t > 0.0 { 1.0 - tun().ranged_slow_pct / 100.0 } else { 1.0 };
+            let slow = if e.slow_t > 0.0 { 1.0 - e.slow_pct / 100.0 } else { 1.0 };
 
             if e.st == St::Wind {
                 e.wt -= dt;
@@ -1473,7 +1572,8 @@ impl Sim {
         if h.dash_t > 0.0 || h.mus_t > 0.0 || h.dead {
             return;
         }
-        h.hp -= dmg * if h.def_t > 0.0 { 0.9 } else { 1.0 };
+        let def: f32 = if h.def_t > 0.0 { 0.1 } else { 0.0 } + h.orb.def / 100.0;
+        h.hp -= dmg * (1.0 - def.min(0.9));
         let rate = if by == Kind::Sol { tun().musou_hurt_sol } else { tun().musou_hurt_big };
         h.musou = (h.musou + dmg * rate / 100.0).min(100.0);
         if h.hp <= 0.0 {
@@ -2260,7 +2360,7 @@ mod tests {
         let (mut s, _) = sim_with(1);
         s.set_account(1, 7, 0);
         s.heroes.get_mut(&1).unwrap().exp_gain = 12;
-        assert_eq!(s.take_exp(None), vec![(7, 12, 0)]);
+        assert_eq!(s.take_exp(None), vec![Reward::Exp((7, 12, 0))]);
         assert!(s.take_exp(None).is_empty(), "tidak dobel");
         s.force_end_for_test();
         assert!(s.take_exp(None).is_empty(), "kalah = 0 EXP");
@@ -2279,6 +2379,55 @@ mod tests {
         s.heroes.get_mut(&1).unwrap().musou = 0.0;
         s.hurt_hero(1, 20.0, Kind::Sol);
         assert!((s.heroes[&1].musou - 1.0).abs() < 1e-4, "semut 5% dari 20");
+    }
+
+    #[test]
+    fn orb_effects_apply_to_selected_weapon() {
+        use crate::inventory::*;
+        let (mut s, _) = sim_with(1);
+        s.set_account(1, 7, 0);
+        s.set_loadout(
+            1,
+            vec![
+                WeaponLoad { id: 10, ci: 1, ti: 0, orbs: vec![(VIOLET_MELEE, 7), (SOLARIS, 7)] },
+                WeaponLoad { id: 11, ci: 4, ti: 1, orbs: vec![(INDIGO, 7)] },
+            ],
+            2,
+        );
+        let h = &s.heroes[&1];
+        assert_eq!((h.ci, h.ti), (1, 0), "senjata pertama dipakai");
+        assert_eq!(h.orb.ms, 60.0);
+        assert_eq!(h.orb.spd, 15.0);
+        let d = hero_move(h, 0).d;
+        assert!((d - (0.18 * 1.1 - 0.06)).abs() < 1e-5, "jeda pedang plastik dipotong 60 ms: {d}");
+        s.set_weapon(1, 3, 5);
+        assert_eq!(s.heroes[&1].ci, 1, "senjata di luar tas ditolak");
+        s.select_weapon(1, 99);
+        assert_eq!(s.heroes[&1].ci, 1);
+        s.select_weapon(1, 11);
+        let h = &s.heroes[&1];
+        assert_eq!((h.ci, h.ti), (4, 1));
+        assert_eq!(h.orb.slow, 11.5);
+    }
+
+    #[test]
+    fn win_drops_weapons_and_full_bag_loses_items() {
+        let (mut s, _) = sim_with(1);
+        s.set_account(1, 7, 0);
+        let t = Tuning { drop_tier_pct: [100.0, 0.0, 0.0, 0.0, 0.0, 0.0], ..Tuning::default() };
+        crate::tuning::set(t.clone());
+        s.boss_dead = true;
+        s.force_end_for_test();
+        let r = s.take_exp(None);
+        assert!(r.iter().any(|x| matches!(x, Reward::Item(7, 0, _, 0))), "dapat senjata plastik: {r:?}");
+        // tas penuh: tidak disimpan
+        let (mut s, _) = sim_with(1);
+        s.set_account(1, 7, 0);
+        s.heroes.get_mut(&1).unwrap().inv_n = t.inv_max;
+        s.boss_dead = true;
+        s.force_end_for_test();
+        assert!(!s.take_exp(None).iter().any(|x| matches!(x, Reward::Item(..))));
+        crate::tuning::set(Tuning::default());
     }
 
     #[test]

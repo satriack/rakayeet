@@ -33,13 +33,22 @@ pub enum JoinError {
 /// Lama karakter ditahan setelah koneksi putus di tengah permainan.
 pub const REJOIN_GRACE_S: f32 = 15.0;
 
+/// Akun pemain yang masuk: EXP + isi tas.
+#[derive(Debug)]
+pub struct JoinAccount {
+    pub id: i64,
+    pub exp: u64,
+    pub loadout: Vec<crate::inventory::WeaponLoad>,
+    pub inv_n: u32,
+}
+
 pub enum Cmd {
     Join {
         name: String,
         token: u64,
         map_hash: Option<u32>,
         /// Akun (id, total EXP) kalau pemain login.
-        account: Option<(i64, u64)>,
+        account: Option<JoinAccount>,
         out: mpsc::Sender<Bytes>,
         reply: oneshot::Sender<Result<u16, JoinError>>,
     },
@@ -55,6 +64,10 @@ pub enum Cmd {
         id: u16,
         weapon: u8,
         tier: u8,
+    },
+    WeaponItem {
+        id: u16,
+        item: i64,
     },
     Start {
         id: u16,
@@ -91,7 +104,7 @@ struct Room {
 
 pub struct Lobby {
     cfg: GameConfig,
-    exp_tx: Option<mpsc::UnboundedSender<crate::coop::Award>>,
+    exp_tx: Option<mpsc::UnboundedSender<crate::coop::Reward>>,
     rooms: BTreeMap<u16, Room>,
     player_room: HashMap<u16, u16>,
     next_player_id: u16,
@@ -139,9 +152,10 @@ impl Lobby {
                 reply,
             } => {
                 let r = self.join_with(&name, out, token, map_hash);
-                if let (Ok(id), Some((acc, exp))) = (&r, account) {
+                if let (Ok(id), Some(a)) = (&r, account) {
                     if let Some(room) = self.player_room.get(id).and_then(|r| self.rooms.get_mut(r)) {
-                        room.world.set_account(*id, acc, exp);
+                        room.world.set_account(*id, a.id, a.exp);
+                        room.world.set_loadout(*id, a.loadout, a.inv_n);
                     }
                 }
                 let _ = reply.send(r);
@@ -165,6 +179,15 @@ impl Lobby {
                     .and_then(|r| self.rooms.get_mut(r))
                 {
                     room.world.set_weapon(id, weapon, tier);
+                }
+            }
+            Cmd::WeaponItem { id, item } => {
+                if let Some(room) = self
+                    .player_room
+                    .get(&id)
+                    .and_then(|r| self.rooms.get_mut(r))
+                {
+                    room.world.select_weapon(id, item);
                 }
             }
             Cmd::Start { id } => {
@@ -390,7 +413,7 @@ impl Lobby {
     }
 
     /// EXP dikirim ke penulis database (tidak pernah menunggu di game loop).
-    fn send_exp(&self, awards: Vec<crate::coop::Award>) {
+    fn send_exp(&self, awards: Vec<crate::coop::Reward>) {
         if let Some(tx) = &self.exp_tx {
             for a in awards {
                 let _ = tx.send(a);
@@ -399,7 +422,7 @@ impl Lobby {
     }
 
     /// Pasang saluran penyimpan EXP (akun, tambahan EXP).
-    pub fn with_exp_sink(mut self, tx: mpsc::UnboundedSender<crate::coop::Award>) -> Self {
+    pub fn with_exp_sink(mut self, tx: mpsc::UnboundedSender<crate::coop::Reward>) -> Self {
         self.exp_tx = Some(tx);
         self
     }

@@ -179,7 +179,16 @@ pub async fn ws_handler(
         Some(acc) => match crate::accounts::cookie_token(&headers) {
             Some(t) => match acc.user_for_token(&t).await {
                 Some(u) if u.banned() => Err(err::BANNED),
-                Some(u) => Ok(Some((u.username, u.id, u.exp))),
+                Some(u) => {
+                    let (loadout, inv_n) = match acc.pg() {
+                        Some(db) => crate::inventory::loadout(db, u.id).await.unwrap_or_else(|e| {
+                            tracing::warn!(error = %e, "gagal memuat tas");
+                            (Vec::new(), 0)
+                        }),
+                        None => (Vec::new(), 0),
+                    };
+                    Ok(Some((u.username, crate::lobby::JoinAccount { id: u.id, exp: u.exp, loadout, inv_n })))
+                }
                 None => Err(err::UNAUTHORIZED),
             },
             None => Err(err::UNAUTHORIZED),
@@ -198,9 +207,12 @@ pub async fn ws_handler(
         })
 }
 
-async fn handle_socket(socket: WebSocket, state: AppState, login: Option<(String, i64, u64)>) {
-    let account = login.as_ref().map(|(_, id, exp)| (*id, *exp));
-    let username = login.map(|(n, _, _)| n);
+async fn handle_socket(socket: WebSocket, state: AppState, login: Option<(String, crate::lobby::JoinAccount)>) {
+    let (username, account) = match login {
+        Some((n, a)) => (Some(n), Some(a)),
+        None => (None, None),
+    };
+    let account_id = account.as_ref().map(|a| a.id);
     let (mut sink, mut stream) = socket.split();
 
     let (name, token, map_hash) =
@@ -220,7 +232,6 @@ async fn handle_socket(socket: WebSocket, state: AppState, login: Option<(String
     let (out_tx, mut out_rx) = mpsc::channel::<Bytes>(OUT_QUEUE);
     let kick_out = out_tx.clone();
     let mut kick_rx = state.accounts.as_ref().map(|a| a.kick.subscribe());
-    let account_id = account.map(|(a, _)| a);
     let (reply_tx, reply_rx) = oneshot::channel();
     if state
         .game_tx
@@ -306,6 +317,9 @@ async fn handle_socket(socket: WebSocket, state: AppState, login: Option<(String
                 match protocol::decode_client(&buf) {
                     Ok(ClientMsg::Control { seq, mx, mz, held, presses }) => {
                         let _ = state.game_tx.try_send(Cmd::Control { id, seq, mx, mz, held, presses });
+                    }
+                    Ok(ClientMsg::WeaponItem { item }) => {
+                        let _ = state.game_tx.send(Cmd::WeaponItem { id, item: item as i64 }).await;
                     }
                     Ok(ClientMsg::Weapon { weapon, tier }) => {
                         let _ = state.game_tx.send(Cmd::Weapon { id, weapon, tier }).await;

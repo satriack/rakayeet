@@ -29,7 +29,8 @@ pub mod c2s {
     /// held bit0 = tombol serang ditahan; presses bit0 serang, bit1 jurus, bit2 dash.
     pub const CONTROL: u8 = 0x07;
     /// `[0x08, weapon u8, tier u8]` — ganti senjata (0 tombak, 1 pedang, 2 gada, 3 kapak,
-    /// 4 panah, 5 gatling; tingkat 0–5).
+    /// 4 panah, 5 gatling; tingkat 0–5) — hanya berlaku tanpa database.
+    /// `[0x08, item u32]` — pakai senjata dari tas (id barang).
     pub const WEAPON: u8 = 0x08;
     /// `[0x09]` — tambah waktu tunggu ruang tunggu (dibatasi per pemain).
     pub const EXTEND: u8 = 0x09;
@@ -50,6 +51,7 @@ pub mod s2c {
     pub const BOX_OPEN: u8 = 0x8B;
     pub const EVENT: u8 = 0x8C;
     pub const MINIMAP: u8 = 0x8D;
+    pub const DROP: u8 = 0x8E;
     pub const ERROR: u8 = 0x8F;
 }
 
@@ -96,6 +98,9 @@ pub enum ClientMsg {
     Weapon {
         weapon: u8,
         tier: u8,
+    },
+    WeaponItem {
+        item: u32,
     },
 }
 
@@ -175,13 +180,16 @@ pub fn decode_client(buf: &[u8]) -> Result<ClientMsg, DecodeError> {
             })
         }
         c2s::WEAPON => {
-            let [weapon, tier] = rest else {
-                return Err(DecodeError::BadLength);
-            };
-            Ok(ClientMsg::Weapon {
-                weapon: *weapon,
-                tier: *tier,
-            })
+            match rest {
+                [weapon, tier] => Ok(ClientMsg::Weapon {
+                    weapon: *weapon,
+                    tier: *tier,
+                }),
+                [a, b, c, d] => Ok(ClientMsg::WeaponItem {
+                    item: u32::from_be_bytes([*a, *b, *c, *d]),
+                }),
+                _ => Err(DecodeError::BadLength),
+            }
         }
         other => Err(DecodeError::UnknownType(other)),
     }
@@ -363,6 +371,18 @@ pub fn box_open(index: u8, result: u8, opener: u16) -> Bytes {
     b.freeze()
 }
 
+/// `[0x8E, pemain u16, jenis u8 (0 senjata, 1 orb), sub u8, level u8, tas_penuh u8]`
+pub fn drop_msg(hero: u16, kind: u8, sub: u8, lvl: u8, full: bool) -> Bytes {
+    let mut b = BytesMut::with_capacity(7);
+    b.put_u8(s2c::DROP);
+    b.put_u16(hero);
+    b.put_u8(kind);
+    b.put_u8(sub);
+    b.put_u8(lvl);
+    b.put_u8(full as u8);
+    b.freeze()
+}
+
 /// `[0x8C, kind u8, arg u16]`
 pub fn coop_event(kind: u8, arg: u16) -> Bytes {
     let mut b = BytesMut::with_capacity(4);
@@ -473,6 +493,12 @@ mod tests {
             decode_client(&[c2s::TRANSFER_HOST, 1]),
             Err(DecodeError::BadLength)
         );
+    }
+
+    #[test]
+    fn weapon_item_decodes_u32() {
+        assert_eq!(decode_client(&[c2s::WEAPON, 0, 0, 1, 2]).unwrap(), ClientMsg::WeaponItem { item: 258 });
+        assert!(decode_client(&[c2s::WEAPON, 0, 1, 2]).is_err());
     }
 
     #[test]

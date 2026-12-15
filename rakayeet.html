@@ -36,7 +36,7 @@ input,textarea,select{touch-action:manipulation}
 @keyframes glow{to{filter:brightness(1.4)}}
 .keys kbd{align-self:start}
 #wpn{font:700 12px Rubik,sans-serif;color:#cfe6ff;margin-top:2px}
-#pick{display:grid;gap:8px;margin:14px 0}#pick div{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}#pick button{font:700 13px Rubik,sans-serif;border:2px solid #ffffff40;background:#ffffff14;color:var(--ink);border-radius:99px;padding:6px 12px;min-height:34px;cursor:pointer}#pick button.on{background:var(--gold);color:#1f3a5f;border-color:var(--gold)}
+#pick{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:14px 0}#pick div{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}#pick button{font:700 13px Rubik,sans-serif;border:2px solid #ffffff40;background:#ffffff14;color:var(--ink);border-radius:99px;padding:6px 12px;min-height:34px;cursor:pointer}#pick button.on{background:var(--gold);color:#1f3a5f;border-color:var(--gold)}
 #buffs{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;font:700 12px Rubik,sans-serif}#buffs:empty{display:none}#buffs span{padding:2px 8px;border-radius:99px;color:#1f3a5f}#buffs .atk{background:#ffcf3f}#buffs .def{background:#7fd3ff}#buffs .dsh{background:#ffffff30;color:var(--ink)}#bD.cd{opacity:.45}
 #mapw{top:12px;right:12px;border:2px solid var(--gold);border-radius:6px;background:var(--lac);width:118px;height:118px}
 #mini{width:100%;height:100%;display:block}
@@ -65,7 +65,14 @@ button.go:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .rcode{font:800 26px ui-monospace,Menlo,monospace;letter-spacing:2px;background:#ffffff14;border:2px dashed #ffd23f;border-radius:8px;padding:10px;margin:10px auto;user-select:text;-webkit-user-select:text}
 #acct{margin:4px 0 8px;font-size:14px}#acct b{color:#ffd23f}
 #acct .xp{height:6px;background:#ffffff20;border-radius:3px;width:min(240px,70vw);margin:4px auto;overflow:hidden}#acct .xp i{display:block;height:100%;background:#ffd23f}
-#auth{z-index:30}
+#auth{z-index:30}#bag{z-index:31}
+.ib{font:700 15px Rubik,sans-serif;border:2px solid #ffffff40;background:#ffffff14;color:var(--ink);border-radius:99px;padding:8px 16px;min-height:40px;margin:4px;cursor:pointer}
+#bag{background:#0b0f15f7}#bagC{background:#1d1612;border:2px solid #ffffff22;border-radius:14px;padding:16px 18px;max-width:min(560px,94vw);max-height:86vh;overflow:auto;text-align:left}#bagC h2{margin:4px 0 8px;font:800 22px Rubik}#bagC h3{margin:14px 0 6px;font:700 15px Rubik;opacity:.85}
+.wrow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 8px;border-radius:8px;background:#ffffff0d;margin:4px 0}.wrow b{flex:1;min-width:120px}
+.orb{display:inline-flex;align-items:center;gap:4px;font:700 13px Rubik;border-radius:99px;padding:5px 10px;border:2px solid #ffffff30;background:#ffffff10;color:var(--ink);cursor:pointer;min-height:32px}
+.orb i{width:12px;height:12px;border-radius:50%;display:inline-block}.orb.empty{opacity:.6;border-style:dashed}.orb.sel{outline:2px solid #ffd23f}
+.xb{background:none;border:0;color:var(--ink);opacity:.6;cursor:pointer;font-size:16px;min-height:32px}
+#pick .wp{display:inline-flex;flex-direction:column;align-items:center}
 #touch{display:none}
 .coarse #touch{display:block}
 /* mode mobile: zona analog = separuh kiri layar; analog muncul di titik jempol */
@@ -163,7 +170,7 @@ addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&['+','-','=','_','0'].
 <div class="c1">
 <h1>Rakayeet</h1>
 <p>Semut raksasa menyerbu taman bermain! Bantu Raka merebut tiga kastil mainan dari semut, lalu kalahkan Ratu Semut.</p>
-<div class="keys"><kbd>WASD / panah</kbd><span>Bergerak</span><kbd>J</kbd><span>Serang musuh & kotak tanda tanya (tekan beruntun untuk combo 4 pukulan; kotak terbuka setelah 5 pukulan)</span><kbd>K</kbd><span>Jurus super, saat bar kuning penuh</span><kbd>L / Spasi</kbd><span>Lari menghindar</span><kbd>Q / E</kbd><span>Ganti jenis / tingkat senjata (panah: tekan J, gatling: tahan J)</span></div>
+<div class="keys"><kbd>WASD / panah</kbd><span>Bergerak</span><kbd>J</kbd><span>Serang musuh & kotak tanda tanya (tekan beruntun untuk combo 4 pukulan; kotak terbuka setelah 5 pukulan)</span><kbd>K</kbd><span>Jurus super, saat bar kuning penuh</span><kbd>L / Spasi</kbd><span>Lari menghindar</span><kbd>Q / E</kbd><span>Ganti senjata (dari tas) (panah: tekan J, gatling: tahan J)</span></div>
 <p class="tiptouch">Jempol kiri: geser di mana saja di kiri layar untuk berjalan. Kanan: SERANG (tahan untuk combo), DASH, JURUS saat bar kuning penuh. Senjata dipilih di sini.</p>
 </div>
 <div class="c2">
@@ -184,6 +191,7 @@ addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&['+','-','=','_','0'].
 <p class="note" id="lobbyNote"></p>
 </div></div>
 <div class="ov" id="auth" hidden><div class="card" id="authC"></div></div>
+<div class="ov" id="bag" hidden><div class="card" id="bagC"></div></div>
 <div class="ov" id="end" hidden><div class="card"><h1 id="endT"></h1><p id="endP"></p><button class="go" id="again">Main Lagi</button></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
@@ -560,8 +568,8 @@ function drawPose(b,wt,pull){const A=arms(b);if(!A)return;const len=a=>{a.u.getW
 /* posisi/rotasi relatif tangan (dicek lewat screenshot): gatling di depan perut dipegang dua tangan (IK), busur di kepalan kanan (tegak saat tembak, serong saat jalan) */
 var GUNPOS=[-.05,.62,.2],GUNROT=[0,0,0],GUNSC=.85,GUNGR=[0,-.22,-.05],GUNGL=[.16,-.02,.15],BOWPOS=[0,0,0],BOWWALK=Math.PI/4,BOWFIRE=0,BOWLIFT=.08,BOWSC=.8,DRAWL=[0,.05,0],DRAWR=[0,0,0];
 function setWeapon(ci,ti){WI=(ci+6)%6;W=WCLS[WI];TI=Math.min(5,Math.max(0,ti));try{localStorage.wpnC=WI;localStorage.wpnT2=TI}catch(e){}const m=TMUL[TI],pl=TI==0;
- if(ONLINE&&NET.ws&&NET.ws.readyState===1)NET.ws.send(new Uint8Array([0x08,WI,TI]));
- CB=(MOVES[W.k]||COMBO).map(c=>({...c,dmg:c.dmg*m,d:c.d*(pl?1.1:1),r:c.r*(pl?.9:1),kb:c.kb*(pl?.6:1)}));
+ sendWeapon();
+ CB=(MOVES[W.k]||COMBO).map(c=>({...c,dmg:c.dmg*m,d:fast(c.d*(pl?1.1:1),OFX.ms),r:c.r*(pl?.9:1),kb:c.kb*(pl?.6:1)}));
  if(P&&P.b){mountWeapon(P.b,WI,TI);P.combo=-1}
  $('wpn').textContent=W.n+' '+WT[TI];document.querySelectorAll('#pick button').forEach(b=>{b.classList.toggle('on',b.dataset.c==WI||b.dataset.t==TI)})}
 // area serang: panah = persegi panjang; gatling = persegi panjang sempit + lingkaran di ujung
@@ -602,8 +610,8 @@ function areaHit(dmg,Lr,Wd,Rr,kb){let n=0;const m=P.dmgT>0?1.05:1;for(const e of
 function aimAt(moving){if(moving)return;const R_=W.k=='bow'?BOW.L[TI]:GUN.L[TI]+GUN.R[TI];let best=null,bd=R_;for(const e of E){if(e.dead)continue;const d=Math.hypot(e.x-P.x,e.z-P.z);if(d<bd){bd=d;best=e}}
  if(best){const d=bd||.01;P.fx=(best.x-P.x)/d;P.fz=(best.z-P.z)/d}}
 function fire(dt,moving){aimAt(moving);
- if(W.k=='bow'){if(P.shCd>0)return;P.shCd=BOW.cd[TI];P.fireT=.3;P.shotN++;const Lr=BOW.L[TI],Wd=BOW.W[TI],n=areaHit(BOW.dmg[TI]*1,Lr,Wd,0,5);if(n)hitVox();shootArrow(Lr);showArea(Lr,Wd,0,0xffd54f,.3);sfx('bow');if(n){sfx('hit');shake=Math.max(shake,.12)}}
- else{if(P.fireT<=0)P.gunRolled=false;/* undian di awal tiap rentetan */P.fireT=.15;P.gunT-=dt;if(P.gunT>0)return;P.gunT=GUN.tk;const Lr=GUN.L[TI],Wd=GUN.W[TI],Rr=GUN.R[TI],n=areaHit(GUN.dmg[TI],Lr,Wd,Rr,1.5);if(n&&!P.gunRolled){P.gunRolled=true;hitVox()}/* gatling: sekali undian per rentetan */tracer(Lr,Wd,P.b);showArea(Lr,Wd,Rr,0xff7043,.14);sfx('gun');if(n)shake=Math.max(shake,.06)}}
+ if(W.k=='bow'){if(P.shCd>0)return;P.shCd=fast(INV?INV.cfg.bow_cd[TI]:BOW.cd[TI],OFX.ms);P.fireT=.3;P.shotN++;const Lr=BOW.L[TI],Wd=BOW.W[TI],n=areaHit(BOW.dmg[TI]*1,Lr,Wd,0,5);if(n)hitVox();shootArrow(Lr);showArea(Lr,Wd,0,0xffd54f,.3);sfx('bow');if(n){sfx('hit');shake=Math.max(shake,.12)}}
+ else{if(P.fireT<=0)P.gunRolled=false;/* undian di awal tiap rentetan */P.fireT=.15;P.gunT-=dt;if(P.gunT>0)return;P.gunT=fast(INV?1/INV.cfg.gun_rate:GUN.tk,OFX.ms);const Lr=GUN.L[TI],Wd=GUN.W[TI],Rr=GUN.R[TI],n=areaHit(GUN.dmg[TI],Lr,Wd,Rr,1.5);if(n&&!P.gunRolled){P.gunRolled=true;hitVox()}/* gatling: sekali undian per rentetan */tracer(Lr,Wd,P.b);showArea(Lr,Wd,Rr,0xff7043,.14);sfx('gun');if(n)shake=Math.max(shake,.06)}}
 function hurt(e){return hurtFx(e)}
 function strike(c){const sp=Math.sin(c.a),cx=P.x+P.fx*(c.off||0),cz=P.z+P.fz*(c.off||0),circ=c.a<=-.99;let n=0;
  const inside=(x,z,rad)=>{const dx=x-cx,dz=z-cz,d=Math.hypot(dx,dz)||.01;return d<c.r+rad&&(circ||d<1.3||(dx*P.fx+dz*P.fz)/d>sp)};
@@ -619,14 +627,14 @@ function step(dt){time+=dt;if(touchAtk&&W.m&&(atkRep-=dt)<=0){press.j=1;atkRep=.
  if(press.k&&musou>=100&&P.musT<=0){P.musT=2;P.musTick=0;musou=0;P.combo=-1;P.atkT=0;toast('JURUS SUPER!',1);shake=.5;sfx('musou')}
  if(!W.m){if((key.j||press.j)&&P.dashT<=0&&P.musT<=0)fire(dt,moving);else P.fireT=Math.max(0,P.fireT-dt)}
  else if((press.j||P.bufJ)&&P.dashT<=0&&P.musT<=0){if(P.recT>0){if(press.j)P.bufJ=1}else if(P.combo<0){P.bufJ=0;P.combo=0;P.atkT=CB[0].d;P.hitN=0;P.queued=false;sfx('swing')}else P.queued=true}
- if(press.q)setWeapon(WI+1,TI);if(press.e)setWeapon(WI,TI>=5?0:TI+1);P.shCd-=dt;P.recT=(P.recT||0)-dt;
+ if(press.q)cycleW(1);if(press.e)cycleW(-1);P.shCd-=dt;P.recT=(P.recT||0)-dt;
  for(const k in press)delete press[k];
  let sp=9;P.mv=0;if(P.dashT>0){P.dashT-=dt;P.x+=P.fx*24*dt;P.z+=P.fz*24*dt;sp=0;
   // dash menabrak semut: damage kecil + stun mini (kotak hadiah tidak terpengaruh)
   for(const e of E){if(e.dead||P.dashHit.has(e))continue;const dx=e.x-P.x,dz=e.z-P.z,d=Math.hypot(dx,dz)||.01;if(d<P.t.rad+e.t.rad+.5){P.dashHit.add(e);if(hurt(e,10*(P.dmgT>0?1.05:1),dx/d,dz/d,3,0)){e.stun=Math.min(e.stun,e.type=='boss'?.06:.2);sfx('hit')}}}}else if(P.musT>0)sp=4;else if(P.combo>=0)sp=0;else if(P.fireT>0)sp=W.k=='gun'?4.5:2;
- if(moving&&sp){P.x+=mx*sp*dt;P.z+=mz*sp*dt;const n=Math.hypot(mx,mz);P.fx=mx/n;P.fz=mz/n;P.walk+=dt*sp*.9;P.mv=1}
+ sp*=1+OFX.spd/100;if(moving&&sp){P.x+=mx*sp*dt;P.z+=mz*sp*dt;const n=Math.hypot(mx,mz);P.fx=mx/n;P.fz=mz/n;P.walk+=dt*sp*.9;P.mv=1}
  if(P.combo>=0){const c=CB[P.combo];if(moving&&P.atkT>c.d*.7){const n=Math.hypot(mx,mz);P.fx=mx/n;P.fz=mz/n}P.atkT-=dt;const lu=c.lu??3.5,ht=c.ht||[.55];if(P.atkT>c.d*.4){P.x+=P.fx*lu*dt;P.z+=P.fz*lu*dt}if(P.hitN<ht.length&&P.atkT<c.d*ht[P.hitN]){P.hitN++;strike(c)}
-  if(P.atkT<=0&&(P.combo==3||P.atkT<=-GAP[TI])){if(P.queued&&P.combo<3){P.combo++;P.atkT=CB[P.combo].d;P.hitN=0;P.queued=false;sfx('swing')}else{if(P.combo==3)P.recT=REC[TI];P.combo=-1}}}
+  if(P.atkT<=0&&(P.combo==3||P.atkT<=-fast(INV?INV.cfg.combo_gap[TI]:GAP[TI],OFX.ms))){if(P.queued&&P.combo<3){P.combo++;P.atkT=CB[P.combo].d;P.hitN=0;P.queued=false;sfx('swing')}else{if(P.combo==3)P.recT=fast(INV?INV.cfg.combo_rec[TI]:REC[TI],OFX.ms);P.combo=-1}}}
  if(P.musT>0){P.musT-=dt;P.musTick-=dt;ring.position.set(P.x,.2,P.z);ring.rotation.z+=dt*9;ring.scale.setScalar(.9+Math.sin(time*20)*.1);ring.material.opacity=.8;if(P.musTick<=0){P.musTick=.18;let n=0;for(const e of E){const dx=e.x-P.x,dz=e.z-P.z,d=Math.hypot(dx,dz)||.01;if(d<7.5&&hurt(e,(e.type=='boss'?30:45)*(P.dmgT>0?1.05:1),dx/d,dz/d,9,6))n++}for(const b of BOXES)if(Math.hypot(b.x-P.x,b.z-P.z)<7.5)hitBox(b);if(n){sfx('hit');shake=Math.max(shake,.2)}const sa=Math.random()*6.28;star(P.x+Math.cos(sa)*5,.8+Math.random(),P.z+Math.sin(sa)*5,1.4)}}else ring.material.opacity=0;
  P.x=Math.max(-110,Math.min(110,P.x));P.z=Math.max(-110,Math.min(110,P.z));solid(P,P.t.rad);boxSolid(P,P.t.rad);P.dmgT-=dt;P.defT-=dt;P.yaw=lerpA(P.yaw,Math.atan2(P.fx,P.fz),P.combo>=0?.6:.3);P.hitT-=dt;
  if((hitsT-=dt)<=0&&hits){hits=0;$('hits').style.opacity=0}
@@ -674,9 +682,6 @@ function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;
  if(run){step(dt);updFx(dt);updSparks(dt);updWeapons(dt);updAura(dt);netTick(dt);if(P.b.w.userData.spin)P.b.w.userData.spin.rotation.z+=dt*(P.fireT>0?35:2);if(toastT>0&&(toastT-=dt)<=0)$('toast').style.opacity=0}
  shake=Math.max(0,shake-dt*1.6);draw(dt);if(++mf%3==0)mini();R.render(S,cam);requestAnimationFrame(loop)}
 loadModel(()=>{reset();requestAnimationFrame(loop);const g=$('go');g.disabled=false;g.textContent=sessionStorage.rkTok?'Lanjutkan Permainan':'Ayo Main!'});
-{const pk=$('pick'),r1=document.createElement('div'),r2=document.createElement('div');
- WCLS.forEach((w,i)=>{const b=document.createElement('button');b.textContent=w.n;b.dataset.c=i;b.onclick=()=>setWeapon(i,TI);r1.appendChild(b)});
- WT.forEach((n,i)=>{const b=document.createElement('button');b.textContent=n;b.dataset.t=i;b.onclick=()=>setWeapon(WI,i);r2.appendChild(b)});pk.append(r1,r2);setWeapon(WI,TI)}
 /* kompilasi shader semua efek di awal supaya serangan pertama tidak macet (browser baru menyiapkan shader saat objek pertama kali digambar, jadi gambar 1 frame dengan semua efek tampil) */
 function warmShaders(){const hid=[],fc=[];S.traverse(o=>{if(!o.visible){hid.push(o);o.visible=true}if(o.frustumCulled){fc.push(o);o.frustumCulled=false}});try{R.compile(S,cam);R.render(S,cam)}catch(e){}for(const o of hid)o.visible=false;for(const o of fc)o.frustumCulled=true}
 function startGame(){$('start').hidden=true;$('lobby').hidden=true;warmShaders();run=true;last=performance.now();toast('Ayo!',1.2)}
@@ -748,7 +753,7 @@ function netEnemies(dt){const k=Math.min(1,dt*12);let gone=false;
  if(gone)E=E.filter(e=>!e.gone)}
 function onBoxOpen(v){const b=BOX0[v.getUint8(1)],res=v.getUint8(2),by=v.getUint16(3);if(!b)return;
  if(b.open<0){b.open=0;sparks(b.x,1.5,b.z,30,10);sfx('ko')}
- if(by===NET.id)toast(['+20% Darah!','+10% Darah!','Serangan +5% · 15 detik','Pertahanan +10% · 10 detik'][res]||'');else toast(pname(by)+' membuka kotak',1.2)}
+ if(by===NET.id)toast(['+20% Darah!','+10% Darah!','Serangan +5% · '+(INV?INV.cfg.buff_atk_t:45)+' detik','Pertahanan +10% · '+(INV?INV.cfg.buff_def_t:45)+' detik'][res]||'');else toast(pname(by)+' membuka kotak',1.2)}
 function onEvent(v){const k=v.getUint8(1),a=v.getUint16(2);
  if(k===1){const b=BASES[a];if(b){if(!b.taken){b.taken=true;b.flag.material.map=RED;obj()}toast(b.n+' direbut!');shake=.5;sfx('heavy')}}
  else if(k===2){toast('Ratu Semut muncul!',2.2);$('boss').style.display='block'}
@@ -816,7 +821,7 @@ function lobbyJoin(){
  ws.onopen=()=>{const n=new TextEncoder().encode(''),m=new Uint8Array(2+n.length+12),d=new DataView(m.buffer);
   m[0]=0x01;m[1]=n.length;m.set(n,2);d.setBigUint64(2+n.length,BigInt(sessionStorage.rkTok||0));d.setUint32(10+n.length,mapHash());ws.send(m)};
  ws.onmessage=e=>{const v=new DataView(e.data),t=v.getUint8(0);
-  if(t===0x81){NET.id=v.getUint16(1);joined=true;if(v.byteLength>=12)sessionStorage.rkTok=v.getBigUint64(4).toString();ws.send(new Uint8Array([0x08,WI,TI]))}
+  if(t===0x81){NET.id=v.getUint16(1);joined=true;NET.on=true;if(v.byteLength>=12)sessionStorage.rkTok=v.getBigUint64(4).toString();sendWeapon(true)}
   else if(t===0x87){NET.names[v.getUint16(1)]=new TextDecoder().decode(new Uint8Array(e.data,4,v.getUint8(3)))}
   else if(t===0x88){NET.room=v.getUint16(1);NET.host=v.getUint16(4);const cap=v.getUint8(6),n=v.getUint8(7),m=[];
    for(let i=0;i<n;i++)m.push(v.getUint16(8+i*2));if(!NET.started)lobbyRender(cap,m,v.getUint16(8+n*2))}
@@ -824,6 +829,7 @@ function lobbyJoin(){
   else if(t===0x8A){if(ONLINE)onWorld(v)}
   else if(t===0x8B){if(ONLINE)onBoxOpen(v)}
   else if(t===0x8C){if(ONLINE)onEvent(v)}
+  else if(t===0x8E){if(ONLINE)onDrop(v)}
   else if(t===0x8D){if(ONLINE)onMinimap(v)}
   else if(t===0x86)dropRemote(v.getUint16(1))
   else if(t===0x8F){const c=v.getUint8(1);NET.failed=true;ws.close();netFail(c===1?'Server penuh, coba lagi nanti.':c===4?'Versi game berbeda dengan server. Muat ulang halaman (Cmd/Ctrl+Shift+R).':c===5?'Akun kamu diblokir admin.':c===6?'Sesi login habis. Muat ulang lalu masuk lagi.':'Gagal masuk ke server.')}};
@@ -835,13 +841,58 @@ function el(t,a,...c){const e=document.createElement(t);if(a)for(const k in a){i
 async function api(path,body){try{const r=await fetch(path,{method:body===undefined?'GET':'POST',headers:body===undefined?{}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),credentials:'same-origin'});let j={};try{j=await r.json()}catch(e){}return{ok:r.ok,status:r.status,...j}}catch(e){return{ok:false,error:'net'}}}
 const AERR={bad_username:'Username 3–16 karakter: huruf, angka, atau _',bad_password:'Password minimal 8 karakter',taken:'Username sudah dipakai',invalid_login:'Username atau password salah',invalid_code:'Username atau kode pemulihan salah',rate_limited:'Terlalu banyak percobaan. Coba lagi beberapa menit lagi.',banned:'Akun ini diblokir',server:'Server sedang bermasalah, coba lagi',net:'Tidak tersambung ke server',origin:'Permintaan ditolak'};
 const aerr=j=>(AERR[j.error]||'Gagal')+(j.error=='banned'&&j.reason?': '+j.reason:'');
-async function refreshMe(){const j=await api('/api/me');ME=j.ok?j:null;if(ME&&ME.dash_cd)DASH_CD=ME.dash_cd;renderAcct()}
+// ---- tas, orb & upgrade (aturan dicek ulang di server)
+const ORBN=['Crimson','Violet','Violet','Solaris','Verdant','Azure','Indigo'],ORBC=['#e53935','#ff9800','#ff9800','#fdd835','#43a047','#1e88e5','#5e35b1'];
+const ORBD=['Damage','Fire rate (dekat)','Fire rate (jauh)','Kecepatan gerak','Defense','Knockback (dekat)','Slow (jauh)'];
+const orbFits=(o,ci)=>o==1||o==5?ci<4:o==2||o==6?ci>=4:o<7;
+let INV=null,OFX={dmg:0,ms:0,spd:0,def:0,kb:0,slow:0},WID=+(localStorage.wpnItem||0);
+function fast(b,ms){return ms>0?Math.max(b-ms/1000,b*((INV&&INV.cfg.min_delay_pct)||40)/100):b}
+function sendWeapon(force){if(!(ONLINE&&NET.ws&&NET.ws.readyState===1)||(!force&&!NET.on))return;if(INV&&WID){const b=new Uint8Array(5);b[0]=8;new DataView(b.buffer).setUint32(1,WID);NET.ws.send(b)}else NET.ws.send(new Uint8Array([8,WI,TI]))}
+async function loadInv(){const j=await api('/api/inv');if(j.ok){INV=j;if(!INV.weapons.some(w=>w.id==WID))WID=0;selectItem(WID||INV.weapons[0].id);buildPick()}return j}
+function selectItem(id){const w=INV&&INV.weapons.find(w=>w.id==id);if(!w)return;WID=w.id;try{localStorage.wpnItem=WID}catch(e){}OFX=w.fx;setWeapon(w.ci,w.ti);buildPick()}
+function cycleW(d){if(!INV||INV.weapons.length<2)return;const L=INV.weapons,i=L.findIndex(w=>w.id==WID);selectItem(L[(i+d+L.length)%L.length].id)}
+const wName=w=>WCLS[w.ci].n+' '+WT[w.ti],oName=o=>ORBN[o.t]+' +'+o.lv;
+function orbChip(o,on){const b=el('button',{className:'orb',title:ORBD[o.t],on:on?{click:on}:undefined},el('i'),oName(o));b.firstChild.style.background=ORBC[o.t];return b}
+function buildPick(){const pk=$('pick');if(!pk)return;pk.textContent='';if(!INV)return;
+ for(const w of INV.weapons){const b=el('button',{className:'wp'+(w.id==WID?' on':''),on:{click:()=>selectItem(w.id)}},wName(w));if(w.orbs.length){const d=el('span');for(const o of w.orbs){const i=el('i');i.style.cssText='display:inline-block;width:8px;height:8px;border-radius:50%;margin:2px 1px 0;background:'+ORBC[o.t];d.append(i)}b.append(d)}pk.append(b)}}
+function onDrop(v){const by=v.getUint16(1),k=v.getUint8(3),sub=v.getUint8(4),lv=v.getUint8(5),full=v.getUint8(6);
+ const n=k===0?WCLS[sub].n+' '+WT[lv]:ORBN[sub]+' Orb +'+lv,mine=by===NET.id;
+ const msg=mine?(full?'Tas penuh! '+n+' hilang':'Dapat '+n+'!'):pname(by)+' dapat '+n;
+ if(over&&mine){$('endP').append(el('div',{textContent:msg}))}else toast(msg,mine?2:1.2)}
+async function invCall(path,body,err){const j=await api(path,body);if(j.ok){INV=j;if(!INV.weapons.some(w=>w.id==WID))WID=INV.weapons[0].id;selectItem(WID);renderAcct()}else if(err)err.textContent=INVERR[j.error]||'Gagal ('+(j.error||j.status)+')';return j}
+const INVERR={orb_not_fit:'Orb ini tidak cocok untuk senjata itu',last_weapon:'Senjata terakhir tidak bisa dibuang',no_coins:'Coin tidak cukup',not_same:'Orb harus sama jenis & levelnya',max_level:'Sudah +7',not_found:'Barang tidak ditemukan, muat ulang',net:'Koneksi gagal'};
+function bagShell(title){const c=$('bagC');c.textContent='';$('bag').hidden=false;const err=el('div',{className:'aerr'});
+ c.append(el('h2',{textContent:title}),el('div',{className:'note',textContent:'Isi tas '+INV.count+'/'+INV.max+' · 🪙 '+INV.coins.toLocaleString('id-ID')+' coin'}),err);return{c,err,close:el('button',{className:'go',textContent:'Tutup',style:'margin-top:14px',on:{click:()=>{$('bag').hidden=true;renderAcct()}}})}}
+async function openBag(){if(!INV&&!(await loadInv()).ok)return;let pickSlot=null;
+ const draw=()=>{const{c,err,close}=bagShell('🎒 Tas');c.append(el('h3',{textContent:'Senjata (2 slot orb per senjata)'}));
+  for(const w of INV.weapons){const row=el('div',{className:'wrow'},el('b',{textContent:wName(w)+(w.id==WID?' · dipakai':'')}));
+   for(const sl of [0,1]){const o=w.orbs.find(o=>o.slot===sl);
+    if(o)row.append(orbChip(o,async()=>{await invCall('/api/inv/unequip',{id:o.id},err);draw()}));
+    else{const b=el('button',{className:'orb empty'+(pickSlot&&pickSlot.w==w.id&&pickSlot.s==sl?' sel':''),textContent:'＋ slot',on:{click:()=>{pickSlot={w:w.id,s:sl,ci:w.ci};draw()}}});row.append(b)}}
+   row.append(el('button',{className:'xb',title:'Buang senjata',textContent:'🗑',on:{click:async()=>{if(confirm('Buang '+wName(w)+'? Orb yang terpasang kembali ke tas.')){await invCall('/api/inv/discard',{id:w.id},err);draw()}}}}));c.append(row)}
+  if(pickSlot){const fit=INV.orbs.filter(o=>orbFits(o.t,pickSlot.ci));c.append(el('h3',{textContent:fit.length?'Pilih orb untuk slot itu:':'Tidak ada orb yang cocok untuk senjata ini'}));
+   const box=el('div');for(const o of fit)box.append(orbChip(o,async()=>{const p=pickSlot;pickSlot=null;await invCall('/api/inv/equip',{orb:o.id,weapon:p.w,slot:p.s},err);draw()}));c.append(box)}
+  c.append(el('h3',{textContent:'Orb di tas ('+INV.orbs.length+') — klik 🗑 untuk buang'}));const ob=el('div');
+  for(const o of INV.orbs){const s=el('span',{style:'display:inline-flex;align-items:center;white-space:nowrap;margin:2px'});s.append(orbChip(o),el('button',{className:'xb',textContent:'🗑',on:{click:async()=>{if(confirm('Buang '+oName(o)+'?')){await invCall('/api/inv/discard',{id:o.id},err);draw()}}}}));ob.append(s)}
+  if(!INV.orbs.length)ob.append(el('div',{className:'note',textContent:'Belum ada. Orb didapat dari kotak hadiah ❓.'}));
+  c.append(ob,el('div',{className:'note',textContent:'Violet/Azure hanya untuk senjata jarak dekat; Violet (jauh)/Indigo hanya untuk panah & gatling.'}),close)};draw()}
+async function openUpg(){if(!INV&&!(await loadInv()).ok)return;let last='';
+ const draw=()=>{const{c,err,close}=bagShell('⚒️ Upgrade Orb');if(last)c.append(el('div',{style:'font:800 18px Rubik;margin:8px 0;color:#ffd23f',textContent:last}));
+  c.append(el('div',{className:'note',textContent:'Butuh 2 orb yang sama jenis & levelnya (yang tidak terpasang).'}));
+  const g={};for(const o of INV.orbs){(g[o.t+'_'+o.lv]=g[o.t+'_'+o.lv]||[]).push(o)}const ks=Object.keys(g).filter(k=>g[k].length>=2&&g[k][0].lv<7);
+  if(!ks.length)c.append(el('div',{className:'note',style:'margin:12px 0',textContent:'Belum ada pasangan orb yang bisa di-upgrade.'}));
+  for(const k of ks){const L=g[k],o=L[0],i=o.lv,C=INV.cfg,cost=C.cost[i];
+   const row=el('div',{className:'wrow'},orbChip(o),el('b',{textContent:'×'+L.length+' → +'+(i+1)}),el('span',{className:'note',textContent:'Sukses '+C.ok[i]+'% · pecah 1: '+C.one[i]+'% · pecah 2: '+C.both[i]+'%'}),
+    el('button',{className:'ib',textContent:'🪙 '+cost.toLocaleString('id-ID'),disabled:INV.coins<cost,on:{click:async()=>{const j=await invCall('/api/inv/upgrade',{a:L[0].id,b:L[1].id},err);
+     if(j.ok)last={ok:'✨ Sukses! '+ORBN[o.t]+' +'+(i+1),fail:'Gagal — kedua orb tetap utuh',break_one:'💥 Gagal, satu orb pecah',break_both:'💥💥 Gagal, kedua orb pecah'}[j.result]||'';draw()}}}));c.append(row)}
+  c.append(close)};draw()}
+async function refreshMe(){const j=await api('/api/me');ME=j.ok?j:null;if(ME&&ME.dash_cd)DASH_CD=ME.dash_cd;if(ME)await loadInv();renderAcct()}
 function renderAcct(){const a=$('acct');a.textContent='';$('stat').querySelector('b').textContent=ME?ME.username+' · Lv '+ME.level:'Raka si Pemberani';
  if(!ME){a.append(el('div',{textContent:'Masuk dulu untuk bermain.'}),el('button',{className:'lnk',textContent:'Masuk',on:{click:()=>showAuth('login')}}),el('button',{className:'lnk',textContent:'Daftar akun baru',on:{click:()=>showAuth('register')}}));return}
  const lv=el('div');lv.append('Masuk sebagai ',el('b',{textContent:ME.username}),' · Level '+ME.level+(ME.level>=ME.level_max?' (maks)':''));a.append(lv);
  const pct=ME.level>=ME.level_max?100:Math.round((ME.exp-ME.level_exp)/(ME.next_exp-ME.level_exp)*100);
  const bar=el('div',{className:'xp'},el('i'));bar.firstChild.style.width=pct+'%';a.append(bar,el('div',{className:'note',textContent:ME.level>=ME.level_max?ME.exp+' EXP':(ME.exp-ME.level_exp)+' / '+(ME.next_exp-ME.level_exp)+' EXP ke level berikutnya'}));
- a.append(el('div',{textContent:'🪙 '+(ME.coins||0).toLocaleString('id-ID')+' coin'}));
+ a.append(el('div',{textContent:'🪙 '+((INV?INV.coins:ME.coins)||0).toLocaleString('id-ID')+' coin'}),el('div',null,el('button',{className:'ib',textContent:'🎒 Tas',on:{click:openBag}}),el('button',{className:'ib',textContent:'⚒️ Upgrade',on:{click:openUpg}})));
  if(ME.banned)a.append(el('div',{className:'aerr',textContent:'Akun diblokir'+(ME.ban_reason?': '+ME.ban_reason:'')}));
  if(ME.reset_pending)a.append(el('div',{className:'note',textContent:'Ada permintaan reset password yang menunggu admin.'}),el('button',{className:'lnk',textContent:'Batalkan permintaan itu',on:{click:async()=>{await api('/api/reset-cancel',{});refreshMe()}}}));
  a.append(el('button',{className:'lnk',textContent:'Keluar',on:{click:async()=>{await api('/api/logout',{});sessionStorage.removeItem('rkTok');refreshMe()}}}))}

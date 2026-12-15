@@ -418,6 +418,7 @@ const MIGRATIONS: &[(i32, &str)] = &[
     (3, include_str!("../migrations/0003_admin.sql")),
     (4, include_str!("../migrations/0004_tuning.sql")),
     (5, include_str!("../migrations/0005_coins.sql")),
+    (6, include_str!("../migrations/0006_items.sql")),
 ];
 
 async fn migrate(db: &PgPool) -> anyhow::Result<()> {
@@ -657,13 +658,27 @@ impl Accounts {
     }
 
     /// Simpan EXP dari game loop (dijalankan di task terpisah).
-    pub fn spawn_exp_writer(self: &Arc<Self>) -> tokio::sync::mpsc::UnboundedSender<crate::coop::Award> {
-        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<crate::coop::Award>();
+    pub fn spawn_exp_writer(self: &Arc<Self>) -> tokio::sync::mpsc::UnboundedSender<crate::coop::Reward> {
+        use crate::coop::Reward;
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Reward>();
         let me = self.clone();
         tokio::spawn(async move {
-            while let Some((uid, n, c)) = rx.recv().await {
-                if me.store.add_exp(uid, n, c).await.is_err() {
-                    tracing::warn!(uid, n, c, "gagal menyimpan EXP/coin");
+            while let Some(r) = rx.recv().await {
+                match r {
+                    Reward::Exp((uid, n, c)) => {
+                        if me.store.add_exp(uid, n, c).await.is_err() {
+                            tracing::warn!(uid, n, c, "gagal menyimpan EXP/coin");
+                        }
+                    }
+                    Reward::Item(uid, kind, sub, lvl) => {
+                        let Some(db) = me.pg() else { continue };
+                        let max = crate::tuning::get().inv_max;
+                        match crate::inventory::add_item(db, uid, kind, sub, lvl, max).await {
+                            Ok(true) => {}
+                            Ok(false) => tracing::info!(uid, kind, sub, lvl, "tas penuh, barang hilang"),
+                            Err(e) => tracing::warn!(uid, error = %e, "gagal menyimpan barang"),
+                        }
+                    }
                 }
             }
         });
