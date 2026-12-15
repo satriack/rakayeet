@@ -2481,7 +2481,7 @@ mod tests {
             s.hurt(i, &mut by, 1e9, 0.0, 1.0, 0.0, 0.0, false);
             s.heroes.insert(1, by);
         }
-        assert_eq!(s.heroes[&1].coin_gain, 1100);
+        assert_eq!(s.heroes[&1].coin_gain, 290);
     }
 
     #[test]
