@@ -688,6 +688,11 @@ impl Sim {
 
     /// EXP yang belum disimpan: dari satu pemain (`Some(id)`, saat keluar) atau semua pemain.
     /// Saat permainan selesai, bonus menang/kalah ditambahkan sekali.
+    /// Barang yang didapat sejak dipanggil terakhir (untuk langsung disimpan).
+    pub fn take_drops(&mut self) -> Vec<Reward> {
+        std::mem::take(&mut self.drops)
+    }
+
     pub fn take_exp(&mut self, only: Option<u16>) -> Vec<Reward> {
         if self.ended && !self.exp_bonus_done {
             self.exp_bonus_done = true;
@@ -2439,6 +2444,8 @@ mod tests {
         assert!((pct(res[prize::ATTACK_UP as usize]) - 15.0).abs() < 1.5, "{res:?}");
         assert!((pct(res[prize::HEAL10 as usize]) - 25.0).abs() < 1.5, "{res:?}");
         assert!((pct(res[prize::ORB as usize]) - 45.0).abs() < 1.5, "{res:?}");
+        assert!(!s.take_drops().is_empty(), "orb langsung bisa disimpan di tengah ronde");
+        assert!(s.take_drops().is_empty(), "tidak dobel");
         let orbs: u32 = types.iter().sum();
         for t in types {
             assert!((t as f32 / orbs as f32 - 1.0 / 7.0).abs() < 0.02, "jenis orb tidak rata: {types:?}");

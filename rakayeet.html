@@ -720,7 +720,7 @@ function applyMe(x,z,hp,mus,buffs,seq){
   if(Math.hypot(ex,ez)>4){P.x+=ex+(P.pcx||0);P.z+=ez+(P.pcz||0);P.pcx=P.pcz=0;HIST.clear()}else{/* koreksi ditampung lalu dicicil per frame (netTick), bukan dilompatkan */const cx=ex*.35,cz=ez*.35;P.pcx=(P.pcx||0)+cx;P.pcz=(P.pcz||0)+cz;for(const v of HIST.values()){v.x+=cx;v.z+=cz}}}}
  if(hp<P.hp&&!P.dead){P.hitT=.2;shake=.3;vib(35);if(hp>0)sfx('ouch')}
  P.max=Math.max(ME&&ME.max_hp||1000,hp);P.hp=hp;musou=mus;
- if(buffs&1){if(P.dmgT<=0)P.dmgT=15}else P.dmgT=0;if(buffs&2){if(P.defT<=0)P.defT=10}else P.defT=0;
+ if(buffs&1){if(P.dmgT<=0)P.dmgT=INV?INV.cfg.buff_atk_t:45}else P.dmgT=0;if(buffs&2){if(P.defT<=0)P.defT=INV?INV.cfg.buff_def_t:45}else P.defT=0;
  if(hp<=0&&!P.dead){P.dead=true;P.combo=-1;P.fireT=0;P.dashT=0;shake=.6;sfx('heavy');toast('Terima kasih sudah mencoba demo version!',3)}}
 function onWorld(v){NET.tick=v.getUint32(1);srvClock(NET.tick);let o=5;ko=v.getUint16(o);o+=2;const fl=v.getUint8(o++);const bhp=v.getUint16(o);o+=2;if(bossE)bossE.hp=bhp;
  BASES.forEach((b,i)=>{if(fl>>i&1&&!b.taken){b.taken=true;b.flag.material.map=RED;obj()}});
@@ -753,7 +753,7 @@ function netEnemies(dt){const k=Math.min(1,dt*12);let gone=false;
  if(gone)E=E.filter(e=>!e.gone)}
 function onBoxOpen(v){const b=BOX0[v.getUint8(1)],res=v.getUint8(2),by=v.getUint16(3);if(!b)return;
  if(b.open<0){b.open=0;sparks(b.x,1.5,b.z,30,10);sfx('ko')}
- if(by===NET.id)toast(['+20% Darah!','+10% Darah!','Serangan +5% · '+(INV?INV.cfg.buff_atk_t:45)+' detik','Pertahanan +10% · '+(INV?INV.cfg.buff_def_t:45)+' detik'][res]||'');else toast(pname(by)+' membuka kotak',1.2)}
+ if(res===4)return;/* orb: pesan DROP */if(by===NET.id)toast(['+20% Darah!','+10% Darah!','Serangan +5% · '+(INV?INV.cfg.buff_atk_t:45)+' detik','Pertahanan +10% · '+(INV?INV.cfg.buff_def_t:45)+' detik'][res]||'');else toast(pname(by)+' membuka kotak',1.2)}
 function onEvent(v){const k=v.getUint8(1),a=v.getUint16(2);
  if(k===1){const b=BASES[a];if(b){if(!b.taken){b.taken=true;b.flag.material.map=RED;obj()}toast(b.n+' direbut!');shake=.5;sfx('heavy')}}
  else if(k===2){toast('Ratu Semut muncul!',2.2);$('boss').style.display='block'}

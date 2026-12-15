@@ -399,7 +399,12 @@ impl Lobby {
                     awards.extend(room.world.take_exp(None));
                     room.world.take_pending()
                 }
-                RoomState::Playing => room.world.step(),
+                RoomState::Playing => {
+                    let m = room.world.step();
+                    // Barang dari kotak langsung disimpan (tidak menunggu ronde selesai).
+                    awards.extend(room.world.take_drops());
+                    m
+                }
             };
             if !msgs.is_empty() {
                 dropped += room.world.broadcast(&msgs);
