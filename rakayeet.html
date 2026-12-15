@@ -876,6 +876,16 @@ async function invCall(path,body,err){const j=await api(path,body);if(j.ok){INV=
 const INVERR={orb_not_fit:'Orb ini tidak cocok untuk senjata itu',last_weapon:'Senjata terakhir tidak bisa dibuang',no_coins:'Coin tidak cukup',not_same:'Orb harus sama jenis & levelnya',max_level:'Sudah +7',not_found:'Barang tidak ditemukan, muat ulang',net:'Koneksi gagal'};
 function bagShell(title){const c=$('bagC');c.textContent='';$('bag').hidden=false;const err=el('div',{className:'aerr'});
  c.append(el('h2',{textContent:title}),el('div',{className:'note',textContent:'Isi tas '+INV.count+'/'+INV.max+' · 🪙 '+INV.coins.toLocaleString('id-ID')+' coin'}),err);return{c,err,close:el('button',{className:'go',textContent:'Tutup',style:'margin-top:14px',on:{click:()=>{$('bag').hidden=true;renderAcct()}}})}}
+/* ikon tombak SVG per tier: mata tombak = warna logam tier, gagang = warna gagang tier (sama dengan model 3D) */
+const SPH=['#5ec8ff','#a0703c','#9aa4ad','#e6edf3','#ffc93c','#8ff3ff'],SPS=['#ffd23f','#6b4423','#3e2f25','#2f4f7f','#7a1f2b','#5b2a86'];
+function spearSvg(ti){const h=SPH[ti],sh=SPS[ti],g=ti==5?`<defs><radialGradient id="kg"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="${h}"/></radialGradient></defs>`:'';
+ const glow=ti>=4?`<circle cx="16" cy="16" r="16" fill="${h}" opacity="${ti==5?.35:.2}"/>`:'';
+ const tip=ti==5?'url(#kg)':h,ln=ti==0?'#fff':'#ffffffaa';
+ return `<svg viewBox="0 0 64 64" width="40" height="40" xmlns="http://www.w3.org/2000/svg">${g}${glow}<line x1="22" y1="22" x2="56" y2="56" stroke="${ln}" stroke-width="9" stroke-linecap="round"/><line x1="22" y1="22" x2="56" y2="56" stroke="${sh}" stroke-width="6" stroke-linecap="round"/>`+
+  (ti>0?`<line x1="33" y1="27" x2="27" y2="33" stroke="${ln}" stroke-width="7" stroke-linecap="round"/><line x1="33" y1="27" x2="27" y2="33" stroke="${h}" stroke-width="4.5" stroke-linecap="round"/>`:'')+
+  `<path d="M3 3 L27 12 L29 29 L12 27 Z" fill="${tip}" stroke="${ln}" stroke-width="1.6" stroke-linejoin="round"/><path d="M3 3 L29 29" stroke="#fff" stroke-opacity=".5" stroke-width="1.6"/><circle cx="56" cy="56" r="5" fill="${ti==0?h:sh}" stroke="${ln}" stroke-width="1.5"/>`+
+  (ti==5?'<path d="M48 10l1.5 3.5L53 15l-3.5 1.5L48 20l-1.5-3.5L43 15l3.5-1.5z" fill="#fff"/>':'')+'</svg>'}
+function wIcon(ci,ti){if(ci===0){const i=el('span',{className:'ci'});i.innerHTML=spearSvg(ti);return i}return el('span',{className:'ci',textContent:WICO[ci]})}
 const WICO=['🔱','🗡️','🔨','🪓','🏹','🔫'],TCOL=['#5ec8ff','#a0703c','#9aa4ad','#e6edf3','#ffc93c','#8ff3ff'];
 /* nilai efek orb dari Tuning server; t2 (violet jauh) beda untuk panah & gatling */
 function orbFx(t,lv){const C=INV.cfg,v=C.orb_val,l=Math.min(7,lv);const f=x=>Math.round(x*10)/10;
@@ -913,7 +923,7 @@ async function openBag(){if(!INV&&!(await loadInv()).ok)return;let sel=null;/* {
   const W=INV.weapons,groups={};for(const o of INV.orbs){const k=o.t+'_'+o.lv;(groups[k]=groups[k]||[]).push(o)}
   const g1=el('div',{className:'grid'});
   for(const w of W){
-   const cc=cell(WICO[w.ci],WT[w.ti],TCOL[w.ti],()=>{sel={w:w.id};draw()},()=>weaponStats(w));if(w.id==WID)cc.classList.add('use');if(sel&&sel.w==w.id)cc.classList.add('sel');
+   const cc=cell(WICO[w.ci],WT[w.ti],TCOL[w.ti],()=>{sel={w:w.id};draw()},()=>weaponStats(w));cc.firstChild.replaceWith(wIcon(w.ci,w.ti));if(w.id==WID)cc.classList.add('use');if(sel&&sel.w==w.id)cc.classList.add('sel');
    if(w.orbs.length){const d=el('span',{className:'cd'});for(const o of w.orbs){const i=el('i');i.style.background=ORBC[o.t];d.append(i)}cc.append(d)}g1.append(cc)}
   const g2=el('div',{className:'grid'});
   for(const k of Object.keys(groups).sort((a,b)=>{const[x,y]=a.split('_').map(Number),[u,v]=b.split('_').map(Number);return x-u||v-y})){const L=groups[k],o=L[0];
