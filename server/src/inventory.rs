@@ -278,6 +278,9 @@ async fn view_json(db: &PgPool, uid: i64) -> Result<serde_json::Value, sqlx::Err
                 "combo_gap": t.combo_gap, "combo_rec": t.combo_rec, "bow_cd": t.bow_cd, "gun_rate": t.gun_rate,
                 "orb_val": [t.orb_crimson, t.orb_violet_melee_ms, t.orb_violet_bow_ms, t.orb_solaris, t.orb_verdant, t.orb_azure, t.orb_indigo],
                 "orb_violet_gun_ms": t.orb_violet_gun_ms,
+                "weapon_dmg": t.weapon_dmg, "tier_mul": t.tier_mul, "melee_range": t.melee_range, "melee_kb_m": t.melee_kb_m,
+                "bow_dmg": t.bow_dmg, "bow_range": t.bow_range, "gun_dmg": t.gun_dmg, "gun_range": t.gun_range, "gun_spread": t.gun_spread,
+                "slow_pct": t.ranged_slow_pct, "slow_t": t.ranged_slow_t,
             },
         }))
 }

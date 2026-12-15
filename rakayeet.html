@@ -80,11 +80,12 @@ button.go:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .cell .cb{position:absolute;right:3px;bottom:2px;font:800 11px Rubik;background:#000a;border-radius:6px;padding:1px 4px}
 .cell .cn{position:absolute;left:4px;top:2px;font:800 11px Rubik;color:#ffd23f}
 .cell .cd{position:absolute;left:4px;bottom:4px;display:flex;gap:2px}.cell .cd i{width:8px;height:8px;border-radius:50%;display:block}
+.st .sh{font:800 15px Rubik;margin-bottom:4px}.st .sr{font:600 13px Rubik;margin:2px 0}.st .sr b{font-weight:800;font-size:13px}.up{color:#5be37a;font-weight:800}
 .det{margin-top:12px;padding:10px 12px;border-radius:10px;background:#ffffff10;min-height:48px}.det b{font-size:16px}.slots{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
 .orb .oi{width:14px;height:14px;border-radius:50%;display:inline-block}
 @media (orientation:landscape) and (max-height:520px){#bagC{max-width:96vw;width:96vw;max-height:94vh;padding:10px 12px}#bagC h2{font-size:18px;margin:0}
  .bbody{display:grid;grid-template-columns:1fr minmax(240px,38%);gap:12px;align-items:start}.bbody .det{margin-top:0;position:sticky;top:0;max-height:74vh;overflow:auto}.grid{grid-template-columns:repeat(auto-fill,minmax(54px,1fr))}.cell .ci{font-size:24px}.cell .oi{width:28px;height:28px}}
-#tip{position:fixed;z-index:40;max-width:220px;white-space:pre-line;background:#111c;border:1px solid #ffffff40;border-radius:8px;padding:6px 9px;font:600 12px Rubik;pointer-events:none;display:none}
+#tip{position:fixed;z-index:40;max-width:340px;background:#111c;border:1px solid #ffffff40;border-radius:8px;padding:6px 9px;font:600 12px Rubik;pointer-events:none;display:none}
 #touch{display:none}
 .coarse #touch{display:block}
 /* mode mobile: zona analog = separuh kiri layar; analog muncul di titik jempol */
@@ -880,21 +881,43 @@ const WICO=['🔱','🗡️','🔨','🪓','🏹','🔫'],TCOL=['#5ec8ff','#a070
 function orbFx(t,lv){const C=INV.cfg,v=C.orb_val,l=Math.min(7,lv);const f=x=>Math.round(x*10)/10;
  return [`Damage +${f(v[0][l])}%`,`Jeda pukulan & combo −${f(v[1][l])} ms`,`Jeda panah −${f(v[2][l])} ms · gatling −${f(C.orb_violet_gun_ms[l])} ms`,`Kecepatan gerak +${f(v[3][l])}%`,`Damage diterima −${f(v[4][l])}%`,`Knockback +${f(v[5][l])}%`,`Slow musuh +${f(v[6][l])}%`][t]}
 const ORBFOR=['semua senjata','senjata jarak dekat','panah & gatling','semua senjata','semua senjata','senjata jarak dekat','panah & gatling'];
-function fxLines(fx){const o=[];if(fx.dmg)o.push('Damage +'+fx.dmg+'%');if(fx.ms)o.push('Fire rate: jeda −'+fx.ms+' ms');if(fx.spd)o.push('Kecepatan gerak +'+fx.spd+'%');if(fx.def)o.push('Damage diterima −'+fx.def+'%');if(fx.kb)o.push('Knockback +'+fx.kb+'%');if(fx.slow)o.push('Slow +'+fx.slow+'%');return o}
-function cell(icon,badge,col,on,tip){const c=el('button',{className:'cell',on:{click:on}},el('span',{className:'ci',textContent:icon}));if(badge)c.append(el('span',{className:'cb',textContent:badge}));if(col)c.style.borderColor=col;if(tip){c.dataset.tip=tip}return c}
+function cell(icon,badge,col,on,tip){const c=el('button',{className:'cell',on:{click:on}},el('span',{className:'ci',textContent:icon}));if(badge)c.append(el('span',{className:'cb',textContent:badge}));if(col)c.style.borderColor=col;if(tip){c._tip=tip;c.dataset.tip='1'}return c}
+/* statistik lengkap item; tambahan dari orb ditulis hijau */
+const n1=x=>(Math.round(x*10)/10).toLocaleString('id-ID'),n2=x=>(Math.round(x*100)/100).toLocaleString('id-ID');
+function statRow(t,label,base,add){const d=el('div',{className:'sr'},el('span',{textContent:label+': '}),el('b',{textContent:base}));if(add)d.append(el('span',{className:'up',textContent:' '+add}));t.append(d)}
+function weaponStats(w){const C=INV.cfg,f=w.fx,t=el('div',{className:'st'}),ti=w.ti,pl=ti==0,dm=1+f.dmg/100;
+ t.append(el('div',{className:'sh',textContent:WICO[w.ci]+' '+wName(w)}));
+ if(w.ci<4){const mv=MOVES[WCLS[w.ci].k],dmg=C.weapon_dmg[w.ci].map(x=>x*C.tier_mul[ti]);
+  statRow(t,'Damage per pukulan',dmg.map(n1).join(' / '),f.dmg?'+'+f.dmg+'% → '+dmg.map(x=>n1(x*dm)).join(' / '):'');
+  const rg=C.melee_range[w.ci].map(x=>x*(pl?.9:1));statRow(t,'Jangkauan',n1(Math.min(...rg))+'–'+n1(Math.max(...rg))+' m');
+  const kb=C.melee_kb_m[w.ci].map(x=>x*(pl?.6:1)),km=1+f.kb/100;statRow(t,'Knockback (semut)',n2(Math.min(...kb))+'–'+n2(Math.max(...kb))+' m',f.kb?'+'+f.kb+'% → '+n2(Math.min(...kb)*km)+'–'+n2(Math.max(...kb)*km)+' m':'');
+  const ds=mv.map(c=>c.d*(pl?1.1:1)),gap=C.combo_gap[ti],full=ds.reduce((a,b)=>a+b,0)+gap*3,fullF=ds.reduce((a,b)=>a+fast(b,f.ms),0)+fast(gap,f.ms)*3;
+  statRow(t,'Durasi 1 combo (4 pukulan)',n2(full)+' dtk',f.ms?'−'+f.ms+' ms/jeda → '+n2(fullF)+' dtk':'');
+  statRow(t,'Jeda antar pukulan',n2(gap)+' dtk',f.ms?'→ '+n2(fast(gap,f.ms))+' dtk':'');
+  statRow(t,'Jeda setelah pukulan ke-4',n2(C.combo_rec[ti])+' dtk',f.ms?'→ '+n2(fast(C.combo_rec[ti],f.ms))+' dtk':'')}
+ else{const bow=w.ci==4,dmg=bow?C.bow_dmg[ti]:C.gun_dmg[ti],cd=bow?C.bow_cd[ti]:1/C.gun_rate,cdF=fast(cd,f.ms);
+  statRow(t,bow?'Damage per panah':'Damage per peluru',n1(dmg),f.dmg?'+'+f.dmg+'% → '+n1(dmg*dm):'');
+  statRow(t,'Tembakan per detik',n1(1/cd),f.ms?'−'+f.ms+' ms → '+n1(1/cdF):'');
+  statRow(t,'DPS (1 sasaran)',n1(dmg/cd),(f.ms||f.dmg)?'→ '+n1(dmg*dm/cdF):'');
+  statRow(t,'Jangkauan',n1(bow?C.bow_range[ti]:C.gun_range[ti]+C.gun_spread[ti])+' m');
+  statRow(t,'Slow musuh',n1(C.slow_pct)+'% · '+n2(C.slow_t)+' dtk',f.slow?'+'+f.slow+'% → '+n1(Math.min(100,C.slow_pct+f.slow))+'%':'')}
+ if(f.spd)statRow(t,'Kecepatan gerak','—','+'+f.spd+'%');if(f.def)statRow(t,'Damage diterima','—','−'+f.def+'%');
+ if(w.orbs.length)t.append(el('div',{className:'note',textContent:'Orb: '+w.orbs.map(oName).join(', ')}));return t}
+function orbStats(o,n){const t=el('div',{className:'st'});t.append(el('div',{className:'sh',textContent:ORBN[o.t]+' Orb +'+o.lv+(n>1?' ×'+n:'')}));
+ const d=el('div',{className:'sr up',textContent:orbFx(o.t,o.lv)});t.append(d,el('div',{className:'note',textContent:'Untuk '+ORBFOR[o.t]+(o.lv<7?' · +'+(o.lv+1)+': '+orbFx(o.t,o.lv+1):'')}));return t}
 function orbIcon(t){const i=el('span',{className:'oi'});i.style.background=`radial-gradient(circle at 35% 30%,#fff8,${ORBC[t]} 45%,#0006)`;return i}
-let TIP=null;function tipOn(e){const t=e.target.closest('[data-tip]');if(!t||!matchMedia('(hover:hover)').matches)return;if(!TIP){TIP=el('div',{id:'tip'});document.body.append(TIP)}TIP.textContent=t.dataset.tip;TIP.style.display='block';const r=t.getBoundingClientRect();TIP.style.left=Math.min(innerWidth-230,r.left)+'px';TIP.style.top=(r.bottom+6)+'px'}
+let TIP=null;function tipOn(e){const t=e.target.closest('[data-tip]');if(!t||!t._tip||!matchMedia('(hover:hover)').matches)return;if(!TIP){TIP=el('div',{id:'tip'});document.body.append(TIP)}TIP.textContent='';TIP.append(t._tip());TIP.style.display='block';const r=t.getBoundingClientRect();const tw=TIP.offsetWidth,th=TIP.offsetHeight;TIP.style.left=Math.max(4,Math.min(innerWidth-tw-4,r.left))+'px';TIP.style.top=(r.bottom+6+th>innerHeight?Math.max(4,r.top-th-6):r.bottom+6)+'px'}
 function tipOff(){if(TIP)TIP.style.display='none'}
 async function openBag(){if(!INV&&!(await loadInv()).ok)return;let sel=null;/* {w:id} | {o:'t_lv'} */
  const draw=()=>{tipOff();const{c,err,close}=bagShell('🎒 Tas');c.onmouseover=tipOn;c.onmouseout=tipOff;
   const W=INV.weapons,groups={};for(const o of INV.orbs){const k=o.t+'_'+o.lv;(groups[k]=groups[k]||[]).push(o)}
   const g1=el('div',{className:'grid'});
-  for(const w of W){const tip=wName(w)+(w.orbs.length?'\n'+w.orbs.map(oName).join(', '):'')+(fxLines(w.fx).length?'\n'+fxLines(w.fx).join('\n'):'');
-   const cc=cell(WICO[w.ci],WT[w.ti],TCOL[w.ti],()=>{sel={w:w.id};draw()},tip);if(w.id==WID)cc.classList.add('use');if(sel&&sel.w==w.id)cc.classList.add('sel');
+  for(const w of W){
+   const cc=cell(WICO[w.ci],WT[w.ti],TCOL[w.ti],()=>{sel={w:w.id};draw()},()=>weaponStats(w));if(w.id==WID)cc.classList.add('use');if(sel&&sel.w==w.id)cc.classList.add('sel');
    if(w.orbs.length){const d=el('span',{className:'cd'});for(const o of w.orbs){const i=el('i');i.style.background=ORBC[o.t];d.append(i)}cc.append(d)}g1.append(cc)}
   const g2=el('div',{className:'grid'});
   for(const k of Object.keys(groups).sort((a,b)=>{const[x,y]=a.split('_').map(Number),[u,v]=b.split('_').map(Number);return x-u||v-y})){const L=groups[k],o=L[0];
-   const cc=cell('', '+'+o.lv,ORBC[o.t],()=>{sel={o:k};draw()},ORBN[o.t]+' +'+o.lv+(L.length>1?' ×'+L.length:'')+'\n'+orbFx(o.t,o.lv)+'\nUntuk '+ORBFOR[o.t]);
+   const cc=cell('', '+'+o.lv,ORBC[o.t],()=>{sel={o:k};draw()},()=>orbStats(o,L.length));
    cc.firstChild.replaceWith(orbIcon(o.t));if(L.length>1)cc.append(el('span',{className:'cn',textContent:'×'+L.length}));if(sel&&sel.o==k)cc.classList.add('sel');g2.append(cc)}
   for(let i=W.length+Object.keys(groups).length;i<12;i++)g2.append(el('div',{className:'cell empty'}));
   const left=el('div',{className:'bl'},el('h3',{textContent:'Senjata'}),g1,el('h3',{textContent:'Orb'}),g2);const body=el('div',{className:'bbody'},left);c.append(body);
@@ -902,8 +925,8 @@ async function openBag(){if(!INV&&!(await loadInv()).ok)return;let sel=null;/* {
   /* panel detail: tap/klik cell */
   const pd=el('div',{className:'det'});
   if(sel&&sel.w){const w=W.find(x=>x.id==sel.w);if(w){
-   pd.append(el('b',{textContent:WICO[w.ci]+' '+wName(w)+(w.id==WID?' · dipakai':'')}));
-   const fl=fxLines(w.fx);pd.append(el('div',{className:'note',textContent:fl.length?'Efek orb: '+fl.join(' · '):'Belum ada efek orb'}));
+   if(w.id==WID)pd.append(el('div',{className:'note',textContent:'Sedang dipakai'}));
+   pd.append(weaponStats(w));
    const sl=el('div',{className:'slots'});
    for(const s of [0,1]){const o=w.orbs.find(o=>o.slot===s);
     if(o){const b=el('button',{className:'orb',title:'Lepas',on:{click:async()=>{await invCall('/api/inv/unequip',{id:o.id},err);draw()}}},orbIcon(o.t),oName(o)+' ✕');sl.append(b)}
@@ -912,7 +935,7 @@ async function openBag(){if(!INV&&!(await loadInv()).ok)return;let sel=null;/* {
    const act=el('div');if(w.id!=WID)act.append(el('button',{className:'ib',textContent:'Pakai',on:{click:()=>{selectItem(w.id);draw()}}}));
    act.append(el('button',{className:'ib',textContent:'🗑 Buang',on:{click:async()=>{if(confirm('Buang '+wName(w)+'? Orb yang terpasang kembali ke tas.')){sel=null;await invCall('/api/inv/discard',{id:w.id},err);draw()}}}}));pd.append(act)}}
   else if(sel&&sel.o&&groups[sel.o]){const L=groups[sel.o],o=L[0];
-   pd.append(el('b',{textContent:ORBN[o.t]+' Orb +'+o.lv+(L.length>1?' ×'+L.length:'')}),el('div',{textContent:orbFx(o.t,o.lv)}),el('div',{className:'note',textContent:'Bisa dipasang di '+ORBFOR[o.t]+(o.lv<7?' · +'+(o.lv+1)+': '+orbFx(o.t,o.lv+1):'')}));
+   pd.append(orbStats(o,L.length));
    const fit=W.filter(w=>orbFits(o.t,w.ci));pd.append(el('div',{className:'note',textContent:fit.length?'Pasang ke:':'Tidak ada senjata yang cocok'}));
    const box=el('div',{className:'slots'});
    for(const w of fit)for(const s of [0,1]){const cur=w.orbs.find(x=>x.slot===s);box.append(el('button',{className:'ib',textContent:WICO[w.ci]+' '+wName(w)+' · slot '+(s+1)+(cur?' (ganti '+oName(cur)+')':''),on:{click:async()=>{await invCall('/api/inv/equip',{orb:o.id,weapon:w.id,slot:s},err);sel={w:w.id};draw()}}}))}
