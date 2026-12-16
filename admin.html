@@ -230,8 +230,8 @@ const ENEMY = [['hp', 'HP'], ['dmg', 'Damage serangan'], ['spd', 'Kecepatan lari
 const SECTIONS = [
   ['Karakter utama', [
     ['hero_max_hp', 'Max HP dasar'], ['dash_cd', 'Cooldown dash (dtk)'], ['dash_dmg', 'Damage dash'],
-    ['dash_stun', 'Stun dash ke semut/kapten (dtk)'], ['dash_stun_boss', 'Stun dash ke ratu (dtk)'],
-    ['musou_per_dmg', 'Musou: isi per poin damage (setara Kayu)'], ['musou_hurt_sol', 'Musou: % damage diterima dari semut'], ['musou_hurt_big', 'Musou: % damage diterima dari kapten/ratu'], ['musou_dmg', 'Damage musou per pulsa (semut/kapten)'], ['musou_dmg_boss', 'Damage musou per pulsa (ratu)'],
+    ['dash_stun', 'Stun dash ke semut/kapten (dtk)'], ['dash_stun_boss', 'Stun dash ke ratu (dtk)'], ['dash_grace', 'Kebal tambahan setelah dash (dtk)'], ['stat_per_level', 'Poin status per naik level', 1], ['st_hp', 'Poin HP: +HP per poin'], ['st_dmg', 'Poin Damage: +damage flat per poin'], ['st_def', 'Poin Defense: −damage diterima flat per poin'], ['st_spd', 'Poin kecepatan gerak: +% per poin'], ['st_aspd', 'Poin kecepatan serang: −% jeda per poin'], ['min_dmg_taken', 'Damage minimal yang tetap masuk'],
+    ['musou_per_dmg', 'Musou: isi per poin damage (setara Kayu)'], ['musou_hurt_sol', 'Musou: % damage diterima dari semut'], ['musou_hurt_big', 'Musou: % damage diterima dari kapten/ratu'], ['musou_dmg', 'Damage jurus per pukulan (karakter, sebelum pengali tier)'], ['boss_musou_res', 'Ratu: kebal jurus (%)'], ['musou_t', 'Durasi jurus dasar (dtk)'], ['musou_tick', 'Jeda antar pukulan jurus (dtk)'], ['musou_orb_t', 'Durasi jurus + per orb × (level orb + 1) (dtk)'],
     ['musou_radius', 'Radius musou (m)'], ['hit_stun', 'Stun pukulan ke semut/kapten (dtk)'], ['hit_stun_boss', 'Stun pukulan ke ratu (dtk)'],
     ['heal_box', 'Heal kotak hijau (0–1 = % max HP)'], ['heal_small', 'Heal hadiah kecil (0–1)'], ['ranged_slow_pct', 'Panah/peluru: slow musuh (%)'], ['ranged_slow_t', 'Panah/peluru: durasi slow (dtk)'], ['buff_atk_t', 'Durasi buff serangan (dtk)'], ['buff_def_t', 'Durasi buff pertahanan (dtk)'], ['gun_rate', 'Gatling: tembakan per detik'],
   ]],
@@ -243,7 +243,7 @@ const SECTIONS = [
   ]],
   ['Kotak hadiah, tas & orb', [
     ['box_w_def', 'Kotak acak: bobot buff pertahanan'], ['box_w_atk', 'Kotak acak: bobot buff serangan'], ['box_w_heal', 'Kotak acak: bobot heal'], ['box_w_orb', 'Kotak acak: bobot orb'],
-    ['inv_max', 'Maks barang di tas', 1], ['orb_min_delay_pct', 'Orb fire rate: jeda minimal (% dari asli)'],
+    ['inv_max', 'Maks barang di tas', 1], ['orb_min_delay_pct', 'Orb fire rate: jeda minimal (% dari asli)'], ['wcomb_both_pct', 'Gabung senjata gagal: peluang keduanya pecah (%)'],
   ]],
   ['Jumlah & perilaku musuh', [
     ['sol_per_base', 'Semut per kastil', 1], ['sol_center', 'Semut di tengah', 1], ['boss_escort', 'Pengawal ratu', 1], ['max_alive', 'Maks musuh hidup sekaligus', 1],
@@ -287,10 +287,10 @@ function tuningView(root) {
     const grid = (key, rows, cols) => { const t = el('table', { class: 'mt' }, el('tr', null, el('th'), ...cols.map(c => el('th', { textContent: c })))); cur[key].forEach((row, w) => t.append(el('tr', null, el('th', { textContent: rows[w] }), ...row.map((v, c) => { const i = num(v, def[key][w][c]); inputs.push([key, w, c, i]); return el('td', null, i); })))); return t; };
     const HITS = ['Serang 1', 'Serang 2', 'Serang 3', 'Serang 4'];
     box.append(el('h3', { textContent: 'Jangkauan pukulan senjata dekat (m)' }), grid('melee_range', WEAPONS, HITS));
-    box.append(el('h3', { textContent: 'Knockback: jarak semut terpental (m) — kapten ×0,6, ratu ×0,25; tier Plastik ×0,6' }), grid('melee_kb_m', WEAPONS, HITS));
+    box.append(el('h3', { textContent: 'Knockback: jarak semut terpental (m) — kapten & ratu ×0,6; tier Plastik ×0,6' }), grid('melee_kb_m', WEAPONS, HITS));
     const tt = el('table', { class: 'mt' }, el('tr', null, el('th'), ...TIERS.map(t => el('th', { textContent: t }))));
-    for (const [k, label] of [['tier_mul', 'Pengali tier'], ['combo_gap', 'Jeda antar pukulan combo (dtk)'], ['combo_rec', 'Jeda setelah pukulan ke-4 (dtk)'], ['bow_dmg', 'Damage panah'], ['bow_cd', 'Jeda panah (dtk)'], ['bow_range', 'Jangkauan panah (m)'], ['gun_dmg', 'Damage gatling/peluru'], ['gun_range', 'Jangkauan gatling (m)'], ['gun_spread', 'Radius sebaran gatling (m)'], ['drop_tier_pct', 'Peluang drop senjata saat menang (%)']])
-      tt.append(el('tr', null, el('th', { textContent: label }), ...cur[k].map((v, c) => { const i = num(v, def[k][c]); inputs.push([k, c, null, i]); return el('td', null, i); })));
+    for (const [k, label] of [['tier_mul', 'Pengali tier'], ['combo_gap', 'Jeda antar pukulan combo (dtk)'], ['combo_rec', 'Jeda setelah pukulan ke-4 (dtk)'], ['bow_dmg', 'Damage panah'], ['bow_cd', 'Jeda panah (dtk)'], ['bow_range', 'Jangkauan panah (m)'], ['gun_dmg', 'Damage gatling/peluru'], ['gun_range', 'Jangkauan gatling (m)'], ['gun_spread', 'Radius sebaran gatling (m)'], ['drop_tier_pct', 'Peluang drop senjata saat menang (%)'], ['orb_max_lvl', 'Level orb maksimal yang bisa dipasang', 1]])
+      tt.append(el('tr', null, el('th', { textContent: label }), ...cur[k].map((v, c) => { const i = num(v, def[k][c], label.startsWith('Level orb') ? 1 : undefined); inputs.push([k, c, null, i]); return el('td', null, i); })));
     box.append(el('h3', { textContent: 'Per tier senjata' }), tt);
     const LV = ['+0', '+1', '+2', '+3', '+4', '+5', '+6', '+7'];
     const ot = el('table', { class: 'mt' }, el('tr', null, el('th'), ...LV.map(t => el('th', { textContent: t }))));
@@ -302,6 +302,11 @@ function tuningView(root) {
     for (const [k, label, int] of [['orb_up_cost', 'Biaya (coin)', 1], ['orb_up_ok', 'Sukses (%)'], ['orb_up_both', 'Keduanya pecah (%)'], ['orb_up_one', 'Salah satu pecah (%)']])
       ut.append(el('tr', null, el('th', { textContent: label }), ...cur[k].map((v, c) => { const i = num(v, def[k][c], int); inputs.push([k, c, null, i]); return el('td', null, i); })));
     box.append(el('h3', { textContent: 'Upgrade orb (sisa peluang = gagal biasa, kedua orb utuh)' }), ut);
+    const CB = TIERS.slice(0, 5).map((t, i) => t + '→' + TIERS[i + 1]);
+    const ct = el('table', { class: 'mt' }, el('tr', null, el('th'), ...CB.map(t => el('th', { textContent: t }))));
+    for (const [k, label, int] of [['wcomb_cost', 'Biaya (coin)', 1], ['wcomb_ok', 'Sukses (%)']])
+      ct.append(el('tr', null, el('th', { textContent: label }), ...cur[k].map((v, c) => { const i = num(v, def[k][c], int); inputs.push([k, c, null, i]); return el('td', null, i); })));
+    box.append(el('h3', { textContent: 'Gabung 2 senjata sama → tier berikutnya (gagal: coin hangus, lalu salah satu / keduanya pecah)' }), ct);
     const et = el('table', { class: 'mt' }, el('tr', null, el('th'), ...ENEMY.map(x => el('th', { textContent: x[1] }))));
     for (const [k, label] of [['sol', 'Semut'], ['cap', 'Kapten'], ['boss', 'Ratu']])
       et.append(el('tr', null, el('th', { textContent: label }), ...ENEMY.map(([f]) => { const i = num(cur[k][f], def[k][f]); inputs.push([k, f, null, i, 'obj']); return el('td', null, i); })));

@@ -12,7 +12,7 @@ use tokio::sync::mpsc::{self, error::TrySendError};
 
 use crate::{
     game::sanitize_name,
-    map::{map, BoxKind, MapData, NG},
+    map::{map, BoxKind, MapData, PrizeBox, NG},
     protocol::{self, angle_to_u16, pos_to_i16},
     inventory::{self, OrbFx, WeaponLoad},
     tuning::Tuning,
@@ -181,7 +181,7 @@ fn combo_move(ci: u8, ti: u8, i: usize) -> Move {
 /// Gerakan combo dengan efek orb pemain (jeda lebih cepat, knockback lebih jauh).
 fn hero_move(h: &Hero, i: usize) -> Move {
     let mut m = combo_move(h.ci, h.ti, i);
-    m.d = inventory::faster(&tun(), m.d, h.orb.ms);
+    m.d = h.delay(m.d);
     m.kb *= 1.0 + h.orb.kb / 100.0;
     m
 }
@@ -282,6 +282,8 @@ struct Hero {
     rec_t: f32,
     buf_j: bool,
     dash_t: f32,
+    /// Kebal: selama dash + jeda singkat sesudahnya.
+    immune_t: f32,
     dash_cd: f32,
     dash_hit: HashSet<u16>,
     mus_t: f32,
@@ -317,10 +319,16 @@ struct Hero {
     /// EXP yang didapat di permainan ini dan belum disimpan.
     exp_gain: u32,
     coin_gain: u32,
+    /// Coin yang didapat ronde ini (untuk HUD).
+    coin_round: u32,
     /// Senjata milik akun (dibawa saat masuk) + jumlah barang di tas.
     loadout: Vec<WeaponLoad>,
     inv_n: u32,
     orb: OrbFx,
+    /// Σ (level + 1) orb di senjata yang dipakai (untuk durasi jurus).
+    orb_lv: f32,
+    /// Poin status akun.
+    stats: crate::stats::Stats,
 }
 
 impl Hero {
@@ -331,7 +339,12 @@ impl Hero {
 
     fn mus_mul(&self) -> f32 {
         let buff = if self.dmg_t > 0.0 { 1.05 } else { 1.0 };
-        buff * (1.0 + tun().lv_mus_dmg * (self.level.max(1) - 1) as f32)
+        buff * (1.0 + tun().lv_mus_dmg * (self.level.max(1) - 1) as f32) * (1.0 + self.orb.dmg / 100.0)
+    }
+
+    /// Durasi jurus: dasar + tiap orb di senjata yang dipakai (+0 → 1×, +7 → 8× `musou_orb_t`).
+    fn mus_dur(&self) -> f32 {
+        tun().musou_t + self.orb_lv * tun().musou_orb_t
     }
 
     fn dash_mul(&self) -> f32 {
@@ -348,7 +361,14 @@ impl Hero {
     }
 
     fn max_hp(&self) -> f32 {
-        max_hp_for(self.level)
+        max_hp_for(self.level) + self.stats.hp as f32 * tun().st_hp
+    }
+
+    /// Jeda serangan: dipotong orb (ms) lalu poin kecepatan serang (%), tidak di bawah batas minimal.
+    fn delay(&self, base: f32) -> f32 {
+        let t = tun();
+        let a = 1.0 - self.stats.aspd as f32 * t.st_aspd / 100.0;
+        (inventory::faster(&t, base, self.orb.ms) * a).max(base * t.orb_min_delay_pct / 100.0)
     }
 
     fn anim(&self) -> u8 {
@@ -422,11 +442,14 @@ pub struct Sim {
     dt: f32,
     tick: u32,
     time: f32,
+    coin_flush_t: f32,
     rng: u64,
     heroes: BTreeMap<u16, Hero>,
     enemies: Vec<Enemy>,
     next_enemy: u16,
     prizes: Vec<PrizeState>,
+    /// Posisi kotak ronde ini (diundi dari `map.box_spots`; urutan & jenis = `map.boxes`).
+    boxes: Vec<PrizeBox>,
     taken: Vec<bool>,
     base_init: Vec<u32>,
     base_spawn_t: Vec<f32>,
@@ -483,12 +506,65 @@ impl Sim {
             ended: false,
             exp_bonus_done: false,
             drops: Vec::new(),
+            coin_flush_t: 0.0,
+            boxes: map.boxes.clone(),
             flows: HashMap::new(),
             sep_grid: HashMap::new(),
             pending: Vec::new(),
         };
+        sim.boxes = sim.roll_boxes();
         sim.populate();
         sim
+    }
+
+    /// Undi posisi kotak dari titik calon: jarak antar kotak minimal 15 m (dilonggarkan
+    /// kalau tidak cukup). Jenis & jumlah tetap sama dengan map supaya urutan cocok di browser.
+    fn roll_boxes(&mut self) -> Vec<PrizeBox> {
+        let spots = &self.map.box_spots;
+        let n = self.map.boxes.len();
+        if spots.len() < n {
+            return self.map.boxes.clone();
+        }
+        let mut order: Vec<usize> = (0..spots.len()).collect();
+        for i in (1..order.len()).rev() {
+            let j = ((self.rand() * (i + 1) as f32) as usize).min(i);
+            order.swap(i, j);
+        }
+        for gap in [15.0f32, 12.0, 9.0, 0.0] {
+            let mut pick: Vec<usize> = Vec::with_capacity(n);
+            for &k in &order {
+                let p = spots[k];
+                if pick.iter().all(|&q| (spots[q].x - p.x).hypot(spots[q].z - p.z) >= gap) {
+                    pick.push(k);
+                    if pick.len() == n {
+                        break;
+                    }
+                }
+            }
+            if pick.len() == n {
+                return self
+                    .map
+                    .boxes
+                    .iter()
+                    .zip(pick)
+                    .map(|(b, k)| PrizeBox { x: spots[k].x, z: spots[k].z, kind: b.kind })
+                    .collect();
+            }
+        }
+        self.map.boxes.clone()
+    }
+
+    /// Posisi & status semua kotak, dikirim ke pemain yang masuk / kembali.
+    fn boxes_msg(&self) -> Bytes {
+        let mut b = BytesMut::with_capacity(2 + self.boxes.len() * 5);
+        b.put_u8(protocol::s2c::BOXES);
+        b.put_u8(self.boxes.len() as u8);
+        for (p, st) in self.boxes.iter().zip(&self.prizes) {
+            b.put_i16(pos_to_i16(p.x));
+            b.put_i16(pos_to_i16(p.z));
+            b.put_u8(st.open as u8);
+        }
+        b.freeze()
     }
 
     /// Port `reset()`: SOL_PER_BASE semut + 1 kapten per kastil, SOL_CENTER semut di tengah.
@@ -591,6 +667,7 @@ impl Sim {
         for (&other, h) in &self.heroes {
             let _ = out.try_send(protocol::player_info(other, &h.name));
         }
+        let _ = out.try_send(self.boxes_msg());
         self.pending.push(protocol::player_info(id, &name));
         self.heroes.insert(
             id,
@@ -613,6 +690,7 @@ impl Sim {
                 rec_t: 0.0,
                 buf_j: false,
                 dash_t: 0.0,
+                immune_t: 0.0,
                 dash_cd: 0.0,
                 dash_hit: HashSet::new(),
                 mus_t: 0.0,
@@ -640,9 +718,12 @@ impl Sim {
                 level: 1,
                 exp_gain: 0,
                 coin_gain: 0,
+                coin_round: 0,
                 loadout: Vec::new(),
                 inv_n: 0,
                 orb: OrbFx::default(),
+                orb_lv: 0.0,
+                stats: Default::default(),
             },
         );
     }
@@ -675,6 +756,7 @@ impl Sim {
         for (&other, o) in &self.heroes {
             let _ = out.try_send(protocol::player_info(other, &o.name));
         }
+        let _ = out.try_send(self.boxes_msg());
         if let Some(m) = extra {
             let _ = out.try_send(m);
         }
@@ -701,8 +783,20 @@ impl Sim {
     /// EXP yang belum disimpan: dari satu pemain (`Some(id)`, saat keluar) atau semua pemain.
     /// Saat permainan selesai, bonus menang/kalah ditambahkan sekali.
     /// Barang yang didapat sejak dipanggil terakhir (untuk langsung disimpan).
+    /// Barang dari kotak + coin dari kill, disimpan selama ronde berjalan
+    /// (coin dikumpulkan maks tiap 1 detik supaya DB tidak ditulis tiap tick).
     pub fn take_drops(&mut self) -> Vec<Reward> {
-        std::mem::take(&mut self.drops)
+        let mut out = std::mem::take(&mut self.drops);
+        if self.time - self.coin_flush_t >= 1.0 {
+            self.coin_flush_t = self.time;
+            for h in self.heroes.values_mut() {
+                if let (Some(a), c @ 1..) = (h.account, h.coin_gain) {
+                    h.coin_gain = 0;
+                    out.push(Reward::Exp((a, 0, c)));
+                }
+            }
+        }
+        out
     }
 
     pub fn take_exp(&mut self, only: Option<u16>) -> Vec<Reward> {
@@ -763,6 +857,17 @@ impl Sim {
         }
     }
 
+    /// Poin status akun (dibawa saat masuk).
+    pub fn set_stats(&mut self, id: u16, stats: crate::stats::Stats) {
+        if let Some(h) = self.heroes.get_mut(&id) {
+            let full = h.hp >= h.max_hp();
+            h.stats = stats;
+            if full {
+                h.hp = h.max_hp();
+            }
+        }
+    }
+
     /// Pilih senjata dari tas (id barang); senjata yang tidak dimiliki diabaikan.
     pub fn select_weapon(&mut self, id: u16, item: i64) {
         let Some(h) = self.heroes.get_mut(&id) else {
@@ -777,6 +882,7 @@ impl Sim {
         h.ci = w.ci.min(5);
         h.ti = w.ti.min(5);
         h.orb = inventory::fx(&tun(), w.ci, &w.orbs);
+        h.orb_lv = w.orbs.iter().map(|&(_, lv)| lv as f32 + 1.0).sum();
     }
 
     pub fn leave(&mut self, id: u16) {
@@ -849,7 +955,7 @@ impl Sim {
         for e in self.enemies.iter_mut().filter(|e| !e.dead) {
             let r = stats(e.kind).rad;
             self.map.solid(&mut e.x, &mut e.z, r);
-            box_solid(self.map, &self.prizes, &mut e.x, &mut e.z, r);
+            box_solid(&self.boxes, &self.prizes, &mut e.x, &mut e.z, r);
         }
         self.check_end(dt);
 
@@ -882,8 +988,10 @@ impl Sim {
         let pressed = |b: u8| presses & b != 0;
 
         h.dash_cd -= dt;
+        h.immune_t -= dt;
         if pressed(press::DASH) && h.dash_cd <= 0.0 && h.mus_t <= 0.0 {
             h.dash_t = 0.24;
+            h.immune_t = 0.24 + tun().dash_grace;
             h.dash_hit.clear();
             h.dash_cd = tun().dash_cd;
             h.combo = -1;
@@ -894,7 +1002,7 @@ impl Sim {
             }
         }
         if pressed(press::MUSOU) && h.musou >= 100.0 && h.mus_t <= 0.0 {
-            h.mus_t = 2.0;
+            h.mus_t = h.mus_dur();
             h.mus_tick = 0.0;
             h.musou = 0.0;
             h.combo = -1;
@@ -956,7 +1064,7 @@ impl Sim {
         } else if h.fire_t > 0.0 {
             sp = if h.ci == GUN { 4.5 } else { 2.0 };
         }
-        sp *= 1.0 + h.orb.spd / 100.0;
+        sp *= 1.0 + h.orb.spd / 100.0 + h.stats.spd as f32 * tun().st_spd / 100.0;
         if moving && sp > 0.0 {
             h.x += mx * sp * dt;
             h.z += mz * sp * dt;
@@ -980,7 +1088,7 @@ impl Sim {
                 h.hit_n += 1;
                 self.strike(h, &c);
             }
-            if h.atk_t <= 0.0 && (h.combo == 3 || h.atk_t <= -inventory::faster(&tun(), tun().combo_gap[h.ti as usize], h.orb.ms)) {
+            if h.atk_t <= 0.0 && (h.combo == 3 || h.atk_t <= -h.delay(tun().combo_gap[h.ti as usize])) {
                 if h.queued && h.combo < 3 {
                     h.combo += 1;
                     h.atk_t = hero_move(h, h.combo as usize).d;
@@ -988,7 +1096,7 @@ impl Sim {
                     h.queued = false;
                 } else {
                     if h.combo == 3 {
-                        h.rec_t = inventory::faster(&tun(), tun().combo_rec[h.ti as usize], h.orb.ms);
+                        h.rec_t = h.delay(tun().combo_rec[h.ti as usize]);
                     }
                     h.combo = -1;
                 }
@@ -999,22 +1107,27 @@ impl Sim {
             h.mus_t -= dt;
             h.mus_tick -= dt;
             if h.mus_tick <= 0.0 {
-                h.mus_tick += 0.18;
+                h.mus_tick += h.delay(tun().musou_tick);
                 h.mus_tick = h.mus_tick.max(0.0);
                 for i in 0..self.enemies.len() {
                     let e = &self.enemies[i];
                     let (dx, dz) = (e.x - h.x, e.z - h.z);
                     let d = nz(dx.hypot(dz));
                     if d < tun().musou_radius {
-                        // Jurus ikut skala tier (pengali sama untuk semua senjata; Kayu = 45 / ratu 30).
+                        // Damage jurus milik karakter; ratu mengurangi sendiri (kebal jurus %).
                         let tier = tun().tier_mul[(h.ti as usize).min(5)];
-                        let dmg =
-                            if e.kind == Kind::Boss { tun().musou_dmg_boss } else { tun().musou_dmg } * tier * h.mus_mul();
-                        self.hurt(i, h, dmg, dx / d, dz / d, 9.0, 6.0, false);
+                        let res = if e.kind == Kind::Boss { 1.0 - tun().boss_musou_res / 100.0 } else { 1.0 };
+                        let dmg = tun().musou_dmg * tier * h.mus_mul() * res;
+                        self.hurt(i, h, dmg, dx / d, dz / d, 9.0 * (1.0 + h.orb.kb / 100.0), 6.0, false);
+                        if h.orb.slow > 0.0 {
+                            let e = &mut self.enemies[i];
+                            e.slow_t = tun().ranged_slow_t;
+                            e.slow_pct = h.orb.slow.min(100.0);
+                        }
                     }
                 }
                 for b in 0..self.prizes.len() {
-                    let p = self.map.boxes[b];
+                    let p = self.boxes[b];
                     if (p.x - h.x).hypot(p.z - h.z) < tun().musou_radius {
                         self.hit_box(b, h);
                     }
@@ -1025,7 +1138,7 @@ impl Sim {
         h.x = h.x.clamp(-WORLD_LIMIT, WORLD_LIMIT);
         h.z = h.z.clamp(-WORLD_LIMIT, WORLD_LIMIT);
         self.map.solid(&mut h.x, &mut h.z, HERO_RAD);
-        box_solid(self.map, &self.prizes, &mut h.x, &mut h.z, HERO_RAD);
+        box_solid(&self.boxes, &self.prizes, &mut h.x, &mut h.z, HERO_RAD);
         h.dmg_t -= dt;
         h.def_t -= dt;
     }
@@ -1042,9 +1155,10 @@ impl Sim {
             let d = nz(dx.hypot(dz));
             d < c.r + rad && (circle || d < 1.3 || (dx * fx + dz * fz) / d > sp)
         };
+        let (hx, hz) = (h.x, h.z);
         for i in 0..self.enemies.len() {
             let e = &self.enemies[i];
-            if e.dead || !inside(e.x, e.z, stats(e.kind).rad) {
+            if e.dead || !inside(e.x, e.z, stats(e.kind).rad) || self.map.wall_between(hx, hz, e.x, e.z) {
                 continue;
             }
             let (dx, dz) = (e.x - cx, e.z - cz);
@@ -1052,8 +1166,8 @@ impl Sim {
             self.hurt(i, h, c.dmg * h.dmg_mul(), dx / d, dz / d, c.kb, c.up, false);
         }
         for b in 0..self.prizes.len() {
-            let p = self.map.boxes[b];
-            if !self.prizes[b].open && inside(p.x, p.z, 0.9) {
+            let p = self.boxes[b];
+            if !self.prizes[b].open && inside(p.x, p.z, 0.9) && !self.map.wall_between(hx, hz, p.x, p.z) {
                 self.hit_box(b, h);
             }
         }
@@ -1073,7 +1187,7 @@ impl Sim {
                 .iter()
                 .filter(|e| !e.dead)
                 .map(|e| ((e.x - h.x).hypot(e.z - h.z), e.x, e.z))
-                .filter(|(d, ..)| *d < range)
+                .filter(|(d, ex, ez)| *d < range && !self.map.wall_between(h.x, h.z, *ex, *ez))
                 .min_by(|a, b| a.0.total_cmp(&b.0));
             if let Some((d, ex, ez)) = nearest {
                 let d = nz(d);
@@ -1085,14 +1199,14 @@ impl Sim {
             if h.sh_cd > 0.0 {
                 return;
             }
-            h.sh_cd = inventory::faster(&tun(), tun().bow_cd[ti], h.orb.ms);
+            h.sh_cd = h.delay(tun().bow_cd[ti]);
             h.fire_t = 0.3;
             h.shots = h.shots.wrapping_add(1);
             self.area_hit(h, tun().bow_dmg[ti], tun().bow_range[ti], BOW_W[ti], 0.0, 5.0);
         } else {
             h.fire_t = 0.15;
             h.gun_t -= dt * h.spd_mul();
-            let gun_tk = inventory::faster(&tun(), 1.0 / tun().gun_rate, h.orb.ms);
+            let gun_tk = h.delay(1.0 / tun().gun_rate);
             if h.gun_t < -gun_tk {
                 h.gun_t = 0.0;
             }
@@ -1119,13 +1233,13 @@ impl Sim {
         let dmg = dmg * h.dmg_mul();
         for i in 0..self.enemies.len() {
             let e = &self.enemies[i];
-            if !e.dead && in_area(e.x, e.z, stats(e.kind).rad) {
+            if !e.dead && in_area(e.x, e.z, stats(e.kind).rad) && !self.map.wall_between(px, pz, e.x, e.z) {
                 self.hurt(i, h, dmg, fx, fz, kb, 0.0, true);
             }
         }
         for b in 0..self.prizes.len() {
-            let p = self.map.boxes[b];
-            if !self.prizes[b].open && in_area(p.x, p.z, 0.9) {
+            let p = self.boxes[b];
+            if !self.prizes[b].open && in_area(p.x, p.z, 0.9) && !self.map.wall_between(px, pz, p.x, p.z) {
                 self.hit_box(b, h);
             }
         }
@@ -1149,21 +1263,20 @@ impl Sim {
             return false;
         }
         // Hanya damage yang benar-benar masuk (tanpa sisa melebihi HP) yang mengisi musou.
+        // Poin Damage: tambahan flat tiap serangan.
+        let dmg = dmg + by.stats.dmg as f32 * tun().st_dmg;
         let applied = dmg.min(e.hp.max(0.0));
         e.hp -= dmg;
         e.hit_t = 0.12;
-        let res = match e.kind {
-            Kind::Boss => 0.25,
-            Kind::Cap => 0.6,
-            Kind::Sol => 1.0,
-        };
+        // Ratu sama dengan kapten: terpental 60%.
+        let res = if e.kind == Kind::Sol { 1.0 } else { 0.6 };
         if ranged {
             e.slow_t = tun().ranged_slow_t;
             e.slow_pct = (tun().ranged_slow_pct + by.orb.slow).min(100.0);
         } else {
             e.vx = nx * kb * res * 0.5;
             e.vz = nz_ * kb * res * 0.5;
-            if up > 0.0 && e.kind != Kind::Boss {
+            if up > 0.0 {
                 e.vy = up * res;
             }
             e.stun = if e.kind == Kind::Boss { tun().hit_stun_boss } else { tun().hit_stun };
@@ -1190,11 +1303,16 @@ impl Sim {
             Kind::Cap => tun().exp_cap,
             Kind::Boss => tun().exp_boss,
         };
-        by.coin_gain += match kind {
+        let c = match kind {
             Kind::Sol => tun().coin_sol,
             Kind::Cap => tun().coin_cap,
             Kind::Boss => tun().coin_boss,
         };
+        by.coin_gain += c;
+        by.coin_round += c;
+        if c > 0 {
+            self.pending.push(protocol::coin_msg(by.id, by.coin_round));
+        }
         if let Some(b) = base {
             self.take_base(b);
         }
@@ -1250,7 +1368,7 @@ impl Sim {
             return;
         }
         p.open = true;
-        let result = if self.map.boxes[b].kind == BoxKind::Heal {
+        let result = if self.boxes[b].kind == BoxKind::Heal {
             h.hp = (h.hp + h.max_hp() * tun().heal_box).min(h.max_hp());
             prize::HEAL20
         } else {
@@ -1622,11 +1740,13 @@ impl Sim {
         let Some(h) = self.heroes.get_mut(&id) else {
             return;
         };
-        if h.dash_t > 0.0 || h.mus_t > 0.0 || h.dead {
+        if h.dash_t > 0.0 || h.immune_t > 0.0 || h.mus_t > 0.0 || h.dead {
             return;
         }
         let def: f32 = if h.def_t > 0.0 { 0.1 } else { 0.0 } + h.orb.def / 100.0;
-        h.hp -= dmg * (1.0 - def.min(0.9));
+        // Poin Defense mengurangi flat, tapi minimal `min_dmg_taken` tetap masuk.
+        let d = dmg * (1.0 - def.min(0.9));
+        h.hp -= (d - h.stats.def as f32 * tun().st_def).max(tun().min_dmg_taken.min(d));
         let rate = if by == Kind::Sol { tun().musou_hurt_sol } else { tun().musou_hurt_big };
         h.musou = (h.musou + dmg * rate / 100.0).min(100.0);
         if h.hp <= 0.0 {
@@ -1849,8 +1969,8 @@ fn nz(d: f32) -> f32 {
 }
 
 /// Port `boxSolid()`: kotak hadiah yang belum terbuka ikut menghalangi.
-fn box_solid(map: &MapData, prizes: &[PrizeState], x: &mut f32, z: &mut f32, rad: f32) {
-    for (b, p) in map.boxes.iter().zip(prizes) {
+fn box_solid(boxes: &[PrizeBox], prizes: &[PrizeState], x: &mut f32, z: &mut f32, rad: f32) {
+    for (b, p) in boxes.iter().zip(prizes) {
         if p.open {
             continue;
         }
@@ -2045,7 +2165,8 @@ mod tests {
             &first[..3],
             &[s2c::WELCOME, s2c::PLAYER_INFO, s2c::PLAYER_INFO]
         );
-        assert_eq!(first[3], s2c::GAME_START);
+        assert_eq!(first[3], s2c::BOXES, "posisi kotak dikirim ulang");
+        assert_eq!(first[4], s2c::GAME_START);
         assert_eq!(s.heroes[&1].hp, 640.0, "HP tetap");
         assert!(!s.heroes[&1].away);
         frame(&mut s);
@@ -2233,15 +2354,16 @@ mod tests {
         );
         let dealt = 1000.0 - s.enemies[0].hp;
         assert!(
-            (dealt - 20.0).abs() < 0.01,
-            "tombak kayu tusukan pertama = 20, dapat {dealt}"
+            (dealt - 22.0).abs() < 0.01,
+            "tombak kayu tusukan pertama = 20 × 1,1, dapat {dealt}"
         );
     }
 
     #[test]
     fn weapon_tier_scales_damage() {
-        assert_eq!(combo_move(0, 1, 0).dmg, 20.0);
-        assert!((combo_move(0, 5, 0).dmg - 42.0).abs() < 1e-4);
+        assert!((combo_move(0, 1, 0).dmg - 22.0).abs() < 1e-4);
+        assert!((combo_move(0, 5, 0).dmg - 40.0).abs() < 1e-4);
+        assert!((combo_move(0, 0, 0).dmg - 20.0).abs() < 1e-4, "plastik ×1");
         assert!(
             (combo_move(0, 0, 0).d - 0.22).abs() < 1e-6,
             "plastik lebih lambat"
@@ -2363,15 +2485,9 @@ mod tests {
 
     #[test]
     fn musou_damage_scales_with_tier_same_for_every_weapon() {
-        assert!((musou_pulse(0, 1) - 45.0).abs() < 0.01, "Kayu = 45");
-        assert!(
-            (musou_pulse(0, 5) - 45.0 * 2.1).abs() < 0.01,
-            "Kristal = 94,5"
-        );
-        assert!(
-            (musou_pulse(0, 0) - 45.0 * 0.7).abs() < 0.01,
-            "Plastik = 31,5"
-        );
+        assert!((musou_pulse(0, 1) - 45.0 * 1.1).abs() < 0.01, "Kayu = 49,5");
+        assert!((musou_pulse(0, 5) - 90.0).abs() < 0.01, "Kristal = 90");
+        assert!((musou_pulse(0, 0) - 45.0).abs() < 0.01, "Plastik = 45");
         for ci in 1..6 {
             assert!(
                 (musou_pulse(ci, 3) - musou_pulse(0, 3)).abs() < 0.01,
@@ -2467,7 +2583,7 @@ mod tests {
     fn box_prizes_follow_weights_and_orb_types_are_even() {
         let (mut s, _) = sim_with(1);
         s.set_account(1, 7, 0);
-        let qi = (0..s.map.boxes.len()).find(|&b| s.map.boxes[b].kind != BoxKind::Heal).unwrap();
+        let qi = (0..s.boxes.len()).find(|&b| s.boxes[b].kind != BoxKind::Heal).unwrap();
         let mut res = [0u32; 5];
         let mut types = [0u32; 7];
         for _ in 0..14_000 {
@@ -2587,6 +2703,129 @@ mod tests {
     }
 
     #[test]
+    fn boxes_are_random_each_round_and_spread_out() {
+        let a = Sim::new(30, 1).boxes;
+        let b = Sim::new(30, 2).boxes;
+        assert_eq!(a.len(), 15);
+        assert!(a.iter().zip(&b).any(|(p, q)| p.x != q.x || p.z != q.z), "ronde beda → posisi beda");
+        let m = map();
+        for (p, o) in a.iter().zip(&m.boxes) {
+            assert_eq!(p.kind, o.kind, "jenis & urutan sama dengan map");
+            assert!(m.box_spots.iter().any(|s| s.x == p.x && s.z == p.z), "dari titik calon");
+        }
+        for i in 0..a.len() {
+            for j in 0..i {
+                assert!((a[i].x - a[j].x).hypot(a[i].z - a[j].z) >= 15.0, "jarak antar kotak ≥ 15 m");
+            }
+        }
+        let s = Sim::new(30, 1);
+        let msg = s.boxes_msg();
+        assert_eq!((msg[0], msg[1] as usize, msg.len()), (s2c::BOXES, 15, 2 + 15 * 5));
+    }
+
+    #[test]
+    fn musou_uses_orbs_and_boss_resists() {
+        use crate::inventory::{WeaponLoad, AZURE, CRIMSON};
+        let (mut s, _) = sim_with(1);
+        s.set_account(1, 7, 0);
+        // dua orb +7 → durasi +1,6 dtk
+        s.set_loadout(1, vec![WeaponLoad { id: 5, ci: 0, ti: 0, orbs: vec![(CRIMSON, 7), (AZURE, 7)] }], 2);
+        let h = &s.heroes[&1];
+        assert!((h.mus_dur() - 3.6).abs() < 1e-4, "{}", h.mus_dur());
+        assert!((h.mus_mul() - (1.0 + tun().orb_crimson[7] / 100.0)).abs() < 1e-4, "crimson ikut jurus");
+        // ratu kebal jurus 15%
+        let (mut s, _) = sim_with(1);
+        s.enemies.clear();
+        let id = s.spawn(Kind::Boss, 100.0, 103.0, (100.0, 103.0));
+        let e = s.enemy_mut(id);
+        (e.hp, e.stun) = (1e6, 1.0);
+        s.set_weapon(1, 0, 0);
+        let h = s.heroes.get_mut(&1).unwrap();
+        (h.x, h.z, h.musou) = (100.0, 100.0, 100.0);
+        s.control(1, 1, 0, 0, false, press::MUSOU);
+        s.step();
+        assert!((1e6 - s.enemies[0].hp - 45.0 * 0.85).abs() < 0.01);
+        // jeda 0,1 dtk: ±20 denyut dalam 2 dtk
+        let hits = (2.0 / tun().musou_tick).round();
+        assert_eq!(hits, 20.0);
+    }
+
+    #[test]
+    fn stat_points_apply() {
+        use crate::stats::Stats;
+        let (mut s, _) = sim_with(1);
+        let hp0 = s.heroes[&1].max_hp();
+        s.set_stats(1, Stats { hp: 3, dmg: 5, def: 4, spd: 10, aspd: 50 });
+        let h = &s.heroes[&1];
+        assert_eq!(h.max_hp(), hp0 + 300.0, "HP +100/poin");
+        assert_eq!(h.hp, h.max_hp(), "HP penuh ikut naik");
+        assert!((h.delay(1.0) - 0.9).abs() < 1e-5, "50 poin × 0,2% = jeda −10%");
+        // defense 4 poin = −8: semut 6 → minimal 2, kapten 30 → 22
+        let hp = s.heroes[&1].hp;
+        s.hurt_hero(1, 6.0, Kind::Sol);
+        assert!((hp - s.heroes[&1].hp - 2.0).abs() < 1e-4);
+        let hp = s.heroes[&1].hp;
+        s.hurt_hero(1, 30.0, Kind::Cap);
+        assert!((hp - s.heroes[&1].hp - 22.0).abs() < 1e-4);
+        // damage 5 poin = +10 per pukulan
+        s.enemies.clear();
+        s.spawn(Kind::Sol, 0.0, 0.0, (0.0, 0.0));
+        s.enemies[0].hp = 1000.0;
+        let mut by = s.heroes.remove(&1).unwrap();
+        s.hurt(0, &mut by, 20.0, 1.0, 0.0, 0.0, 0.0, false);
+        s.heroes.insert(1, by);
+        assert!((1000.0 - s.enemies[0].hp - 30.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn dash_gives_immunity_plus_grace() {
+        let (mut s, _) = sim_with(1);
+        s.enemies.clear();
+        s.heroes.get_mut(&1).unwrap().dash_cd = 0.0;
+        s.control(1, 1, 0, 0, false, press::DASH);
+        s.step();
+        let hp0 = s.heroes[&1].hp;
+        s.hurt_hero(1, 50.0, Kind::Cap);
+        assert_eq!(s.heroes[&1].hp, hp0, "kebal saat dash");
+        // sesudah dash selesai, masih kebal selama dash_grace
+        while s.heroes[&1].dash_t > 0.0 {
+            s.step();
+        }
+        s.hurt_hero(1, 50.0, Kind::Cap);
+        assert_eq!(s.heroes[&1].hp, hp0, "kebal sesaat setelah dash");
+        for _ in 0..30 {
+            s.step();
+        }
+        s.hurt_hero(1, 50.0, Kind::Cap);
+        assert!(s.heroes[&1].hp < hp0, "kebal habis");
+    }
+
+    #[test]
+    fn hits_do_not_pass_through_walls() {
+        // (hero x, enemy x, kena?) — dinding timur kastil (48,0) di x=55,3..56,7
+        for (hx, ex, hit) in [(57.4, 54.9, false), (53.0, 50.5, true)] {
+            for ci in [0u8, 4u8] {
+                let (mut s, _) = sim_with(1);
+                s.enemies.clear();
+                s.spawn(Kind::Sol, ex, 5.0, (ex, 5.0));
+                let hp0 = s.enemies[0].hp;
+                let mut h = s.heroes.remove(&1).unwrap();
+                (h.x, h.z, h.ci, h.ti) = (hx, 5.0, ci, 1);
+                (h.fx, h.fz) = (-1.0, 0.0);
+                if ci == 0 {
+                    let m = combo_move(0, 1, 0);
+                    s.strike(&mut h, &m);
+                } else {
+                    h.sh_cd = 0.0;
+                    s.fire(&mut h, 0.033, false);
+                }
+                s.heroes.insert(1, h);
+                assert_eq!(s.enemies[0].hp < hp0, hit, "ci={ci} hero x={hx} musuh x={ex}");
+            }
+        }
+    }
+
+    #[test]
     fn kills_give_coins() {
         let (mut s, _) = sim_with(1);
         s.set_account(1, 7, 0);
@@ -2602,6 +2841,19 @@ mod tests {
             s.heroes.insert(1, by);
         }
         assert_eq!(s.heroes[&1].coin_gain, 290);
+        assert_eq!(s.heroes[&1].coin_round, 290);
+        // pesan HUD coin dikirim tiap kill, angka terakhir = total ronde
+        let last = s.pending.iter().rev().find(|m| m[0] == protocol::s2c::COIN).expect("ada pesan coin");
+        assert_eq!(u32::from_be_bytes([last[3], last[4], last[5], last[6]]), 290);
+        // disimpan selama ronde (bukan menunggu akhir), maks 1x per detik
+        s.coin_flush_t = s.time - 1.0;
+        let r = s.take_drops();
+        assert!(r.contains(&Reward::Exp((7, 0, 290))), "{r:?}");
+        assert_eq!(s.heroes[&1].coin_gain, 0);
+        assert!(s.take_drops().is_empty(), "belum 1 detik");
+        // akhir ronde tidak menyimpan coin dua kali
+        s.force_end_for_test();
+        assert!(!s.take_exp(None).iter().any(|x| matches!(x, Reward::Exp((_, _, c)) if *c > 0)));
     }
 
     #[test]

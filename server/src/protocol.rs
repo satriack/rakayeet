@@ -53,6 +53,9 @@ pub mod s2c {
     pub const MINIMAP: u8 = 0x8D;
     pub const DROP: u8 = 0x8E;
     pub const ERROR: u8 = 0x8F;
+    pub const COIN: u8 = 0x90;
+    /// `[0x91, n u8, (x i16, z i16, terbuka u8)×n]` — posisi kotak ronde ini.
+    pub const BOXES: u8 = 0x91;
 }
 
 /// Kode di pesan ERROR.
@@ -380,6 +383,15 @@ pub fn drop_msg(hero: u16, kind: u8, sub: u8, lvl: u8, full: bool) -> Bytes {
     b.put_u8(sub);
     b.put_u8(lvl);
     b.put_u8(full as u8);
+    b.freeze()
+}
+
+/// `[0x90, hero u16, coin ronde ini u32]` — dihitung server dari kill.
+pub fn coin_msg(hero: u16, round: u32) -> Bytes {
+    let mut b = BytesMut::with_capacity(7);
+    b.put_u8(s2c::COIN);
+    b.put_u16(hero);
+    b.put_u32(round);
     b.freeze()
 }
 

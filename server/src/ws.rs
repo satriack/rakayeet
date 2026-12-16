@@ -180,14 +180,18 @@ pub async fn ws_handler(
             Some(t) => match acc.user_for_token(&t).await {
                 Some(u) if u.banned() => Err(err::BANNED),
                 Some(u) => {
-                    let (loadout, inv_n) = match acc.pg() {
-                        Some(db) => crate::inventory::loadout(db, u.id).await.unwrap_or_else(|e| {
-                            tracing::warn!(error = %e, "gagal memuat tas");
-                            (Vec::new(), 0)
-                        }),
-                        None => (Vec::new(), 0),
+                    let (loadout, inv_n, stats) = match acc.pg() {
+                        Some(db) => {
+                            let (l, n) = crate::inventory::loadout(db, u.id).await.unwrap_or_else(|e| {
+                                tracing::warn!(error = %e, "gagal memuat tas");
+                                (Vec::new(), 0)
+                            });
+                            let s = crate::stats::load(db, u.id).await.unwrap_or_default();
+                            (l, n, s)
+                        }
+                        None => (Vec::new(), 0, Default::default()),
                     };
-                    Ok(Some((u.username, crate::lobby::JoinAccount { id: u.id, exp: u.exp, loadout, inv_n })))
+                    Ok(Some((u.username, crate::lobby::JoinAccount { id: u.id, exp: u.exp, loadout, inv_n, stats })))
                 }
                 None => Err(err::UNAUTHORIZED),
             },

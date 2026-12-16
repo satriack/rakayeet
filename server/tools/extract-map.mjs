@@ -19,7 +19,7 @@ const page = await browser.newPage();
 await page.goto(pathToFileURL(join(root, 'rakayeet.html')).href + '?debug');
 await page.waitForFunction(() => window.RK, null, { timeout: 30000 });
 const out = await page.evaluate(() => {
-  const { COLG, BOXES, BASES, BOSSP } = RK();
+  const { COLG, BOXES, BASES, BOSSP, boxPool } = RK();
   const seen = new Set(), colliders = [];
   for (const list of COLG.values()) for (const c of list) {
     if (seen.has(c)) continue;
@@ -29,10 +29,11 @@ const out = await page.evaluate(() => {
   return {
     colliders,
     boxes: BOXES.map(b => ({ x: b.x, z: b.z, kind: b.kind })),
+    box_spots: boxPool(),
     bases: BASES.map(b => ({ x: b.x, z: b.z })),
     boss: { x: BOSSP.x, z: BOSSP.z },
   };
 });
 await browser.close();
 writeFileSync(join(root, 'server', 'map.json'), JSON.stringify(out));
-console.log(`map.json: ${out.colliders.length} rintangan, ${out.boxes.length} kotak, ${out.bases.length} kastil`);
+console.log(`map.json: ${out.colliders.length} rintangan, ${out.boxes.length} kotak, ${out.box_spots.length} titik calon kotak, ${out.bases.length} kastil`);

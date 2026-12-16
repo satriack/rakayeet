@@ -40,6 +40,7 @@ pub struct JoinAccount {
     pub exp: u64,
     pub loadout: Vec<crate::inventory::WeaponLoad>,
     pub inv_n: u32,
+    pub stats: crate::stats::Stats,
 }
 
 pub enum Cmd {
@@ -156,6 +157,7 @@ impl Lobby {
                     if let Some(room) = self.player_room.get(id).and_then(|r| self.rooms.get_mut(r)) {
                         room.world.set_account(*id, a.id, a.exp);
                         room.world.set_loadout(*id, a.loadout, a.inv_n);
+                        room.world.set_stats(*id, a.stats);
                     }
                 }
                 let _ = reply.send(r);

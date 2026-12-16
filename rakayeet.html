@@ -41,7 +41,7 @@ input,textarea,select{touch-action:manipulation}
 #mapw{top:12px;right:12px;border:2px solid var(--gold);border-radius:6px;background:var(--lac);width:118px;height:118px}
 #mini{width:100%;height:100%;display:block}
 #obj{top:12px;left:50%;transform:translateX(-50%);text-align:center;font-weight:700;font-size:14px;text-shadow:0 2px 4px #000;max-width:40vw}
-#ko{bottom:22px;left:50%;transform:translateX(-50%);font:900 44px 'Fredoka',Rubik,sans-serif;color:#fff;text-shadow:0 3px 0 var(--ver),0 6px 10px #000;white-space:nowrap}
+#coinH{font:800 15px Rubik;color:#ffd23f;margin-top:4px}#coinH:empty{display:none}#ko{bottom:22px;left:50%;transform:translateX(-50%);font:900 44px 'Fredoka',Rubik,sans-serif;color:#fff;text-shadow:0 3px 0 var(--ver),0 6px 10px #000;white-space:nowrap}
 #ko small{font-size:20px;color:var(--gold)}
 #hits{top:42%;right:18px;font:900 46px/1 'Fredoka',Rubik,sans-serif;color:#fff;text-shadow:0 3px 0 var(--ver),0 0 14px #000;text-align:right;opacity:0;transition:opacity .25s}
 #hits small{display:block;font-size:18px;color:var(--gold)}
@@ -79,12 +79,32 @@ button.go:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .cell .ci{font-size:30px;line-height:1}.cell .oi{width:38px;height:38px;display:block}.cell .oi svg{width:100%;height:100%}
 .cell .cb{position:absolute;right:3px;bottom:2px;font:800 11px Rubik;background:#000a;border-radius:6px;padding:1px 4px}
 .cell .cn{position:absolute;left:4px;top:2px;font:800 11px Rubik;color:#ffd23f}
-.cell .cd{position:absolute;left:4px;bottom:4px;display:flex;gap:2px}.cell .cd i{width:8px;height:8px;border-radius:50%;display:block}
+.cell .cd{position:absolute;right:4px;top:4px;display:flex;gap:2px}.cell .cd i{width:8px;height:8px;border-radius:50%;display:block}
 .st .sh{font:800 15px Rubik;margin-bottom:4px}.st .sr{font:600 13px Rubik;margin:2px 0}.st .sr b{font-weight:800;font-size:13px}.up{color:#5be37a;font-weight:800}
 .det{margin-top:12px;padding:10px 12px;border-radius:10px;background:#ffffff10;min-height:48px}.det b{font-size:16px}.slots{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
 .orb .oi{width:18px;height:18px;display:inline-block}.orb .oi svg{width:100%;height:100%;display:block}
 @media (orientation:landscape) and (max-height:520px){#bagC{max-width:96vw;width:96vw;max-height:94vh;padding:10px 12px}#bagC h2{font-size:18px;margin:0}
- .bbody{display:grid;grid-template-columns:1fr minmax(240px,38%);gap:12px;align-items:start}.bbody .det{margin-top:0;position:sticky;top:0;max-height:74vh;overflow:auto}.grid{grid-template-columns:repeat(auto-fill,minmax(54px,1fr))}.cell .ci{font-size:24px}.cell .oi{width:28px;height:28px}}
+ .bbody .det{max-height:74vh}.fbox,.fgo{min-height:70px}.fbox .ci svg{width:34px;height:34px}.grid{grid-template-columns:repeat(auto-fill,minmax(54px,1fr))}.cell .ci{font-size:24px}.cell .oi{width:28px;height:28px}}
+#bagC.wide{max-width:min(980px,96vw);width:min(980px,96vw)}
+.bbody{display:grid;grid-template-columns:1fr minmax(260px,40%);gap:14px;align-items:start}.bbody .det{margin-top:0;position:sticky;top:0;max-height:76vh;overflow:auto;display:flex;flex-direction:column}
+.forge{display:grid;grid-template-columns:1fr 92px 1fr;gap:8px;align-items:stretch}
+.fbox,.fgo{border-radius:12px;border:2px dashed #ffffff40;background:#ffffff0a;color:var(--ink);min-height:92px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer;padding:6px;font:700 12px Rubik}
+.fbox .ci svg{width:44px;height:44px}.fgo{border-style:solid;border-color:#ffd23f88;background:#ffd23f18}.fgo:disabled{opacity:.45;cursor:default;border-color:#ffffff30;background:#ffffff08}
+.fgo .fh{font-size:28px}.fgo .fc{font:800 12px Rubik;color:#ffd23f}.fl{text-align:center}
+.finfo{margin:8px 0 2px;min-height:20px}.fres{font:800 17px Rubik;margin-bottom:4px;animation:fpop .5s}.fres.r-ok{color:#5be37a}.fres.r-break_one,.fres.r-break_both{color:#ff6b5b}.fres.r-fail{color:#ffd23f}
+.fgo.r-ok{animation:fglow .8s}.fgo.r-break_one,.fgo.r-break_both{animation:fshake .45s}
+@keyframes fpop{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.12)}100%{transform:scale(1);opacity:1}}
+@keyframes fglow{0%{box-shadow:0 0 0 0 #5be37a}50%{box-shadow:0 0 22px 8px #5be37a}100%{box-shadow:0 0 0 0 #5be37a00}}
+@keyframes fshake{0%,100%{transform:none}20%{transform:translateX(-6px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(4px)}}
+.fwarn{color:#ffb347;font:700 12px Rubik;margin:4px 0}.cell.inf{box-shadow:inset 0 0 0 3px #ffd23faa}
+.dh{display:flex;gap:10px;align-items:center;margin-bottom:8px}.dh .big svg{width:64px;height:64px}.dh .big{width:64px;height:64px;border:2px dashed #ffffff40;border-radius:10px;display:flex;align-items:center;justify-content:center}
+.det .st .sh{display:none}.tgl{display:inline-flex;align-items:center;gap:8px;font:800 14px Rubik;cursor:pointer;margin-bottom:8px;user-select:none}.tgl input{display:none}.tgl .sw{width:38px;height:22px;border-radius:11px;background:#ffffff30;position:relative;transition:.2s}.tgl .sw:after{content:'';position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:.2s}.tgl input:checked+.sw{background:#ffd23f}.tgl input:checked+.sw:after{left:19px}
+.stg{display:grid;gap:6px;margin:4px 0 8px}.sk{display:grid;grid-template-columns:130px 60px 1fr auto;align-items:center;gap:8px;font:700 14px Rubik}.sk .pm{display:flex;gap:4px}.sk .pm .ib{margin:0;min-width:34px;padding:4px 8px}.ib.ok{background:#ffd23f;color:#1d1612;border-color:#ffd23f}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:auto;padding-top:10px}.acts .ib{margin:0}
+@media (max-width:640px) and (orientation:portrait){.bbody{grid-template-columns:1fr}}
+#ask{position:fixed;inset:0;z-index:60;background:#0008;display:flex;align-items:center;justify-content:center}
+#ask .box{background:#1d1612;border:2px solid #ffd23f88;border-radius:14px;padding:18px 22px;min-width:260px;max-width:90vw;text-align:center;font:700 16px Rubik;color:var(--ink);animation:fpop .25s}
+#ask .t{font:800 19px Rubik;margin-bottom:6px}#ask .c{color:#ffd23f;font:800 16px Rubik;margin-bottom:14px}#ask .bt{display:flex;gap:10px;justify-content:center}#ask .ib{margin:0;min-width:96px}#ask .ok{background:#ffd23f;color:#1d1612;border-color:#ffd23f}
 #tip{position:fixed;z-index:40;max-width:340px;background:#111c;border:1px solid #ffffff40;border-radius:8px;padding:6px 9px;font:600 12px Rubik;pointer-events:none;display:none}
 #touch{display:none}
 .coarse #touch{display:block}
@@ -170,7 +190,7 @@ addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&['+','-','=','_','0'].
 </head>
 <body>
 <div id="game"></div>
-<div class="hud" id="stat"><b>Raka si Pemberani</b><div id="wpn"></div><div class="bar" id="hp"><i></i></div><div class="bar" id="mu"><i style="width:0"></i></div><div id="buffs"></div></div>
+<div class="hud" id="stat"><b>Raka si Pemberani</b><div id="wpn"></div><div class="bar" id="hp"><i></i></div><div class="bar" id="mu"><i style="width:0"></i></div><div id="coinH"></div><div id="buffs"></div></div>
 <div class="hud" id="mapw"><canvas id="mini" width="236" height="236"></canvas></div>
 <div class="hud" id="obj"></div>
 <div class="hud" id="ko">0 <small>KO</small></div>
@@ -269,6 +289,10 @@ function fillet(sx,cz,sz,r=2.5,cw=.6,n=14){const O=[sx*(3+r),cz+sz*(3+r)],arc=rr
    (tanpa collider) dibuat dengan pengacak biasa supaya urutan acak ber-seed — dan map/hash yang harus sama
    dengan server/map.json — tidak bergeser. */
 {const seeded=Math.random;Math.random=RNG0;
+/* titik calon kotak (aturan sama dengan kotak di atas); dibaca server/tools/extract-map.mjs → map.json box_spots.
+   Server mengundi posisi kotak dari sini tiap ronde. Pengacaknya sendiri supaya map tidak berubah. */
+function boxPool(){let sd=0x51f15e;const r=()=>{sd=sd+0x6D2B79F5|0;let t=Math.imul(sd^sd>>>15,1|sd);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+ const out=[];for(let i=0;i<20000&&out.length<120;i++){const x=-100+r()*200,z=-100+r()*200;if(!free(x,z,.5)||colHit(x,z,1.6)||out.some(b=>Math.hypot(b.x-x,b.z-z)<6)||Math.hypot(x,z-64)<12)continue;out.push({x,z})}return out}
 BASES.forEach(b=>{if(b.x)[-1,1].forEach(sz=>fillet(Math.sign(b.x),b.z,sz))});
 /* ujung jalan utama dibulatkan dengan tutup setengah lingkaran (pinggiran + jalan) */
 [80,-80].forEach(z=>{add(new THREE.CylinderGeometry(3.6,3.6,.12,40),curbM,0,.06,z,0,false);add(new THREE.CylinderGeometry(3,3,.14,40),pathM,0,.07,z,0,false)});
@@ -279,13 +303,17 @@ const rnd=(a,b)=>a+Math.random()*(b-a),pick=a=>a[Math.floor(Math.random()*a.leng
 // kastil mainan warna-warni (tetap pakai nama fort agar logika game tidak berubah)
 const PAST=[0xff8a80,0x80d8ff,0xffe082,0xb9f6ca,0xd1b3ff],roofC=[0xef5350,0x42a5f5,0xab47bc];
 const towerG=new THREE.CylinderGeometry(1.5,1.6,4.2,10),roofG=new THREE.ConeGeometry(2,2.4,10),plazaG=new THREE.CylinderGeometry(1,1,.1,24);
+/* tembok kastil & sarang: serangan berhenti di sini (sama dengan server map::wall_between) */
+const WALLS=[];function rayLen(x,z,fx,fz,L){let best=L;for(const[wx,wz,hw,hd,c,sn]of WALLS){const dx=x-wx,dz=z-wz,ax=dx*c-dz*sn,az=dx*sn+dz*c,ux=fx*c-fz*sn,uz=fx*sn+fz*c;let t0=0,t1=best,ok=true;
+ for(const[p,d,h]of[[ax,ux,hw-.05],[az,uz,hd-.05]]){if(Math.abs(d)<1e-6){if(Math.abs(p)>h){ok=false;break}}else{let u=(-h-p)/d,v=(h-p)/d;if(u>v)[u,v]=[v,u];t0=Math.max(t0,u);t1=Math.min(t1,v);if(t0>t1){ok=false;break}}}
+ if(ok&&t0<best)best=t0}return best}
 /* kastil: gerbang (celah dinding depan, sumbu +z lokal) diputar `a` supaya menghadap jalan */
 function fort(x,z,r,a=0){add(plazaG,L(0xf7d08a),x,.08,z,0,false).scale.set(r+4,1,r+4);
  const ca=Math.cos(a),sa=Math.sin(a),P=(dx,dz)=>[x+dx*ca+dz*sa,z-dx*sa+dz*ca];
- [[0,-r,2*r,1.4],[-r,0,1.4,2*r],[r,0,1.4,2*r],[-r*.6,r,r*.8,1.4],[r*.6,r,r*.8,1.4]].forEach(([dx,dz,w,d],i)=>{const [wx,wz]=P(dx,dz);add(new THREE.BoxGeometry(w,2.6,d),L(PAST[i%5]),wx,1.3,wz,a);colB(wx,wz,w/2,d/2,a);
+ [[0,-r,2*r,1.4],[-r,0,1.4,2*r],[r,0,1.4,2*r],[-r*.6,r,r*.8,1.4],[r*.6,r,r*.8,1.4]].forEach(([dx,dz,w,d],i)=>{const [wx,wz]=P(dx,dz);add(new THREE.BoxGeometry(w,2.6,d),L(PAST[i%5]),wx,1.3,wz,a);colB(wx,wz,w/2,d/2,a);WALLS.push([wx,wz,w/2,d/2,Math.cos(a),Math.sin(a)]);
   const n=Math.max(2,Math.round(Math.max(w,d)/1.6));for(let k=0;k<n;k++){const f=(k+.5)/n-.5,[mx,mz]=P(dx+(w>d?f*w:0),dz+(w>d?0:f*d));add(new THREE.BoxGeometry(.8,.7,.8),L(PAST[(i+k+1)%5]),mx,2.95,mz,a)}});
  const rc=roofC[Math.abs(Math.round(x+z))%3];[[-r,-r],[r,-r],[-r,r],[r,r]].forEach(([dx,dz])=>{const [tx,tz]=P(dx,dz);add(towerG,L(0xfff3e0),tx,2.1,tz);colC(tx,tz,1.6);add(roofG,L(rc),tx,5.4,tz)});
- const [kx,kz]=P(0,-r+.2);add(new THREE.BoxGeometry(3.6,3,3.6),L(0xfff3e0),kx,1.5,kz,a);colB(kx,kz,1.8,1.8,a);add(new THREE.ConeGeometry(3,2.6,4),L(rc),kx,4.3,kz,Math.PI/4+a)}
+ const [kx,kz]=P(0,-r+.2);add(new THREE.BoxGeometry(3.6,3,3.6),L(0xfff3e0),kx,1.5,kz,a);colB(kx,kz,1.8,1.8,a);WALLS.push([kx,kz,1.8,1.8,Math.cos(a),Math.sin(a)]);add(new THREE.ConeGeometry(3,2.6,4),L(rc),kx,4.3,kz,Math.PI/4+a)}
 /* bendera 3D gaya low-poly: tiang, alas, bola emas, kain berkibar (warna = pemilik kastil) */
 const FLAGS=[],FCOL={blue:0x2f8ae0,red:0xff5a3c,purple:0x5b3a7a};
 function mkFlag(x,z,col,h,k=1){const pole=new THREE.CylinderGeometry(.11*k,.13*k,h,8);add(pole,L(0xfff3e0),x,h/2,z);
@@ -495,7 +523,7 @@ function goFull(){if(!MOBILE)return;const d=document.documentElement,f=d.request
 const COMBO=[{d:.27,r:3.4,a:.3,dmg:22,kb:6,hs:.055},{d:.27,r:3.4,a:.3,dmg:22,kb:6,hs:.055},{d:.3,r:4,a:.75,dmg:30,kb:9,hs:.07},{d:.5,r:4.4,a:-1,dmg:48,kb:13,up:9,hs:.12}];
 // ---- senjata: 6 jenis x 5 tingkat
 // tingkat 0 = Plastik, 1..5 = Kayu..Kristal (berlaku untuk semua senjata)
-const WT=['Plastik','Kayu','Besi','Perak','Emas','Kristal'],TMC=[0x5ec8ff,0xa0703c,0x9aa4ad,0xe6edf3,0xffc93c,0x8ff3ff],THC=[0xffd23f,0x6b4423,0x3e2f25,0x2f4f7f,0x7a1f2b,0x5b2a86],TMUL=[.7,1,1.2,1.45,1.75,2.1];
+const WT=['Plastik','Kayu','Besi','Perak','Emas','Kristal'],TMC=[0x5ec8ff,0xa0703c,0x9aa4ad,0xe6edf3,0xffc93c,0x8ff3ff],THC=[0xffd23f,0x6b4423,0x3e2f25,0x2f4f7f,0x7a1f2b,0x5b2a86],TMUL=[1,1.1,1.22,1.45,1.8,2];
 const WCLS=[{k:'spear',n:'Tombak',m:1,rb:.6,a:.55,dm:1,sp:1,kb:1},{k:'sword',n:'Pedang',m:1,rb:-.3,a:.15,dm:.9,sp:.8,kb:.8},{k:'mace',n:'Gada',m:1,rb:-.4,a:.3,dm:1.25,sp:1.2,kb:1.5},{k:'axe',n:'Kapak',m:1,rb:0,a:-.1,dm:1.4,sp:1.3,kb:1.2},{k:'bow',n:'Panah',m:0},{k:'gun',n:'Gatling',m:0}];
 const BOW={dmg:[22.4,24,33,43.2,55.2,69],L:[9.5,11,12.5,14,15.5,17],W:[1,1.2,1.3,1.4,1.5,1.6],cd:[.7,.6,.55,.5,.45,.4]};
 const GUN={dmg:[2,2.6,3.8,5.5,7.8,11],L:[6,7,8,9,10,11],W:[.9,1,1,1.1,1.1,1.2],R:[1.7,2,2.3,2.6,2.9,3.2],tk:.08/.95};
@@ -605,10 +633,10 @@ const DEBUG=/[?&]debug\b/.test(location.search);
 function showArea(Lr,Wd,Rr,col,d){if(!DEBUG)return;AR.geometry=areaGeo(Lr,Wd,Rr);AR.position.set(P.x,.16,P.z);AR.rotation.y=Math.atan2(P.fx,P.fz);areaM.color.setHex(col);arT=d;arD=d}
 const ARW=[],arrowG=new THREE.BoxGeometry(.06,.06,1).translate(0,0,-.5),arrowM=new THREE.MeshBasicMaterial({color:0xfff3c0});for(let i=0;i<16;i++){const o=new THREE.Mesh(arrowG,arrowM);o.visible=false;S.add(o);ARW.push({o,l:0})}
 const TRC=[],trG=new THREE.BoxGeometry(.05,.05,1).translate(0,0,.5),trM=new THREE.MeshBasicMaterial({color:0xffe08a});for(let i=0;i<16;i++){const o=new THREE.Mesh(trG,trM);o.visible=false;S.add(o);TRC.push({o,l:0})}
-function shootArrow(Lr){const a=ARW.find(a=>a.l<=0)||ARW[0];a.l=.2;a.sx=P.x;a.sz=P.z;a.fx=P.fx;a.fz=P.fz;a.L=Lr;a.o.rotation.y=Math.atan2(P.fx,P.fz);a.o.visible=true}
+function shootArrow(Lr){const a=ARW.find(a=>a.l<=0)||ARW[0];a.l=.2;a.sx=P.x;a.sz=P.z;a.fx=P.fx;a.fz=P.fz;a.L=rayLen(P.x,P.z,P.fx,P.fz,Lr);a.o.rotation.y=Math.atan2(P.fx,P.fz);a.o.visible=true}
 /* ujung laras gatling di koordinat dunia (null kalau model belum siap) */
 const MZ=new THREE.Vector3();function muzzle(b){const w=b&&b.w,sp=w&&w.userData.spin;if(!sp)return null;b.h.updateMatrixWorld(true);return sp.localToWorld(MZ.set(0,0,w.userData.muzzle||.5))}
-function tracer(Lr,Wd,b){const tr=TRC.find(a=>a.l<=0)||TRC[0],s=(Math.random()-.5)*Wd*.8,ex=P.x+P.fx*Lr+P.fz*s,ez=P.z+P.fz*Lr-P.fx*s,m=muzzle(b),mx=m?m.x:P.x+P.fx*1.2,mz=m?m.z:P.z+P.fz*1.2,my=m?m.y:1;
+function tracer(Lr,Wd,b){Lr=rayLen(P.x,P.z,P.fx,P.fz,Lr);const tr=TRC.find(a=>a.l<=0)||TRC[0],s=(Math.random()-.5)*Wd*.8,ex=P.x+P.fx*Lr+P.fz*s,ez=P.z+P.fz*Lr-P.fx*s,m=muzzle(b),mx=m?m.x:P.x+P.fx*1.2,mz=m?m.z:P.z+P.fz*1.2,my=m?m.y:1;
  /* garis peluru dari ujung laras turun ke ketinggian sasaran (0,5 m) */
  tr.o.position.set(mx,my,mz);const hd=Math.hypot(ex-mx,ez-mz);tr.o.rotation.set(Math.atan2(my-.5,hd),Math.atan2(ex-mx,ez-mz),0,'YXZ');tr.o.scale.set(1,1,Math.hypot(hd,my-.5));tr.o.visible=true;tr.l=.05;sparks(ex+(Math.random()-.5)*2,.5,ez+(Math.random()-.5)*2,1,5)}
 // ---- aura karakter: emas = jurus siap, merah-oranye = buff serangan, biru = buff pertahanan
@@ -641,12 +669,12 @@ function strike(c){const sp=Math.sin(c.a),cx=P.x+P.fx*(c.off||0),cz=P.z+P.fz*(c.
  for(const b of BOXES)if(b.open<0&&inside(b.x,b.z,.9))hitBox(b);
  slashFx(c);
  if(n)hitVox();if(n){shake=Math.max(shake,c.up?.4:.14);sfx(c.up?'heavy':'hit')}}
-function end(win){if(over)return;over=true;vox(win?'win':'lose',1,true);run=false;$('endT').textContent=win?'Taman Aman!':'Yah, Kalah!';const m=Math.floor(time/60),s=Math.floor(time%60);$('endP').textContent=`${ko} KO · waktu ${m}:${String(s).padStart(2,'0')} · ${BASES.filter(b=>b.taken).length}/3 kastil`;$('end').hidden=false}
+function end(win){if(over)return;over=true;vox(win?'win':'lose',1,true);run=false;$('endT').textContent=win?'Taman Aman!':'Yah, Kalah!';const m=Math.floor(time/60),s=Math.floor(time%60);$('endP').textContent=`${ko} KO · waktu ${m}:${String(s).padStart(2,'0')} · ${BASES.filter(b=>b.taken).length}/3 kastil`+(RCOIN?` · +${RCOIN.toLocaleString('id-ID')} coin`:'');setTimeout(()=>{if(ME)loadInv().then(()=>{RCOIN=0;renderAcct()})},2500);$('end').hidden=false}
 // ---- update
 const grid=new Map();const lerpA=(a,b,k)=>{let d=((b-a+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;return a+d*k};
 function step(dt){time+=dt;if(touchAtk&&W.m&&(atkRep-=dt)<=0){press.j=1;atkRep=.15}let mx=(key.d||key.arrowright?1:0)-(key.a||key.arrowleft?1:0)+jx,mz=(key.s||key.arrowdown?1:0)-(key.w||key.arrowup?1:0)+jz;const ml=Math.hypot(mx,mz);if(ml>1){mx/=ml;mz/=ml}const moving=ml>.15&&!P.dead;if(ONLINE){NETIN.mx=mx;NETIN.mz=mz;NETIN.held=key.j?1:0;NETIN.p|=(press.j?1:0)|(press.k?2:0)|((press.l||press[' '])?4:0)}if(P.dead){for(const k in press)delete press[k];key.j=0}
  P.dashCd-=dt;if((press.l||press[' '])&&P.dashCd<=0&&P.musT<=0){P.dashT=.24;P.dashHit=new Set();P.dashCd=DASH_CD;P.combo=-1;P.atkT=0;sfx('dash');if(moving){const n=Math.hypot(mx,mz);P.fx=mx/n;P.fz=mz/n}}
- if(press.k&&musou>=100&&P.musT<=0){P.musT=2;P.musTick=0;musou=0;P.combo=-1;P.atkT=0;toast('JURUS SUPER!',1);shake=.5;sfx('musou')}
+ if(press.k&&musou>=100&&P.musT<=0){P.musT=musDur();P.musTick=0;musou=0;P.combo=-1;P.atkT=0;toast('JURUS SUPER!',1);shake=.5;sfx('musou')}
  if(!W.m){if((key.j||press.j)&&P.dashT<=0&&P.musT<=0)fire(dt,moving);else P.fireT=Math.max(0,P.fireT-dt)}
  else if((press.j||P.bufJ)&&P.dashT<=0&&P.musT<=0){if(P.recT>0){if(press.j)P.bufJ=1}else if(P.combo<0){P.bufJ=0;P.combo=0;P.atkT=CB[0].d;P.hitN=0;P.queued=false;sfx('swing')}else P.queued=true}
  if(press.q)cycleW(1);if(press.e)cycleW(-1);P.shCd-=dt;P.recT=(P.recT||0)-dt;
@@ -654,7 +682,7 @@ function step(dt){time+=dt;if(touchAtk&&W.m&&(atkRep-=dt)<=0){press.j=1;atkRep=.
  let sp=9;P.mv=0;if(P.dashT>0){P.dashT-=dt;P.x+=P.fx*24*dt;P.z+=P.fz*24*dt;sp=0;
   // dash menabrak semut: damage kecil + stun mini (kotak hadiah tidak terpengaruh)
   for(const e of E){if(e.dead||P.dashHit.has(e))continue;const dx=e.x-P.x,dz=e.z-P.z,d=Math.hypot(dx,dz)||.01;if(d<P.t.rad+e.t.rad+.5){P.dashHit.add(e);if(hurt(e,10*(P.dmgT>0?1.05:1),dx/d,dz/d,3,0)){e.stun=Math.min(e.stun,e.type=='boss'?.06:.2);sfx('hit')}}}}else if(P.musT>0)sp=4;else if(P.combo>=0)sp=0;else if(P.fireT>0)sp=W.k=='gun'?4.5:2;
- sp*=1+OFX.spd/100;if(moving&&sp){P.x+=mx*sp*dt;P.z+=mz*sp*dt;const n=Math.hypot(mx,mz);P.fx=mx/n;P.fz=mz/n;P.walk+=dt*sp*.9;P.mv=1}
+ sp*=1+OFX.spd/100+STP('spd')/100;if(moving&&sp){P.x+=mx*sp*dt;P.z+=mz*sp*dt;const n=Math.hypot(mx,mz);P.fx=mx/n;P.fz=mz/n;P.walk+=dt*sp*.9;P.mv=1}
  if(P.combo>=0){const c=CB[P.combo];if(moving&&P.atkT>c.d*.7){const n=Math.hypot(mx,mz);P.fx=mx/n;P.fz=mz/n}P.atkT-=dt;const lu=c.lu??3.5,ht=c.ht||[.55];if(P.atkT>c.d*.4){P.x+=P.fx*lu*dt;P.z+=P.fz*lu*dt}if(P.hitN<ht.length&&P.atkT<c.d*ht[P.hitN]){P.hitN++;strike(c)}
   if(P.atkT<=0&&(P.combo==3||P.atkT<=-fast(INV?INV.cfg.combo_gap[TI]:GAP[TI],OFX.ms))){if(P.queued&&P.combo<3){P.combo++;P.atkT=CB[P.combo].d;P.hitN=0;P.queued=false;sfx('swing')}else{if(P.combo==3)P.recT=fast(INV?INV.cfg.combo_rec[TI]:REC[TI],OFX.ms);P.combo=-1}}}
  if(P.musT>0){P.musT-=dt;P.musTick-=dt;ring.position.set(P.x,.2,P.z);ring.rotation.z+=dt*9;ring.scale.setScalar(.9+Math.sin(time*20)*.1);ring.material.opacity=.8;if(P.musTick<=0){P.musTick=.18;let n=0;for(const e of E){const dx=e.x-P.x,dz=e.z-P.z,d=Math.hypot(dx,dz)||.01;if(d<7.5&&hurt(e,(e.type=='boss'?30:45)*(P.dmgT>0?1.05:1),dx/d,dz/d,9,6))n++}for(const b of BOXES)if(Math.hypot(b.x-P.x,b.z-P.z)<7.5)hitBox(b);if(n){sfx('hit');shake=Math.max(shake,.2)}const sa=Math.random()*6.28;star(P.x+Math.cos(sa)*5,.8+Math.random(),P.z+Math.sin(sa)*5,1.4)}}else ring.material.opacity=0;
@@ -706,7 +734,8 @@ function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;
 loadModel(()=>{reset();requestAnimationFrame(loop);const g=$('go');g.disabled=false;g.textContent=sessionStorage.rkTok?'Lanjutkan Permainan':'Ayo Main!'});
 /* kompilasi shader semua efek di awal supaya serangan pertama tidak macet (browser baru menyiapkan shader saat objek pertama kali digambar, jadi gambar 1 frame dengan semua efek tampil) */
 function warmShaders(){const hid=[],fc=[];S.traverse(o=>{if(!o.visible){hid.push(o);o.visible=true}if(o.frustumCulled){fc.push(o);o.frustumCulled=false}});try{R.compile(S,cam);R.render(S,cam)}catch(e){}for(const o of hid)o.visible=false;for(const o of fc)o.frustumCulled=true}
-function startGame(){$('start').hidden=true;$('lobby').hidden=true;warmShaders();run=true;last=performance.now();toast('Ayo!',1.2)}
+let RCOIN=0;function coinHud(){$('coinH').textContent=INV?'🪙 '+(INV.coins+RCOIN).toLocaleString('id-ID'):''}
+function startGame(){RCOIN=0;coinHud();$('start').hidden=true;$('lobby').hidden=true;warmShaders();run=true;last=performance.now();toast('Ayo!',1.2)}
 /* ===== Multiplayer: ruang tunggu (protokol: server/README.md) ===== */
 const NET={ws:null,id:0,room:0,host:0,names:{},started:false};
 /* ===== co-op online: server yang menghitung posisi, musuh, damage, kastil (protokol: server/README.md) ===== */
@@ -773,6 +802,9 @@ function onMinimap(v){const n=v.getUint16(1),ids=new Set();
 function netEnemies(dt){const k=Math.min(1,dt*12);let gone=false;
  for(const e of E){if(e.dead&&e.dt<-.3){EM.delete(e.id);e.gone=true;gone=true;continue}if(!e.far)follow(e);e.yaw=lerpA(e.yaw,e.ty,k);if(e.mv)e.walk+=dt*(e.st=='charge'?14:e.t.spd);e.hitT-=dt;e.wt-=dt;if(e.dead)e.dt-=dt}
  if(gone)E=E.filter(e=>!e.gone)}
+/* posisi kotak ronde ini dari server: [0x91, n, (x i16, z i16, open u8)×n] — urutan & jenis sama dengan BOXES */
+function onBoxes(v){if(!BOX0.length)BOX0=BOXES.slice();const n=v.getUint8(1);for(let i=0,o=2;i<n&&i<BOX0.length;i++,o+=5){const b=BOX0[i],x=v.getInt16(o)/10,z=v.getInt16(o+2)/10,op=v.getUint8(o+4);
+ b.x=x;b.z=z;b.g.position.set(x,0,z);if(op){if(b.open<0)b.open=0}else if(b.open>=0){b.open=-1;b.g.scale.setScalar(1);b.lid.rotation.x=0;if(!BOXES.includes(b)){BOXES.push(b);S.add(b.g)}}}}
 function onBoxOpen(v){const b=BOX0[v.getUint8(1)],res=v.getUint8(2),by=v.getUint16(3);if(!b)return;
  if(b.open<0){b.open=0;sparks(b.x,1.5,b.z,30,10);sfx('ko')}
  if(res===4)return;/* orb: pesan DROP */if(by===NET.id)toast(['+20% Darah!','+10% Darah!','Serangan +5% · '+(INV?INV.cfg.buff_atk_t:45)+' detik','Pertahanan +10% · '+(INV?INV.cfg.buff_def_t:45)+' detik'][res]||'');else toast(pname(by)+' membuka kotak',1.2)}
@@ -850,8 +882,10 @@ function lobbyJoin(){
   else if(t===0x89){if(!NET.started){NET.started=true;ONLINE=true;BOX0=BOXES.slice();E.length=0;EM.clear();bossE=null;startGame()}}
   else if(t===0x8A){if(ONLINE)onWorld(v)}
   else if(t===0x8B){if(ONLINE)onBoxOpen(v)}
+  else if(t===0x91)onBoxes(v)
   else if(t===0x8C){if(ONLINE)onEvent(v)}
   else if(t===0x8E){if(ONLINE)onDrop(v)}
+  else if(t===0x90){if(v.getUint16(1)===NET.id){RCOIN=v.getUint32(3);coinHud()}}
   else if(t===0x8D){if(ONLINE)onMinimap(v)}
   else if(t===0x86)dropRemote(v.getUint16(1))
   else if(t===0x8F){const c=v.getUint8(1);NET.failed=true;ws.close();netFail(c===1?'Server penuh, coba lagi nanti.':c===4?'Versi game berbeda dengan server. Muat ulang halaman (Cmd/Ctrl+Shift+R).':c===5?'Akun kamu diblokir admin.':c===6?'Sesi login habis. Muat ulang lalu masuk lagi.':'Gagal masuk ke server.')}};
@@ -868,7 +902,9 @@ const ORBN=['Crimson','Violet','Illusory','Solaris','Verdant','Azure','Indigo'],
 const ORBD=['Damage','Fire rate (dekat)','Fire rate (jauh)','Kecepatan gerak','Defense','Knockback (dekat)','Slow (jauh)'];
 const orbFits=(o,ci)=>o==1||o==5?ci<4:o==2||o==6?ci>=4:o<7;
 let INV=null,OFX={dmg:0,ms:0,spd:0,def:0,kb:0,slow:0},WID=+(localStorage.wpnItem||0);
-function fast(b,ms){return ms>0?Math.max(b-ms/1000,b*((INV&&INV.cfg.min_delay_pct)||40)/100):b}
+/* jeda serangan: dipotong orb (ms) + poin kecepatan serang (%); sama dengan server Hero::delay */
+const STP=k=>ME&&ME.stats&&ME.stat_cfg?ME.stats[k]*ME.stat_cfg[k]:0;
+function fast(b,ms){const mn=b*((INV&&INV.cfg.min_delay_pct)||40)/100,a=1-STP('aspd')/100;return Math.max((ms>0?Math.max(b-ms/1000,mn):b)*a,mn)}
 function sendWeapon(force){if(!(ONLINE&&NET.ws&&NET.ws.readyState===1)||(!force&&!NET.on))return;if(INV&&WID){const b=new Uint8Array(5);b[0]=8;new DataView(b.buffer).setUint32(1,WID);NET.ws.send(b)}else NET.ws.send(new Uint8Array([8,WI,TI]))}
 async function loadInv(){const j=await api('/api/inv');if(j.ok){INV=j;if(!INV.weapons.some(w=>w.id==WID))WID=0;selectItem(WID||INV.weapons[0].id);buildPick()}return j}
 function selectItem(id){const w=INV&&INV.weapons.find(w=>w.id==id);if(!w)return;WID=w.id;try{localStorage.wpnItem=WID}catch(e){}OFX=w.fx;setWeapon(w.ci,w.ti);buildPick()}
@@ -882,8 +918,8 @@ function onDrop(v){const by=v.getUint16(1),k=v.getUint8(3),sub=v.getUint8(4),lv=
  const msg=mine?(full?'Tas penuh! '+n+' hilang':'Dapat '+n+'!'):pname(by)+' dapat '+n;
  if(over&&mine){$('endP').append(el('div',{textContent:msg}))}else toast(msg,mine?2:1.2)}
 async function invCall(path,body,err){const j=await api(path,body);if(j.ok){INV=j;if(!INV.weapons.some(w=>w.id==WID))WID=INV.weapons[0].id;selectItem(WID);renderAcct()}else if(err)err.textContent=INVERR[j.error]||'Gagal ('+(j.error||j.status)+')';return j}
-const INVERR={orb_not_fit:'Orb ini tidak cocok untuk senjata itu',last_weapon:'Senjata terakhir tidak bisa dibuang',no_coins:'Coin tidak cukup',not_same:'Orb harus sama jenis & levelnya',max_level:'Sudah +7',not_found:'Barang tidak ditemukan, muat ulang',net:'Koneksi gagal'};
-function bagShell(title){const c=$('bagC');c.textContent='';$('bag').hidden=false;const err=el('div',{className:'aerr'});
+const INVERR={orb_not_fit:'Orb ini tidak cocok untuk senjata itu',last_weapon:'Senjata terakhir tidak bisa dibuang',no_coins:'Coin tidak cukup',not_same:'Orb harus sama jenis & levelnya',max_level:'Sudah level/tier tertinggi',orb_level_too_high:'Level orb melebihi batas tier senjata',same_item:'Pilih 2 barang berbeda',not_found:'Barang tidak ditemukan, muat ulang',net:'Koneksi gagal'};
+function bagShell(title){const c=$('bagC');c.textContent='';c.classList.add('wide');$('bag').hidden=false;const err=el('div',{className:'aerr'});
  c.append(el('h2',{textContent:title}),el('div',{className:'note',textContent:'Isi tas '+INV.count+'/'+INV.max+' · 🪙 '+INV.coins.toLocaleString('id-ID')+' coin'}),err);return{c,err,close:el('button',{className:'go',textContent:'Tutup',style:'margin-top:14px',on:{click:()=>{$('bag').hidden=true;renderAcct()}}})}}
 /* ikon tombak SVG per tier: mata tombak = warna logam tier, gagang = warna gagang tier (sama dengan model 3D) */
 const SPH=['#d9dde2','#a0703c','#9aa4ad','#cfd5db','#ffc93c','#8ff3e6'],SPS=['#ffffff','#6b4423','#3e2f25','#2f4f7f','#7a1f2b','#5b2a86'];
@@ -945,7 +981,7 @@ function weaponStats(w){const C=INV.cfg,f=w.fx,t=el('div',{className:'st'}),ti=w
  if(f.spd)statRow(t,'Kecepatan gerak','—','+'+f.spd+'%');if(f.def)statRow(t,'Damage diterima','—','−'+f.def+'%');
  if(w.orbs.length)t.append(el('div',{className:'note',textContent:'Orb: '+w.orbs.map(oName).join(', ')}));return t}
 function orbStats(o,n){const t=el('div',{className:'st'});t.append(el('div',{className:'sh',textContent:ORBN[o.t]+' Orb +'+o.lv+(n>1?' ×'+n:'')}));
- const d=el('div',{className:'sr up',textContent:orbFx(o.t,o.lv)});t.append(d,el('div',{className:'note',textContent:'Untuk '+ORBFOR[o.t]+(o.lv<7?' · +'+(o.lv+1)+': '+orbFx(o.t,o.lv+1):'')}));return t}
+ const d=el('div',{className:'sr up',textContent:orbFx(o.t,o.lv)});t.append(d,el('div',{className:'note',textContent:'Untuk '+ORBFOR[o.t]}));return t}
 /* ikon orb: bola kaca setengah berisi cairan warna orb, gelembung, berkas cahaya, kilap */
 let ORBN_=0;function mix(h,w,k){const a=parseInt(h.slice(1),16),b=parseInt(w.slice(1),16),c=i=>Math.round(((a>>i)&255)*(1-k)+((b>>i)&255)*k);return'#'+((c(16)<<16)|(c(8)<<8)|c(0)).toString(16).padStart(6,'0')}
 function orbSvg(t,sz=40){const c=ORBC[t],lt=mix(c,'#ffffff',.3),dk=mix(c,'#000000',.25),id='o'+(ORBN_++);
@@ -962,57 +998,129 @@ function orbSvg(t,sz=40){const c=ORBC[t],lt=mix(c,'#ffffff',.3),dk=mix(c,'#00000
 function orbIcon(t){const i=el('span',{className:'oi'});i.innerHTML=orbSvg(t,34);return i}
 let TIP=null;function tipOn(e){const t=e.target.closest('[data-tip]');if(!t||!t._tip||!matchMedia('(hover:hover)').matches)return;if(!TIP){TIP=el('div',{id:'tip'});document.body.append(TIP)}TIP.textContent='';TIP.append(t._tip());TIP.style.display='block';const r=t.getBoundingClientRect();const tw=TIP.offsetWidth,th=TIP.offsetHeight;TIP.style.left=Math.max(4,Math.min(innerWidth-tw-4,r.left))+'px';TIP.style.top=(r.bottom+6+th>innerHeight?Math.max(4,r.top-th-6):r.bottom+6)+'px'}
 function tipOff(){if(TIP)TIP.style.display='none'}
-async function openBag(){if(!INV&&!(await loadInv()).ok)return;let sel=null;/* {w:id} | {o:'t_lv'} */
- const draw=()=>{tipOff();const{c,err,close}=bagShell('🎒 Tas');c.onmouseover=tipOn;c.onmouseout=tipOff;
-  const W=INV.weapons,groups={};for(const o of INV.orbs){const k=o.t+'_'+o.lv;(groups[k]=groups[k]||[]).push(o)}
-  const g1=el('div',{className:'grid'});
-  for(const w of W){
-   const cc=cell(WICO[w.ci],WT[w.ti],TCOL[w.ti],()=>{sel={w:w.id};draw()},()=>weaponStats(w));cc.firstChild.replaceWith(wIcon(w.ci,w.ti));if(w.id==WID)cc.classList.add('use');if(sel&&sel.w==w.id)cc.classList.add('sel');
-   if(w.orbs.length){const d=el('span',{className:'cd'});for(const o of w.orbs){const i=el('i');i.style.background=ORBC[o.t];d.append(i)}cc.append(d)}g1.append(cc)}
-  const g2=el('div',{className:'grid'});
-  for(const k of Object.keys(groups).sort((a,b)=>{const[x,y]=a.split('_').map(Number),[u,v]=b.split('_').map(Number);return x-u||v-y})){const L=groups[k],o=L[0];
-   const cc=cell('', '+'+o.lv,ORBC[o.t],()=>{sel={o:k};draw()},()=>orbStats(o,L.length));
-   cc.firstChild.replaceWith(orbIcon(o.t));if(L.length>1)cc.append(el('span',{className:'cn',textContent:'×'+L.length}));if(sel&&sel.o==k)cc.classList.add('sel');g2.append(cc)}
-  for(let i=W.length+Object.keys(groups).length;i<12;i++)g2.append(el('div',{className:'cell empty'}));
-  const left=el('div',{className:'bl'},el('h3',{textContent:'Senjata'}),g1,el('h3',{textContent:'Orb'}),g2);const body=el('div',{className:'bbody'},left);c.append(body);
-  if(!INV.orbs.length)left.append(el('div',{className:'note',textContent:'Belum ada orb. Orb didapat dari kotak hadiah ❓.'}));
-  /* panel detail: tap/klik cell */
-  const pd=el('div',{className:'det'});
-  if(sel&&sel.w){const w=W.find(x=>x.id==sel.w);if(w){
-   if(w.id==WID)pd.append(el('div',{className:'note',textContent:'Sedang dipakai'}));
-   pd.append(weaponStats(w));
-   const sl=el('div',{className:'slots'});
-   for(const s of [0,1]){const o=w.orbs.find(o=>o.slot===s);
-    if(o){const b=el('button',{className:'orb',title:'Lepas',on:{click:async()=>{await invCall('/api/inv/unequip',{id:o.id},err);draw()}}},orbIcon(o.t),oName(o)+' ✕');sl.append(b)}
-    else sl.append(el('span',{className:'orb empty',textContent:'Slot '+(s+1)+' kosong'}))}
-   pd.append(sl,el('div',{className:'note',textContent:'Pasang orb: pilih orb di grid, lalu pilih senjata ini.'}));
-   const act=el('div');if(w.id!=WID)act.append(el('button',{className:'ib',textContent:'Pakai',on:{click:()=>{selectItem(w.id);draw()}}}));
-   act.append(el('button',{className:'ib',textContent:'🗑 Buang',on:{click:async()=>{if(confirm('Buang '+wName(w)+'? Orb yang terpasang kembali ke tas.')){sel=null;await invCall('/api/inv/discard',{id:w.id},err);draw()}}}}));pd.append(act)}}
-  else if(sel&&sel.o&&groups[sel.o]){const L=groups[sel.o],o=L[0];
-   pd.append(orbStats(o,L.length));
-   const fit=W.filter(w=>orbFits(o.t,w.ci));pd.append(el('div',{className:'note',textContent:fit.length?'Pasang ke:':'Tidak ada senjata yang cocok'}));
+/* Tas & Tempa: kiri atas = tempa (kotak A, tombol, kotak B), kiri bawah = grid tas, kanan = detail + tombol aksi */
+/* popup konfirmasi di dalam game (pengganti confirm bawaan browser) */
+function ask(title,sub,okTxt){return new Promise(res=>{const d=el('div',{id:'ask'});const done=v=>{d.remove();res(v)};
+ const box=el('div',{className:'box'},el('div',{className:'t',textContent:title}));if(sub)box.append(el('div',{className:'c',textContent:sub}));
+ box.append(el('div',{className:'bt'},el('button',{className:'ib',textContent:'Batal',on:{click:()=>done(false)}}),el('button',{className:'ib ok',textContent:okTxt||'Ya',on:{click:()=>done(true)}})));
+ d.append(box);d.onclick=e=>{if(e.target===d)done(false)};document.body.append(d)})}
+let UPG=localStorage.rkUpg==='1';
+async function openBag(){if(!INV&&!(await loadInv()).ok)return;let sel=null,F=[null,null],last=null;/* sel: {w:id}|{o:'t_lv'}; F: {w:id}|{o:id} */
+ const C=()=>INV.cfg,W=()=>INV.weapons;
+ const fw=x=>x&&x.w?W().find(w=>w.id==x.w):null,fo=x=>x&&x.o?INV.orbs.find(o=>o.id==x.o):null;
+ const tooHigh=lv=>WT.filter((_,i)=>C().orb_max_lvl[i]<lv);
+ /* pasangan yang cocok untuk item di kotak lain */
+ function partner(x){const w=fw(x);if(w)return(W().find(v=>v.id!=w.id&&v.ci==w.ci&&v.ti==w.ti)||{}).id?{w:W().find(v=>v.id!=w.id&&v.ci==w.ci&&v.ti==w.ti).id}:null;
+  const o=fo(x);if(o){const p=INV.orbs.find(v=>v.id!=o.id&&v.t==o.t&&v.lv==o.lv);return p?{o:p.id}:null}return null}
+ function pick(x){if(!UPG)return;const pt=partner(x);if(pt){F=[x,pt];last=null}}
+ function toForge(x){if(!F[0]||(F[0].w?'w':'o')!=(x.w?'w':'o')){F=[x,partner(x)]}else F[1]=x;last=null}
+ /* info tempa saat ini: null bila belum lengkap */
+ function plan(){const[a,b]=F;if(!a||!b)return null;
+  if(a.w&&b.w){const x=fw(a),y=fw(b);if(!x||!y)return null;if(x.ci!=y.ci||x.ti!=y.ti)return{bad:'Senjata harus sama jenis & tier'};if(x.ti>=5)return{bad:'Kristal sudah tier tertinggi'};
+   const i=x.ti;return{kind:'w',cost:C().wcomb_cost[i],ok:C().wcomb_ok[i],both:(100-C().wcomb_ok[i])*C().wcomb_both_pct/100,one:(100-C().wcomb_ok[i])*(100-C().wcomb_both_pct)/100,fail:0,
+    res:WCLS[x.ci].n+' '+WT[i+1],name:wName(x),to:WT[i+1],note:(x.orbs.length||y.orbs.length)?'Orb yang terpasang di kedua senjata kembali ke tas.':''}}
+  if(a.o&&b.o){const x=fo(a),y=fo(b);if(!x||!y)return null;if(x.t!=y.t||x.lv!=y.lv)return{bad:'Orb harus sama jenis & level'};if(x.lv>=7)return{bad:'Sudah +7'};
+   const i=x.lv,bl=tooHigh(i+1);return{kind:'o',cost:C().cost[i],ok:C().ok[i],both:C().both[i],one:C().one[i],fail:Math.max(0,100-C().ok[i]-C().both[i]-C().one[i]),
+    res:ORBN[x.t]+' Orb +'+(i+1),name:ORBN[x.t]+' Orb',to:'+'+(i+1),warn:bl.length?'⚠️ Orb +'+(i+1)+' tidak bisa dipasang di senjata '+bl.join(', ')+'.':''}}
+  return{bad:'Senjata dan orb tidak bisa digabung'}}
+ function slotBox(i){const x=F[i],b=el('button',{className:'fbox',title:x?'Klik untuk mengosongkan':'Klik barang yang punya kembaran di tas',on:{click:()=>{F[i]=null;last=null;draw()}}});
+  const w=fw(x),o=fo(x);if(w){b.append(wIcon(w.ci,w.ti),el('span',{className:'fl',textContent:wName(w)}))}else if(o){const ic=el('span',{className:'ci'});ic.innerHTML=orbSvg(o.t,40);b.append(ic,el('span',{className:'fl',textContent:oName(o)}))}else b.append(el('span',{className:'fl',textContent:'Kosong'}));return b}
+ async function doForge(p,err){const[a,b]=F,w=p.kind=='w';
+  if(!(await ask('Upgrade '+p.name+' ke '+p.to,'Biaya 🪙 '+p.cost.toLocaleString('id-ID'),'Upgrade')))return;
+  const j=await invCall(w?'/api/inv/combine':'/api/inv/upgrade',w?{a:a.w,b:b.w}:{a:a.o,b:b.o},err);if(!j.ok)return;
+  last={r:j.result,txt:{ok:'✨ Sukses! '+p.res,fail:'Gagal — keduanya tetap utuh',break_one:'💥 Gagal, satu '+(w?'senjata':'orb')+' pecah',break_both:'💥💥 Gagal, keduanya pecah'}[j.result]||''};
+  /* sisa barang tetap di tempa bila masih ada */
+  F=[w?(W().some(v=>v.id==a.w)?{w:a.w}:null):(INV.orbs.some(v=>v.id==a.o)?{o:a.o}:null),null];if(F[0])F[1]=partner(F[0]);if(j.result=='ok'&&F[0])sel=w?{w:a.w}:null;draw()}
+ const draw=()=>{tipOff();const{c,err,close}=bagShell('🎒 Tas & Tempa');c.onmouseover=tipOn;c.onmouseout=tipOff;
+  F=F.map(x=>x&&(fw(x)||fo(x))?x:null);
+  const groups={};for(const o of INV.orbs){const k=o.t+'_'+o.lv;(groups[k]=groups[k]||[]).push(o)}
+  /* tempa */
+  const p=plan(),mid=el('button',{className:'fgo'+(last?' r-'+last.r:''),disabled:!p||!!p.bad||INV.coins<(p&&p.cost||0)});
+  mid.append(el('span',{className:'fh',textContent:'⚒️'}),el('span',{className:'fl',textContent:p&&!p.bad?'Upgrade':'Tempa'}));
+  if(p&&!p.bad)mid.append(el('span',{className:'fc',textContent:'🪙 '+p.cost.toLocaleString('id-ID')}));if(p&&!p.bad)mid.onclick=()=>doForge(p,err);
+  const fz=el('div',{className:'forge'},slotBox(0),mid,slotBox(1));
+  const fi=el('div',{className:'finfo'});
+  if(last)fi.append(el('div',{className:'fres r-'+last.r,textContent:last.txt}));
+  if(p&&p.bad)fi.append(el('div',{className:'aerr',textContent:p.bad}));
+  else if(p){fi.append(el('div',{className:'sr',textContent:'Upgrade '+p.name+' ke '+p.to}));
+   if(INV.coins<p.cost)fi.append(el('div',{className:'aerr',textContent:'Coin kurang '+(p.cost-INV.coins).toLocaleString('id-ID')}));
+   if(p.warn)fi.append(el('div',{className:'fwarn',textContent:p.warn}));if(p.note)fi.append(el('div',{className:'note',textContent:p.note}))}
+  /* grid tas */
+  const g=el('div',{className:'grid'});let n=0;
+  for(const w of W()){n++;const cc=cell('','',TCOL[w.ti],()=>{sel={w:w.id};pick({w:w.id});draw()},()=>weaponStats(w));cc.firstChild.replaceWith(wIcon(w.ci,w.ti));if(w.id==WID)cc.classList.add('use');if(sel&&sel.w==w.id)cc.classList.add('sel');
+   if(F.some(x=>x&&x.w==w.id))cc.classList.add('inf');
+   if(w.orbs.length){const d=el('span',{className:'cd'});for(const o of w.orbs){const i=el('i');i.style.background=ORBC[o.t];d.append(i)}cc.append(d)}g.append(cc)}
+  for(const k of Object.keys(groups).sort((a,b)=>{const[x,y]=a.split('_').map(Number),[u,v]=b.split('_').map(Number);return x-u||v-y})){const L=groups[k],o=L[0];n++;
+   const cc=cell('','+'+o.lv,ORBC[o.t],()=>{sel={o:k};pick({o:o.id});draw()},()=>orbStats(o,L.length));cc.firstChild.replaceWith(orbIcon(o.t));if(L.length>1)cc.append(el('span',{className:'cn',textContent:'×'+L.length}));if(sel&&sel.o==k)cc.classList.add('sel');
+   if(L.some(o=>F.some(x=>x&&x.o==o.id)))cc.classList.add('inf');g.append(cc)}
+  for(;n<24;n++)g.append(el('div',{className:'cell empty'}));
+  const tg=el('label',{className:'tgl'},el('input',{type:'checkbox',checked:UPG,on:{change:e=>{UPG=e.target.checked;try{localStorage.rkUpg=UPG?'1':'0'}catch(_){}if(!UPG){F=[null,null];last=null}draw()}}}),el('span',{className:'sw'}),el('span',{textContent:'⚒️ Upgrade'}));
+  const left=el('div',{className:'bl'},tg,...(UPG?[fz,fi]:[]),el('h3',{textContent:'Isi tas · '+INV.count+'/'+INV.max}),g);
+  /* detail */
+  const pd=el('div',{className:'det'}),act=el('div',{className:'acts'});
+  const head=(ic,name,sub)=>el('div',{className:'dh'},ic,el('div',null,el('b',{textContent:name}),el('div',{className:'note',textContent:sub})));
+  if(sel&&sel.w&&W().some(w=>w.id==sel.w)){const w=W().find(x=>x.id==sel.w),ic=wIcon(w.ci,w.ti);ic.classList.add('big');
+   pd.append(head(ic,wName(w),'Senjata '+(w.ci<4?'jarak dekat':'jarak jauh')+' · tier '+WT[w.ti]+(w.id==WID?' · sedang dipakai':'')),weaponStats(w));
+   pd.append(el('div',{className:'note',textContent:'Slot orb (maks orb +'+C().orb_max_lvl[w.ti]+'):'}));const sl=el('div',{className:'slots'});
+   for(const s of [0,1]){const o=w.orbs.find(o=>o.slot===s);if(o)sl.append(el('button',{className:'orb',title:'Lepas',on:{click:async()=>{await invCall('/api/inv/unequip',{id:o.id},err);draw()}}},orbIcon(o.t),oName(o)+' ✕'));else sl.append(el('span',{className:'orb empty',textContent:'Slot '+(s+1)+' kosong'}))}
+   pd.append(sl);
+   if(w.id!=WID)act.append(el('button',{className:'ib',textContent:'Pakai',on:{click:()=>{selectItem(w.id);draw()}}}));
+   act.append(el('button',{className:'ib',textContent:'🗑 Buang',on:{click:async()=>{if(await ask('Buang '+wName(w)+'?','Orb yang terpasang kembali ke tas','Buang')){sel=null;await invCall('/api/inv/discard',{id:w.id},err);draw()}}}}))}
+  else if(sel&&sel.o&&groups[sel.o]){const L=groups[sel.o],o=L[0],ic=orbIcon(o.t);ic.classList.add('big');
+   pd.append(head(ic,ORBN[o.t]+' Orb +'+o.lv+(L.length>1?' ×'+L.length:''),'Orb · '+ORBD[o.t]+' · untuk '+ORBFOR[o.t]),orbStats(o,L.length));
+   const bl=tooHigh(o.lv);if(bl.length)pd.append(el('div',{className:'fwarn',textContent:'Tidak bisa dipasang di senjata '+bl.join(', ')+'.'}));
+   const fit=W().filter(w=>orbFits(o.t,w.ci)&&C().orb_max_lvl[w.ti]>=o.lv);pd.append(el('div',{className:'note',textContent:fit.length?'Pasang ke:':'Belum ada senjata di tas yang bisa memakai orb ini.'}));
    const box=el('div',{className:'slots'});
-   for(const w of fit)for(const s of [0,1]){const cur=w.orbs.find(x=>x.slot===s);box.append(el('button',{className:'ib',textContent:WICO[w.ci]+' '+wName(w)+' · slot '+(s+1)+(cur?' (ganti '+oName(cur)+')':''),on:{click:async()=>{await invCall('/api/inv/equip',{orb:o.id,weapon:w.id,slot:s},err);sel={w:w.id};draw()}}}))}
-   pd.append(box,el('button',{className:'ib',textContent:'🗑 Buang 1',on:{click:async()=>{if(confirm('Buang '+oName(o)+'?')){await invCall('/api/inv/discard',{id:o.id},err);draw()}}}}))}
-  else pd.append(el('div',{className:'note',textContent:matchMedia('(hover:hover)').matches?'Arahkan mouse ke item untuk melihat efek, klik untuk aksi.':'Tap item untuk melihat efek & aksi.'}));
-  body.append(pd);c.append(close)};draw()}
-async function openUpg(){if(!INV&&!(await loadInv()).ok)return;let last='';
- const draw=()=>{const{c,err,close}=bagShell('⚒️ Upgrade Orb');if(last)c.append(el('div',{style:'font:800 18px Rubik;margin:8px 0;color:#ffd23f',textContent:last}));
-  c.append(el('div',{className:'note',textContent:'Butuh 2 orb yang sama jenis & levelnya (yang tidak terpasang).'}));
-  const g={};for(const o of INV.orbs){(g[o.t+'_'+o.lv]=g[o.t+'_'+o.lv]||[]).push(o)}const ks=Object.keys(g).filter(k=>g[k].length>=2&&g[k][0].lv<7);
-  if(!ks.length)c.append(el('div',{className:'note',style:'margin:12px 0',textContent:'Belum ada pasangan orb yang bisa di-upgrade.'}));
-  for(const k of ks){const L=g[k],o=L[0],i=o.lv,C=INV.cfg,cost=C.cost[i];
-   const row=el('div',{className:'wrow'},orbChip(o),el('b',{textContent:'×'+L.length+' → +'+(i+1)}),el('span',{className:'note',textContent:'Sukses '+C.ok[i]+'% · pecah 1: '+C.one[i]+'% · pecah 2: '+C.both[i]+'%'}),
-    el('button',{className:'ib',textContent:'🪙 '+cost.toLocaleString('id-ID'),disabled:INV.coins<cost,on:{click:async()=>{const j=await invCall('/api/inv/upgrade',{a:L[0].id,b:L[1].id},err);
-     if(j.ok)last={ok:'✨ Sukses! '+ORBN[o.t]+' +'+(i+1),fail:'Gagal — kedua orb tetap utuh',break_one:'💥 Gagal, satu orb pecah',break_both:'💥💥 Gagal, kedua orb pecah'}[j.result]||'';draw()}}}));c.append(row)}
-  c.append(close)};draw()}
+   for(const w of fit)for(const s of [0,1]){const cur=w.orbs.find(x=>x.slot===s);
+    box.append(el('button',{className:'ib',textContent:wName(w)+' · slot '+(s+1)+(cur?' (ganti '+oName(cur)+')':''),on:{click:async()=>{await invCall('/api/inv/equip',{orb:o.id,weapon:w.id,slot:s},err);sel={w:w.id};draw()}}}))}
+   pd.append(box);
+   act.append(el('button',{className:'ib',textContent:'🗑 Buang 1',on:{click:async()=>{if(await ask('Buang '+ORBN[o.t]+' Orb +'+o.lv+'?','','Buang')){await invCall('/api/inv/discard',{id:o.id},err);draw()}}}}))}
+  else pd.append(el('div',{className:'note',textContent:matchMedia('(hover:hover)').matches?'Arahkan mouse ke barang untuk melihat statistik, klik untuk aksi.':'Tap barang untuk melihat statistik & aksi.'}));
+  pd.append(act);c.append(el('div',{className:'bbody'},left,pd),close)};draw()}
+/* durasi jurus: dasar + tiap orb di senjata yang dipakai × (level + 1) */
+function musDur(){if(!INV)return 2;const C=INV.cfg,w=INV.weapons.find(w=>w.id==WID);return C.musou_t+(w?w.orbs.reduce((a,o)=>a+(o.lv+1)*C.musou_orb_t,0):0)}
+/* Info Karakter: level, EXP, bonus dari level, jurus dengan senjata yang dipakai */
+async function openChar(){if(!INV&&!(await loadInv()).ok)return;if(!ME)return;const C=INV.cfg,lv=ME.level||1,n=lv-1,c=$('bagC');c.textContent='';c.classList.add('wide');$('bag').hidden=false;
+ const pct=x=>'+'+n1(x*100)+'%',st=el('div',{className:'st'}),sec=t=>st.append(el('h3',{textContent:t}));
+ c.append(el('h2',{textContent:'📊 Info Karakter'}));
+ const ex=ME.next_exp>ME.level_exp?(ME.exp-ME.level_exp)/(ME.next_exp-ME.level_exp):1,bar=el('div',{className:'bar'},el('i'));bar.firstChild.style.cssText='display:block;height:100%;background:#5ec8ff';bar.firstChild.style.width=Math.round(Math.min(1,ex)*100)+'%';
+ c.append(el('div',{className:'sr'},el('b',{textContent:ME.username+' · Level '+lv+(lv>=ME.level_max?' (maks)':'')})),bar,
+  el('div',{className:'note',textContent:lv>=ME.level_max?'Level maksimal':'EXP '+(ME.exp-ME.level_exp).toLocaleString('id-ID')+' / '+(ME.next_exp-ME.level_exp).toLocaleString('id-ID')+' ke level '+(lv+1)}));
+ /* poin status: pilih dulu (+/−), lalu Simpan — permanen */
+ const SN=[['hp','HP',v=>'+'+n1(v)+' HP'],['dmg','Damage',v=>'+'+n1(v)+' per serangan'],['def','Defense',v=>'−'+n1(v)+' damage diterima (min '+n1(ME.stat_cfg.min_dmg)+')'],['spd','Kecepatan gerak',v=>'+'+n2(v)+'%'],['aspd','Kecepatan serang',v=>'+'+n2(v)+'% (jeda lebih cepat)']];
+ const pend=openChar.p||(openChar.p={}),left=ME.stat_free-SN.reduce((a,[k])=>a+(pend[k]||0),0);
+ sec('Poin status · sisa '+left+' poin');const sg=el('div',{className:'stg'});
+ for(const [k,name,fmt] of SN){const have=ME.stats[k],add=pend[k]||0,per=ME.stat_cfg[k];
+  sg.append(el('div',{className:'sk'},el('b',{textContent:name}),el('span',{textContent:have+(add?' ':'')},...(add?[el('span',{className:'up',textContent:'+'+add})]:[])),
+   el('span',{className:'note',textContent:fmt((have+add)*per)}),
+   el('span',{className:'pm'},el('button',{className:'ib',textContent:'−',disabled:!add,on:{click:()=>{pend[k]--;openChar()}}}),el('button',{className:'ib',textContent:'+',disabled:left<=0,on:{click:()=>{pend[k]=add+1;openChar()}}}))))}
+ st.append(sg);const tot=SN.reduce((a,[k])=>a+(pend[k]||0),0);
+ if(tot)st.append(el('button',{className:'ib ok',textContent:'Simpan '+tot+' poin',on:{click:async()=>{
+  if(!(await ask('Pasang '+tot+' poin?','Poin tidak bisa direset','Pasang')))return;
+  for(const [k] of SN)if(pend[k]){const j=await api('/api/stats',{stat:k,n:pend[k]});if(!j.ok){toast('Gagal: '+(j.error||j.status));break}}
+  openChar.p={};await refreshMe();openChar()}}}));
+ st.append(el('div',{className:'note',textContent:ME.stat_cfg.per_level+' poin tiap naik level · permanen, tidak bisa direset'}));
+ sec('Bonus dari level (Lv '+lv+')');
+ statRow(st,'HP maksimal (termasuk poin)',n1(ME.max_hp),n?pct(C.lv_hp*n)+' dari level':'');
+ statRow(st,'Damage serangan','',n?pct(C.lv_dmg*n):'+0%');
+ statRow(st,'Damage jurus','',n?pct(C.lv_mus_dmg*n):'+0%');
+ statRow(st,'Damage dash',n1(C.dash_dmg),n?pct(C.lv_dash_dmg*n):'');
+ statRow(st,'Kaku kena dash',n2(C.dash_stun)+' dtk',n?pct(C.lv_dash_stun*n):'');
+ statRow(st,'Kecepatan serang','',n?pct(C.lv_spd*n):'+0%');
+ const w=INV.weapons.find(w=>w.id==WID);if(w){const f=w.fx,mul=(1+C.lv_mus_dmg*n)*(1+f.dmg/100),base=C.musou_dmg*C.tier_mul[w.ti],tick=fast(C.musou_tick,f.ms);
+  sec('Jurus dengan '+wName(w));
+  statRow(st,'Damage per pukulan',n1(base),mul>1?'→ '+n1(base*mul)+' (level'+(f.dmg?' + orb':'')+')':'');
+  statRow(st,'Pukulan per detik',n1(1/tick));statRow(st,'Durasi',n1(musDur())+' dtk');statRow(st,'Jangkauan',n1(C.musou_radius)+' m');
+  st.append(el('div',{className:'note',textContent:'Damage dasar jurus '+n1(C.musou_dmg)+' × pengali tier '+WT[w.ti]+' '+C.tier_mul[w.ti]+'. Tiap orb di senjata menambah durasi jurus '+n1(C.musou_orb_t)+' dtk × (level orb + 1).'}))}
+ c.append(st,el('button',{className:'go',textContent:'Tutup',style:'margin-top:14px',on:{click:()=>{openChar.p={};$('bag').hidden=true;renderAcct()}}}))}
+function openUpg(){UPG=true;try{localStorage.rkUpg='1'}catch(_){}return openBag()}
 async function refreshMe(){const j=await api('/api/me');ME=j.ok?j:null;if(ME&&ME.dash_cd)DASH_CD=ME.dash_cd;if(ME)await loadInv();renderAcct()}
 function renderAcct(){const a=$('acct');a.textContent='';$('stat').querySelector('b').textContent=ME?ME.username+' · Lv '+ME.level:'Raka si Pemberani';
  if(!ME){a.append(el('div',{textContent:'Masuk dulu untuk bermain.'}),el('button',{className:'lnk',textContent:'Masuk',on:{click:()=>showAuth('login')}}),el('button',{className:'lnk',textContent:'Daftar akun baru',on:{click:()=>showAuth('register')}}));return}
  const lv=el('div');lv.append('Masuk sebagai ',el('b',{textContent:ME.username}),' · Level '+ME.level+(ME.level>=ME.level_max?' (maks)':''));a.append(lv);
  const pct=ME.level>=ME.level_max?100:Math.round((ME.exp-ME.level_exp)/(ME.next_exp-ME.level_exp)*100);
  const bar=el('div',{className:'xp'},el('i'));bar.firstChild.style.width=pct+'%';a.append(bar,el('div',{className:'note',textContent:ME.level>=ME.level_max?ME.exp+' EXP':(ME.exp-ME.level_exp)+' / '+(ME.next_exp-ME.level_exp)+' EXP ke level berikutnya'}));
- a.append(el('div',{textContent:'🪙 '+((INV?INV.coins:ME.coins)||0).toLocaleString('id-ID')+' coin'}),el('div',null,el('button',{className:'ib',textContent:'🎒 Tas',on:{click:openBag}}),el('button',{className:'ib',textContent:'⚒️ Upgrade',on:{click:openUpg}})));
+ a.append(el('div',{textContent:'🪙 '+((INV?INV.coins:ME.coins)||0).toLocaleString('id-ID')+' coin'}),el('div',null,el('button',{className:'ib',textContent:'🎒 Tas',on:{click:openBag}}),el('button',{className:'ib',textContent:'📊 Info',on:{click:openChar}}),el('button',{className:'ib',textContent:"⚒️ Tempa",on:{click:openUpg}})));
  if(ME.banned)a.append(el('div',{className:'aerr',textContent:'Akun diblokir'+(ME.ban_reason?': '+ME.ban_reason:'')}));
  if(ME.reset_pending)a.append(el('div',{className:'note',textContent:'Ada permintaan reset password yang menunggu admin.'}),el('button',{className:'lnk',textContent:'Batalkan permintaan itu',on:{click:async()=>{await api('/api/reset-cancel',{});refreshMe()}}}));
  a.append(el('button',{className:'lnk',textContent:'Keluar',on:{click:async()=>{await api('/api/logout',{});sessionStorage.removeItem('rkTok');refreshMe()}}}))}
@@ -1049,7 +1157,7 @@ refreshMe();
 $('go').onclick=()=>{if(!ME)return showAuth('login');if(ME.banned)return;goFull();audio();lobbyJoin()};
 /* untuk uji otomatis: buka dengan ?debug */
 if(DEBUG)window.RKset=o=>{if(o.cam)CAMK=o.cam;if(o.gp)GUNPOS=o.gp;if(o.gr)GUNROT=o.gr;if(o.ggr)GUNGR=o.ggr;if(o.ggl)GUNGL=o.ggl;if(o.bp)BOWPOS=o.bp;if(o.bw!=null)BOWWALK=o.bw;if(o.bf!=null)BOWFIRE=o.bf;if(o.bl!=null)BOWLIFT=o.bl;if(o.dl)DRAWL=o.dl;if(o.dr)DRAWR=o.dr};
-if(DEBUG)window.RK=()=>({ONLINE,E,P,REM,EM,BOX0,BOXES,ko,WI,TI,NET,BASES,BOSSP,COLG,TRC,ARW,mapHash,R,wMesh});
+if(DEBUG)window.RK=()=>({ONLINE,E,P,REM,EM,BOX0,BOXES,ko,WI,TI,NET,BASES,BOSSP,COLG,TRC,ARW,mapHash,R,wMesh,boxPool});
 $('again').onclick=()=>{sessionStorage.removeItem('rkTok');location.reload()};
 document.addEventListener('visibilitychange',()=>{last=performance.now()});
 }

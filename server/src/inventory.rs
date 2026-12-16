@@ -117,7 +117,38 @@ pub fn roll_upgrade(t: &Tuning, from: u8, r: f32) -> UpResult {
     }
 }
 
+/// Hasil undian gabung senjata: gagal selalu memecahkan satu atau keduanya.
+pub fn roll_combine(t: &Tuning, tier: u8, r: f32, r2: f32) -> UpResult {
+    let i = (tier as usize).min(4);
+    if r * 100.0 < t.wcomb_ok[i] {
+        UpResult::Ok
+    } else if r2 * 100.0 < t.wcomb_both_pct {
+        UpResult::BreakBoth
+    } else {
+        UpResult::BreakOne
+    }
+}
+
+/// Orb level `lv` boleh dipasang di senjata tier `ti`?
+pub fn orb_lvl_ok(t: &Tuning, ti: u8, lv: u8) -> bool {
+    lv <= t.orb_max_lvl[(ti as usize).min(5)]
+}
+
 // ------------------------------------------------------------------ database
+
+/// Orb yang levelnya melebihi batas tier senjatanya dikembalikan ke tas.
+async fn unequip_over(db: &PgPool, uid: i64, t: &Tuning) -> Result<(), sqlx::Error> {
+    let max: Vec<i16> = t.orb_max_lvl.iter().map(|&x| x as i16).collect();
+    sqlx::query(
+        "UPDATE items o SET on_item=NULL, slot=NULL FROM items w
+         WHERE o.user_id=$1 AND o.on_item=w.id AND o.lvl > ($2::int2[])[w.lvl+1]",
+    )
+    .bind(uid)
+    .bind(max)
+    .execute(db)
+    .await?;
+    Ok(())
+}
 
 #[derive(Debug, Clone)]
 struct Item {
@@ -173,6 +204,7 @@ fn weapons_of(all: &[Item]) -> Vec<WeaponLoad> {
 /// Senjata (dengan orbnya) + jumlah barang, untuk dibawa ke dalam permainan.
 pub async fn loadout(db: &PgPool, uid: i64) -> Result<(Vec<WeaponLoad>, u32), sqlx::Error> {
     ensure_starter(db, uid).await?;
+    unequip_over(db, uid, &crate::tuning::get()).await?;
     let all = items(db, uid).await?;
     Ok((weapons_of(&all), all.len() as u32))
 }
@@ -202,6 +234,7 @@ pub fn router(state: ApiState) -> Router {
         .route("/api/inv/unequip", post(unequip))
         .route("/api/inv/upgrade", post(upgrade))
         .route("/api/inv/discard", post(discard))
+        .route("/api/inv/combine", post(combine))
         .layer(middleware::from_fn_with_state(state.clone(), origin_guard))
         .layer(DefaultBodyLimit::max(4096))
         .with_state(state)
@@ -249,6 +282,7 @@ async fn view(db: &PgPool, uid: i64) -> Result<Response, sqlx::Error> {
 async fn view_json(db: &PgPool, uid: i64) -> Result<serde_json::Value, sqlx::Error> {
     ensure_starter(db, uid).await?;
     let t = crate::tuning::get();
+    unequip_over(db, uid, &t).await?;
     let all = items(db, uid).await?;
     let coins: i64 = sqlx::query_scalar("SELECT coins FROM users WHERE id=$1").bind(uid).fetch_one(db).await?;
     let weapons: Vec<_> = all
@@ -280,6 +314,10 @@ async fn view_json(db: &PgPool, uid: i64) -> Result<serde_json::Value, sqlx::Err
                 "orb_violet_gun_ms": t.orb_violet_gun_ms,
                 "weapon_dmg": t.weapon_dmg, "tier_mul": t.tier_mul, "melee_range": t.melee_range, "melee_kb_m": t.melee_kb_m,
                 "bow_dmg": t.bow_dmg, "bow_range": t.bow_range, "gun_dmg": t.gun_dmg, "gun_range": t.gun_range, "gun_spread": t.gun_spread,
+                "orb_max_lvl": t.orb_max_lvl, "wcomb_cost": t.wcomb_cost, "wcomb_ok": t.wcomb_ok, "wcomb_both_pct": t.wcomb_both_pct,
+                "musou_dmg": t.musou_dmg, "musou_t": t.musou_t, "musou_tick": t.musou_tick, "musou_orb_t": t.musou_orb_t, "musou_radius": t.musou_radius,
+                "lv_hp": t.lv_hp, "lv_dmg": t.lv_dmg, "lv_mus_dmg": t.lv_mus_dmg, "lv_dash_dmg": t.lv_dash_dmg, "lv_dash_stun": t.lv_dash_stun, "lv_spd": t.lv_spd,
+                "dash_dmg": t.dash_dmg, "dash_stun": t.dash_stun, "hero_max_hp": t.hero_max_hp,
                 "slow_pct": t.ranged_slow_pct, "slow_t": t.ranged_slow_t,
             },
         }))
@@ -310,12 +348,12 @@ async fn equip(State(st): State<ApiState>, h: HeaderMap, Json(b): Json<Equip>) -
     let run = async {
         let mut tx = db.begin().await?;
         sqlx::query("SELECT 1 FROM users WHERE id=$1 FOR UPDATE").bind(u.id).execute(&mut *tx).await?;
-        let w = sqlx::query("SELECT sub FROM items WHERE id=$1 AND user_id=$2 AND kind=0")
+        let w = sqlx::query("SELECT sub, lvl FROM items WHERE id=$1 AND user_id=$2 AND kind=0")
             .bind(b.weapon)
             .bind(u.id)
             .fetch_optional(&mut *tx)
             .await?;
-        let o = sqlx::query("SELECT sub FROM items WHERE id=$1 AND user_id=$2 AND kind=1")
+        let o = sqlx::query("SELECT sub, lvl FROM items WHERE id=$1 AND user_id=$2 AND kind=1")
             .bind(b.orb)
             .bind(u.id)
             .fetch_optional(&mut *tx)
@@ -323,6 +361,9 @@ async fn equip(State(st): State<ApiState>, h: HeaderMap, Json(b): Json<Equip>) -
         let (Some(w), Some(o)) = (w, o) else { return Ok(Some("not_found")) };
         if !orb_fits(o.get::<i16, _>(0) as u8, w.get::<i16, _>(0) as u8) {
             return Ok(Some("orb_not_fit"));
+        }
+        if !orb_lvl_ok(&crate::tuning::get(), w.get::<i16, _>(1) as u8, o.get::<i16, _>(1) as u8) {
+            return Ok(Some("orb_level_too_high"));
         }
         // Slot yang terisi: orb lama kembali ke tas.
         sqlx::query("UPDATE items SET on_item=NULL, slot=NULL WHERE user_id=$1 AND ((on_item=$2 AND slot=$3) OR id=$4)")
@@ -490,9 +531,96 @@ async fn upgrade(State(st): State<ApiState>, h: HeaderMap, Json(b): Json<Upgrade
     }
 }
 
+/// Gabung 2 senjata jenis & tier sama → 1 senjata tier berikutnya. Orb yang
+/// terpasang selalu kembali ke tas (tidak menambah jumlah barang).
+async fn combine(State(st): State<ApiState>, h: HeaderMap, Json(b): Json<Upgrade>) -> Response {
+    let (u, db) = match who(&st, &h, true).await {
+        Ok(x) => x,
+        Err(r) => return r,
+    };
+    if b.a == b.b {
+        return err(StatusCode::BAD_REQUEST, "same_item");
+    }
+    let t = crate::tuning::get();
+    let run = async {
+        let mut tx = db.begin().await?;
+        let coins: i64 = sqlx::query_scalar("SELECT coins FROM users WHERE id=$1 FOR UPDATE")
+            .bind(u.id)
+            .fetch_one(&mut *tx)
+            .await?;
+        let rows = sqlx::query("SELECT id, sub, lvl FROM items WHERE user_id=$1 AND kind=0 AND id = ANY($2)")
+            .bind(u.id)
+            .bind(vec![b.a, b.b])
+            .fetch_all(&mut *tx)
+            .await?;
+        if rows.len() != 2 {
+            return Ok(Err("not_found"));
+        }
+        let (s0, l0) = (rows[0].get::<i16, _>(1), rows[0].get::<i16, _>(2));
+        if (s0, l0) != (rows[1].get::<i16, _>(1), rows[1].get::<i16, _>(2)) {
+            return Ok(Err("not_same"));
+        }
+        if l0 as u8 >= TIERS - 1 {
+            return Ok(Err("max_level"));
+        }
+        let cost = t.wcomb_cost[l0 as usize] as i64;
+        if coins < cost {
+            return Ok(Err("no_coins"));
+        }
+        let res = {
+            let mut g = rand::thread_rng();
+            roll_combine(&t, l0 as u8, g.gen::<f32>(), g.gen::<f32>())
+        };
+        sqlx::query("UPDATE users SET coins = coins - $2 WHERE id=$1").bind(u.id).bind(cost).execute(&mut *tx).await?;
+        sqlx::query("UPDATE items SET on_item=NULL, slot=NULL WHERE on_item = ANY($1)")
+            .bind(vec![b.a, b.b])
+            .execute(&mut *tx)
+            .await?;
+        let (keep, del): (Option<i64>, Vec<i64>) = match res {
+            UpResult::Ok => (Some(b.a), vec![b.b]),
+            UpResult::BreakBoth => (None, vec![b.a, b.b]),
+            _ => (None, vec![b.b]),
+        };
+        if let Some(k) = keep {
+            sqlx::query("UPDATE items SET lvl = lvl + 1 WHERE id=$1").bind(k).execute(&mut *tx).await?;
+        }
+        sqlx::query("DELETE FROM items WHERE id = ANY($1)").bind(&del).execute(&mut *tx).await?;
+        tx.commit().await?;
+        Ok::<_, sqlx::Error>(Ok(match res {
+            UpResult::Ok => "ok",
+            UpResult::BreakBoth => "break_both",
+            _ => "break_one",
+        }))
+    };
+    match run.await {
+        Ok(Err(code)) => err(StatusCode::BAD_REQUEST, code),
+        Ok(Ok(result)) => match view_json(&db, u.id).await {
+            Ok(mut v) => {
+                v["result"] = json!(result);
+                reply(StatusCode::OK, v)
+            }
+            Err(e) => server_err(e),
+        },
+        Err(e) => server_err(e),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn combine_odds_and_orb_level_caps() {
+        let t = Tuning::default();
+        assert_eq!(roll_combine(&t, 0, 0.999, 0.0), UpResult::Ok); // tier 0 = 100%
+        assert_eq!(roll_combine(&t, 0, 0.99, 0.9), UpResult::Ok);
+        assert_eq!(roll_combine(&t, 1, 0.94, 0.9), UpResult::Ok);
+        assert_eq!(roll_combine(&t, 1, 0.96, 0.9), UpResult::BreakOne);
+        assert_eq!(roll_combine(&t, 4, 0.81, 0.1), UpResult::BreakBoth);
+        assert!(orb_lvl_ok(&t, 0, 1) && !orb_lvl_ok(&t, 0, 2));
+        assert!(orb_lvl_ok(&t, 1, 2) && !orb_lvl_ok(&t, 1, 3));
+        assert!(!orb_lvl_ok(&t, 3, 7) && orb_lvl_ok(&t, 4, 7) && orb_lvl_ok(&t, 5, 7));
+    }
 
     #[test]
     fn orb_fit_rules() {

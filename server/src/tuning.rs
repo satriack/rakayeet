@@ -28,12 +28,30 @@ impl Default for EnemyTuning {
 pub struct Tuning {
     // ---- karakter utama
     pub hero_max_hp: f32,
+    /// Poin status per naik level & efek tiap poin.
+    pub stat_per_level: u32,
+    pub st_hp: f32,
+    pub st_dmg: f32,
+    pub st_def: f32,
+    /// Persen per poin.
+    pub st_spd: f32,
+    pub st_aspd: f32,
+    /// Damage minimal yang tetap masuk walau defense besar.
+    pub min_dmg_taken: f32,
     pub dash_cd: f32,
     pub dash_dmg: f32,
     pub dash_stun: f32,
+    /// Kebal tambahan sesudah dash selesai (detik).
+    pub dash_grace: f32,
     pub dash_stun_boss: f32,
     pub musou_dmg: f32,
-    pub musou_dmg_boss: f32,
+    /// Ratu: pengurang damage jurus (%).
+    pub boss_musou_res: f32,
+    /// Durasi jurus dasar & jeda antar pukulan jurus (detik).
+    pub musou_t: f32,
+    pub musou_tick: f32,
+    /// Tambahan durasi jurus per orb di senjata: × (level orb + 1).
+    pub musou_orb_t: f32,
     pub musou_radius: f32,
     pub hit_stun: f32,
     pub hit_stun_boss: f32,
@@ -58,7 +76,7 @@ pub struct Tuning {
     pub gun_rate: f32,
     /// Jangkauan tiap pukulan combo (m) [senjata][pukulan].
     pub melee_range: [[f32; 4]; 4],
-    /// Jarak terpental semut per pukulan (m) [senjata][pukulan]; kapten ×0,6, ratu ×0,25.
+    /// Jarak terpental semut per pukulan (m) [senjata][pukulan]; kapten & ratu ×0,6.
     pub melee_kb_m: [[f32; 4]; 4],
     /// Jeda antar pukulan combo per tier (dtk).
     pub combo_gap: [f32; 6],
@@ -97,6 +115,13 @@ pub struct Tuning {
     pub orb_up_ok: [f32; 7],
     pub orb_up_both: [f32; 7],
     pub orb_up_one: [f32; 7],
+    /// Level orb tertinggi yang boleh dipasang per tier senjata.
+    pub orb_max_lvl: [u8; 6],
+    /// Gabung 2 senjata tier N → N+1 (indeks N): biaya coin & peluang sukses.
+    pub wcomb_cost: [u32; 5],
+    pub wcomb_ok: [f32; 5],
+    /// Saat gagal: peluang keduanya pecah (sisanya salah satu pecah).
+    pub wcomb_both_pct: f32,
     // ---- level & EXP
     pub level_max: u8,
     pub lv_hp: f32,
@@ -135,15 +160,26 @@ impl Default for Tuning {
     fn default() -> Self {
         Self {
             hero_max_hp: 1000.0,
+            stat_per_level: 5,
+            st_hp: 100.0,
+            st_dmg: 2.0,
+            st_def: 2.0,
+            st_spd: 0.2,
+            st_aspd: 0.2,
+            min_dmg_taken: 2.0,
             dash_cd: 5.0,
             dash_dmg: 10.0,
             dash_stun: 0.2,
-            dash_stun_boss: 0.06,
+            dash_grace: 0.15,
+            dash_stun_boss: 0.2,
             musou_dmg: 45.0,
-            musou_dmg_boss: 30.0,
+            boss_musou_res: 15.0,
+            musou_t: 2.0,
+            musou_tick: 0.1,
+            musou_orb_t: 0.1,
             musou_radius: 7.5,
             hit_stun: 0.225,
-            hit_stun_boss: 0.06,
+            hit_stun_boss: 0.225,
             heal_box: 0.2,
             heal_small: 0.1,
             ranged_slow_pct: 10.0,
@@ -157,7 +193,7 @@ impl Default for Tuning {
                 [30.0, 30.0, 44.0, 64.0],
                 [32.0, 32.0, 40.0, 76.0],
             ],
-            tier_mul: [0.7, 1.0, 1.2, 1.45, 1.75, 2.1],
+            tier_mul: [1.0, 1.1, 1.22, 1.45, 1.8, 2.0],
             bow_dmg: [22.4, 24.0, 33.0, 43.2, 55.2, 69.0],
             bow_cd: [0.7, 0.6, 0.55, 0.5, 0.45, 0.4],
             gun_dmg: [2.0, 2.6, 3.8, 5.5, 7.8, 11.0],
@@ -195,6 +231,10 @@ impl Default for Tuning {
             orb_up_ok: [83.0, 73.0, 61.0, 47.0, 23.0, 11.0, 5.0],
             orb_up_both: [1.0, 5.0, 7.0, 9.0, 5.0, 7.0, 9.0],
             orb_up_one: [2.0, 7.0, 11.0, 17.0, 19.0, 23.0, 29.0],
+            orb_max_lvl: [1, 2, 3, 4, 7, 7],
+            wcomb_cost: [5000, 20000, 100000, 200000, 500000],
+            wcomb_ok: [100.0, 95.0, 90.0, 85.0, 80.0],
+            wcomb_both_pct: 50.0,
             level_max: 50,
             lv_hp: 0.02,
             lv_dmg: 0.005,
@@ -243,7 +283,10 @@ impl Tuning {
         chk("dash_stun", self.dash_stun, 0.0, 10.0);
         chk("dash_stun_boss", self.dash_stun_boss, 0.0, 10.0);
         chk("musou_dmg", self.musou_dmg, 0.0, 100000.0);
-        chk("musou_dmg_boss", self.musou_dmg_boss, 0.0, 100000.0);
+        chk("boss_musou_res", self.boss_musou_res, 0.0, 95.0);
+        chk("musou_t", self.musou_t, 0.5, 10.0);
+        chk("musou_tick", self.musou_tick, 0.03, 1.0);
+        chk("musou_orb_t", self.musou_orb_t, 0.0, 1.0);
         chk("musou_radius", self.musou_radius, 1.0, 40.0);
         chk("hit_stun", self.hit_stun, 0.0, 5.0);
         chk("hit_stun_boss", self.hit_stun_boss, 0.0, 5.0);
@@ -316,6 +359,22 @@ impl Tuning {
                 x.push(format!("orb_up[{i}]: sukses + pecah keduanya + pecah satu maksimal 100"));
             }
         }
+        for i in 0..6 {
+            chk(&format!("orb_max_lvl[{i}]"), self.orb_max_lvl[i] as f32, 0.0, 7.0);
+        }
+        for i in 0..5 {
+            chk(&format!("wcomb_cost[{i}]"), self.wcomb_cost[i] as f32, 0.0, 1e9);
+            chk(&format!("wcomb_ok[{i}]"), self.wcomb_ok[i], 0.0, 100.0);
+        }
+        chk("wcomb_both_pct", self.wcomb_both_pct, 0.0, 100.0);
+        chk("dash_grace", self.dash_grace, 0.0, 2.0);
+        chk("stat_per_level", self.stat_per_level as f32, 0.0, 100.0);
+        chk("st_hp", self.st_hp, 0.0, 10000.0);
+        chk("st_dmg", self.st_dmg, 0.0, 1000.0);
+        chk("st_def", self.st_def, 0.0, 1000.0);
+        chk("st_spd", self.st_spd, 0.0, 10.0);
+        chk("st_aspd", self.st_aspd, 0.0, 10.0);
+        chk("min_dmg_taken", self.min_dmg_taken, 0.0, 1000.0);
         chk("level_max", self.level_max as f32, 1.0, 200.0);
         for (n, v) in [
             ("lv_hp", self.lv_hp),

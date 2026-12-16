@@ -70,6 +70,8 @@ pub struct Point {
 struct RawMap {
     colliders: Vec<Collider>,
     boxes: Vec<PrizeBox>,
+    #[serde(default)]
+    box_spots: Vec<Point>,
     bases: Vec<Point>,
     boss: Point,
 }
@@ -78,13 +80,22 @@ pub struct MapData {
     pub colliders: Vec<Collider>,
     grid: HashMap<i64, Vec<usize>>,
     pub boxes: Vec<PrizeBox>,
+    /// Titik calon kotak; tiap ronde server mengundi posisi kotak dari sini.
+    pub box_spots: Vec<Point>,
     pub bases: Vec<Point>,
     pub boss: Point,
     /// 1 = sel navigasi terhalang.
     blocked: Vec<u8>,
+    /// Tembok kastil & sarang ratu: serangan tidak boleh menembusnya.
+    walls: Vec<Collider>,
     /// Sidik map, dibandingkan dengan yang dihitung browser (lihat `mapHash()` di rakayeet.html).
     pub hash: u32,
 }
+
+/// Persegi sejauh ini dari titik kastil / ratu dianggap tembok.
+const WALL_NEAR: f32 = 14.0;
+/// Tembok sedikit dikecilkan supaya serangan yang menyerempet ujungnya tetap kena.
+const WALL_SHRINK: f32 = 0.05;
 
 fn cell_key(i: i64, j: i64) -> i64 {
     i * 1000 + j
@@ -106,10 +117,27 @@ impl MapData {
                 }
             }
         }
+        // Tembok = rintangan persegi di sekitar kastil / sarang ratu (pohon, pagar tanaman,
+        // bangku & mainan tidak menghalangi serangan).
+        let walls = raw
+            .colliders
+            .iter()
+            .filter(|c| match **c {
+                Collider::Rect { x, z, .. } => raw
+                    .bases
+                    .iter()
+                    .chain(std::iter::once(&raw.boss))
+                    .any(|b| (b.x - x).hypot(b.z - z) < WALL_NEAR),
+                Collider::Circle { .. } => false,
+            })
+            .copied()
+            .collect();
         let mut map = MapData {
+            walls,
             colliders: raw.colliders,
             grid,
             boxes: raw.boxes,
+            box_spots: raw.box_spots,
             bases: raw.bases,
             boss: raw.boss,
             blocked: Vec::new(),
@@ -261,6 +289,38 @@ impl MapData {
         }
     }
 
+    /// Ada tembok di antara dua titik? (garis vs persegi terputar, uji slab)
+    pub fn wall_between(&self, x0: f32, z0: f32, x1: f32, z1: f32) -> bool {
+        self.walls.iter().any(|w| {
+            let Collider::Rect { x, z, hw, hd, c, s } = *w else { return false };
+            let loc = |px: f32, pz: f32| {
+                let (dx, dz) = (px - x, pz - z);
+                (dx * c - dz * s, dx * s + dz * c)
+            };
+            let (ax, az) = loc(x0, z0);
+            let (bx, bz) = loc(x1, z1);
+            let (mut t0, mut t1) = (0.0f32, 1.0f32);
+            for (p, d, h) in [(ax, bx - ax, hw - WALL_SHRINK), (az, bz - az, hd - WALL_SHRINK)] {
+                if d.abs() < 1e-6 {
+                    if p.abs() > h {
+                        return false;
+                    }
+                } else {
+                    let (mut u, mut v) = ((-h - p) / d, (h - p) / d);
+                    if u > v {
+                        std::mem::swap(&mut u, &mut v);
+                    }
+                    t0 = t0.max(u);
+                    t1 = t1.min(v);
+                    if t0 > t1 {
+                        return false;
+                    }
+                }
+            }
+            true
+        })
+    }
+
     /// Port `clearLine()`.
     pub fn clear_line(&self, x0: f32, z0: f32, x1: f32, z1: f32) -> bool {
         let d = (x1 - x0).hypot(z1 - z0);
@@ -387,6 +447,20 @@ mod tests {
         assert_eq!(m.boxes.len(), 15);
         assert!(m.colliders.len() > 100);
         assert_eq!((m.boss.x, m.boss.z), (0.0, -78.0));
+    }
+
+    #[test]
+    fn castle_and_nest_walls_block_lines() {
+        let m = map();
+        assert_eq!(m.walls.len(), 4 * 6, "5 tembok + gerbang per kastil & sarang ratu");
+        // dinding timur kastil (48,0) ada di x=56
+        assert!(m.wall_between(52.0, 0.0, 60.0, 0.0));
+        assert!(!m.wall_between(50.0, 0.0, 54.0, 0.0), "di dalam kastil");
+        assert!(!m.wall_between(58.0, 0.0, 62.0, 0.0), "di luar kastil");
+        // dinding belakang sarang ratu di z=-88
+        assert!(m.wall_between(0.0, -84.0, 0.0, -92.0));
+        // pohon / pagar tanaman tidak dihitung tembok
+        assert!(m.walls.iter().all(|w| matches!(w, Collider::Rect { .. })));
     }
 
     #[test]
