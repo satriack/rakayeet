@@ -145,8 +145,8 @@ const MOVES: [[Move; 4]; 4] = [
 ];
 
 /// 13 Des 2026: DPS panah −20% (Plastik) / −40% (tier lain); gatling = 0,8× DPS panah.
-const BOW_W: [f32; 6] = [1.0, 1.2, 1.3, 1.4, 1.5, 1.6];
-const GUN_W: [f32; 6] = [0.9, 1.0, 1.0, 1.1, 1.1, 1.2];
+const BOW_W: [f32; 6] = [0.6, 0.72, 0.78, 0.84, 0.9, 0.96];
+const GUN_W: [f32; 6] = [0.63, 0.7, 0.7, 0.77, 0.77, 0.84];
 /// Seberapa kuat tier senjata ini dibanding tier Kayu, supaya tier tinggi tidak mengisi
 /// musou lebih cepat hanya karena angka damage-nya besar (bonus level tetap ikut mempercepat).
 fn tier_scale(ci: u8, ti: u8) -> f32 {
@@ -2388,10 +2388,10 @@ mod tests {
         let before = s.heroes[&1].shots;
         for seq in 20..40u16 {
             s.control(1, seq, 0, 0, true, 0);
-            s.step(); // gatling 1 tembakan / 0.08 s
+            s.step(); // gatling 6 tembakan / detik
         }
         let fired = s.heroes[&1].shots.wrapping_sub(before);
-        assert!((12..=13).contains(&fired), "{fired}");
+        assert!((6..=7).contains(&fired), "{fired}");
     }
 
     #[test]
@@ -2795,6 +2795,23 @@ mod tests {
         }
         s.hurt_hero(1, 50.0, Kind::Cap);
         assert!(s.heroes[&1].hp < hp0, "kebal habis");
+    }
+
+    #[test]
+    fn plastic_gatling_hits_ant_and_box() {
+        for ti in 0..6u8 {
+            let (mut s, _) = sim_with(1);
+            s.enemies.clear();
+            s.spawn(Kind::Sol, 0.0, 95.0, (0.0, 95.0));
+            s.enemies[0].hp = 1000.0;
+            let h = s.heroes.get_mut(&1).unwrap();
+            (h.x, h.z, h.ci, h.ti) = (0.0, 100.0, 5, ti);
+            for _ in 0..30 {
+                s.control(1, 1, 0, 0, true, 0);
+                s.step();
+            }
+            assert!(s.enemies[0].hp < 1000.0, "gatling tier {ti} kena semut (hp {})", s.enemies[0].hp);
+        }
     }
 
     #[test]

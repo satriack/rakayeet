@@ -268,18 +268,11 @@ impl Lobby {
         Ok(id)
     }
 
-    /// Koneksi putus. Di tengah permainan karakter ditahan `REJOIN_GRACE_S` detik
-    /// supaya pemain bisa kembali (refresh / sinyal hilang); selain itu langsung keluar.
+    /// Koneksi putus (refresh, tutup tab, sinyal hilang): pemain langsung keluar dari room.
+    /// Masuk lagi = mulai dari lobby & ronde baru. EXP/coin/barang yang sudah didapat tetap tersimpan.
     pub fn disconnect(&mut self, id: u16) {
-        let Some(&room_id) = self.player_room.get(&id) else {
-            return;
-        };
-        let room = self.rooms.get_mut(&room_id).expect("room ada");
-        if room.state == RoomState::Playing && !room.world.is_over() {
-            room.world.detach(id);
-            self.away.insert(id, REJOIN_GRACE_S);
-            tracing::info!(id, "koneksi putus, karakter ditahan");
-        } else {
+        if self.player_room.contains_key(&id) {
+            tracing::info!(id, "koneksi putus, keluar dari room");
             self.leave(id);
         }
     }
@@ -721,45 +714,19 @@ mod tests {
     }
 
     #[test]
-    fn player_can_return_to_same_character_after_disconnect() {
+    fn disconnect_mid_round_leaves_and_rejoin_starts_fresh() {
         let mut l = lobby(2);
         let (a, mut ra) = join(&mut l);
-        let (_b, _rb) = join(&mut l); // room penuh → main
+        let (b, _rb) = join(&mut l); // room penuh → main
         let token = token_of_welcome(&mut ra);
         l.disconnect(a);
-        assert!(l.away.contains_key(&a));
-        for _ in 0..20 {
-            l.tick(); // 1 detik
-        }
+        assert!(!l.player_room.contains_key(&a), "langsung keluar, tidak ditahan");
         let (tx, mut rx) = mpsc::channel(256);
-        assert_eq!(l.join_with("p", tx, token, None), Ok(a), "id sama");
-        assert!(!l.away.contains_key(&a));
-        let kinds: Vec<u8> = drain(&mut rx).iter().map(|m| m[0]).collect();
-        assert!(
-            kinds.contains(&s2c::GAME_START),
-            "langsung kembali ke permainan"
-        );
-    }
-
-    #[test]
-    fn character_is_removed_after_grace_period() {
-        let mut l = lobby(2);
-        let (a, mut ra) = join(&mut l);
-        let (b, _rb) = join(&mut l);
-        let token = token_of_welcome(&mut ra);
-        l.disconnect(a);
-        for _ in 0..(REJOIN_GRACE_S as usize * 20 + 2) {
-            l.tick();
-        }
-        assert!(!l.player_room.contains_key(&a));
-        let (tx, _rx) = mpsc::channel(256);
         let again = l.join_with("p", tx, token, None).unwrap();
-        assert_ne!(again, a, "token kedaluwarsa → pemain baru");
-        assert_ne!(
-            room_of(&l, again),
-            room_of(&l, b),
-            "room yang sudah main tertutup"
-        );
+        assert_ne!(again, a, "token lama tidak menyambung ke karakter lama");
+        assert_ne!(room_of(&l, again), room_of(&l, b), "masuk room baru");
+        let kinds: Vec<u8> = drain(&mut rx).iter().map(|m| m[0]).collect();
+        assert!(!kinds.contains(&s2c::GAME_START), "mulai dari lobby");
     }
 
     #[test]
