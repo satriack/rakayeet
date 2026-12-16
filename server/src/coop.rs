@@ -2499,16 +2499,13 @@ mod tests {
     #[test]
     fn level_curve_and_bonuses() {
         assert_eq!(level_for(0), 1);
-        assert_eq!(exp_to_next(1), 1000);
-        assert_eq!(exp_to_next(2), 1053);
-        assert_eq!(exp_to_next(9), 7500);
-        assert_eq!(exp_to_next(10), 9091);
-        assert_eq!(exp_to_next(11), 11_000);
-        assert_eq!(exp_to_next(49), 49_000);
-        assert_eq!(level_for(999), 1);
-        assert_eq!(level_for(1000), 2);
-        assert_eq!(level_for(2053), 3);
-        assert_eq!(level_for(2052), 2);
+        assert_eq!(exp_to_next(1), 500);
+        assert_eq!(exp_to_next(10), 10_000);
+        assert_eq!(level_for(499), 1);
+        assert_eq!(level_for(500), 2);
+        assert_eq!(level_for(1331), 3);
+        assert_eq!(level_for(1330), 2);
+        assert_eq!(level_for(16_416), 10);
         assert_eq!(level_for(u64::MAX / 2), level_max());
         let (mut s, _) = sim_with(1);
         s.set_account(1, 7, 2053);

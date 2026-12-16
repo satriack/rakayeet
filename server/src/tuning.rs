@@ -138,12 +138,13 @@ pub struct Tuning {
     pub coin_sol: u32,
     pub coin_cap: u32,
     pub coin_boss: u32,
-    /// EXP ke level N = exp_base × (N−1) ÷ pembagi; pembagi ke level 3 = `exp_div_start`,
-    /// turun `exp_div_step` per level sampai level `exp_div_until`, sesudahnya 1 (ke level 2 juga 1).
-    pub exp_base: u32,
-    pub exp_div_start: f32,
-    pub exp_div_step: f32,
-    pub exp_div_until: u8,
+    /// Kurva EXP: ke level 2 = `exp_lv2`, lalu + `exp_easy_step` per level sampai `exp_easy_until`
+    /// (fase mudah). Ke level `exp_easy_until + 1` = `exp_hard_first`, lalu naik `exp_hard_pct` % per level.
+    pub exp_lv2: u32,
+    pub exp_easy_step: u32,
+    pub exp_easy_until: u8,
+    pub exp_hard_first: u32,
+    pub exp_hard_pct: f32,
     // ---- musuh
     pub sol: EnemyTuning,
     pub cap: EnemyTuning,
@@ -250,10 +251,11 @@ impl Default for Tuning {
             coin_sol: 10,
             coin_cap: 30,
             coin_boss: 250,
-            exp_base: 1000,
-            exp_div_start: 1.9,
-            exp_div_step: 0.1,
-            exp_div_until: 11,
+            exp_lv2: 500,
+            exp_easy_step: 331,
+            exp_easy_until: 10,
+            exp_hard_first: 10_000,
+            exp_hard_pct: 17.0,
             sol: EnemyTuning::default(),
             cap: EnemyTuning { hp: 340.0, dmg: 30.0, spd: 5.0, rng: 2.8, aggro: 30.0 },
             boss: EnemyTuning { hp: 2600.0, dmg: 48.0, spd: 5.5, rng: 4.2, aggro: 999.0 },
@@ -386,9 +388,11 @@ impl Tuning {
         ] {
             chk(n, v, 0.0, 1.0);
         }
-        chk("exp_base", self.exp_base as f32, 1.0, 1e9);
-        chk("exp_div_step", self.exp_div_step, 0.0, 10.0);
-        chk("exp_div_until", self.exp_div_until as f32, 2.0, 200.0);
+        chk("exp_lv2", self.exp_lv2 as f32, 1.0, 1e9);
+        chk("exp_easy_step", self.exp_easy_step as f32, 0.0, 1e8);
+        chk("exp_easy_until", self.exp_easy_until as f32, 2.0, 200.0);
+        chk("exp_hard_first", self.exp_hard_first as f32, 1.0, 1e9);
+        chk("exp_hard_pct", self.exp_hard_pct, 0.0, 100.0);
         for (n, t) in [("sol", &self.sol), ("cap", &self.cap), ("boss", &self.boss)] {
             chk(&format!("{n}.hp"), t.hp, 1.0, 1e7);
             chk(&format!("{n}.dmg"), t.dmg, 0.0, 100000.0);
@@ -403,10 +407,6 @@ impl Tuning {
         chk("cap_giveup", self.cap_giveup, 5.0, 46.0);
         chk("cap_leash", self.cap_leash, 5.0, 300.0);
         e.append(&mut x);
-        let last = self.exp_div_start - self.exp_div_step * (self.exp_div_until.max(3) - 3) as f32;
-        if !(self.exp_div_start.is_finite() && self.exp_div_start <= 100.0 && last >= 0.1) {
-            e.push("exp_div_start: pembagi terakhir harus ≥ 0,1".into());
-        }
         if e.is_empty() {
             Ok(())
         } else {
@@ -416,14 +416,14 @@ impl Tuning {
 
     /// EXP untuk naik dari level `lv` ke `lv + 1`.
     pub fn exp_to_next(&self, lv: u8) -> u64 {
-        let lv = lv.max(1);
-        let to = lv as u32 + 1;
-        let div = if (3..=self.exp_div_until as u32).contains(&to) {
-            self.exp_div_start - self.exp_div_step * (to - 3) as f32
+        let to = lv.max(1) as u32 + 1;
+        let easy = self.exp_easy_until.max(2) as u32;
+        if to <= easy {
+            self.exp_lv2 as u64 + self.exp_easy_step as u64 * (to - 2) as u64
         } else {
-            1.0
-        };
-        (self.exp_base as f64 * lv as f64 / div.max(0.1) as f64).round() as u64
+            let n = (to - easy - 1) as i32;
+            (self.exp_hard_first as f64 * (1.0 + self.exp_hard_pct as f64 / 100.0).powi(n)).round().min(1e15) as u64
+        }
     }
 }
 
@@ -450,12 +450,13 @@ mod tests {
     fn defaults_are_valid_and_curve_matches() {
         let t = Tuning::default();
         assert!(t.validate().is_ok());
-        assert_eq!(t.exp_to_next(1), 1000);
-        assert_eq!(t.exp_to_next(2), 1053);
-        assert_eq!(t.exp_to_next(9), 7500);
-        assert_eq!(t.exp_to_next(10), 9091);
-        assert_eq!(t.exp_to_next(11), 11000);
-        assert_eq!(t.exp_to_next(49), 49000);
+        assert_eq!(t.exp_to_next(1), 500);
+        assert_eq!(t.exp_to_next(2), 831);
+        assert_eq!(t.exp_to_next(9), 3148);
+        assert_eq!(t.exp_to_next(10), 10_000);
+        assert_eq!(t.exp_to_next(11), 11_700);
+        assert_eq!(t.exp_to_next(12), 13_689);
+        assert_eq!((1..10).map(|l| t.exp_to_next(l)).sum::<u64>(), 16_416, "total ke Lv 10");
     }
 
     #[test]
