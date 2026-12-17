@@ -57,8 +57,8 @@ pub struct WeaponLoad {
 #[derive(Debug, Clone, Copy, Default, Serialize, PartialEq)]
 pub struct OrbFx {
     pub dmg: f32,
-    /// Pengurangan jeda serangan/combo (ms).
-    pub ms: f32,
+    /// Pengurangan jeda serangan/combo (% dari jeda; beberapa orb dijumlahkan).
+    pub delay: f32,
     pub spd: f32,
     pub def: f32,
     pub kb: f32,
@@ -74,8 +74,8 @@ pub fn fx(t: &Tuning, ci: u8, orbs: &[(u8, u8)]) -> OrbFx {
         let l = lv.min(ORB_MAX) as usize;
         match o {
             CRIMSON => f.dmg += t.orb_crimson[l],
-            VIOLET_MELEE => f.ms += t.orb_violet_melee_ms[l],
-            VIOLET_RANGED => f.ms += if ci == 4 { t.orb_violet_bow_ms[l] } else { t.orb_violet_gun_ms[l] },
+            VIOLET_MELEE => f.delay += t.orb_violet_melee_pct[l],
+            VIOLET_RANGED => f.delay += if ci == 4 { t.orb_violet_bow_pct[l] } else { t.orb_violet_gun_pct[l] },
             SOLARIS => f.spd += t.orb_solaris[l],
             VERDANT => f.def += t.orb_verdant[l],
             AZURE => f.kb += t.orb_azure[l],
@@ -86,12 +86,13 @@ pub fn fx(t: &Tuning, ci: u8, orbs: &[(u8, u8)]) -> OrbFx {
     f
 }
 
-/// Jeda `base` detik dipotong `ms`, tapi tidak di bawah batas minimal.
-pub fn faster(t: &Tuning, base: f32, ms: f32) -> f32 {
-    if ms <= 0.0 {
+/// Jeda `base` detik dipotong `pct` persen (berlaku sama untuk jeda panjang maupun pendek),
+/// tapi tidak di bawah batas minimal.
+pub fn faster(t: &Tuning, base: f32, pct: f32) -> f32 {
+    if pct <= 0.0 {
         return base;
     }
-    (base - ms / 1000.0).max(base * t.orb_min_delay_pct / 100.0)
+    (base * (1.0 - pct / 100.0)).max(base * t.orb_min_delay_pct / 100.0)
 }
 
 /// Hasil undian upgrade.
@@ -178,16 +179,51 @@ async fn items(db: &PgPool, uid: i64) -> Result<Vec<Item>, sqlx::Error> {
         .collect())
 }
 
-/// Akun tanpa senjata sama sekali diberi tombak Plastik.
+/// Akun yang sudah ambil paket awal tapi tidak punya senjata (jaga-jaga) diberi tombak Plastik.
 async fn ensure_starter(db: &PgPool, uid: i64) -> Result<(), sqlx::Error> {
     sqlx::query(
         "INSERT INTO items (user_id, kind, sub, lvl) SELECT $1, 0, 0, 0
-         WHERE NOT EXISTS (SELECT 1 FROM items WHERE user_id=$1 AND kind=0)",
+         WHERE (SELECT starter_done FROM users WHERE id=$1)
+           AND NOT EXISTS (SELECT 1 FROM items WHERE user_id=$1 AND kind=0)",
     )
     .bind(uid)
     .execute(db)
     .await?;
     Ok(())
+}
+
+/// Masuk game tanpa memilih paket awal (client lama/dimodif): beri tombak Plastik tanpa orb.
+async fn force_starter(db: &PgPool, uid: i64) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE users SET starter_done=true WHERE id=$1").bind(uid).execute(db).await?;
+    ensure_starter(db, uid).await
+}
+
+/// Paket awal: senjata Plastik `ci` + orb `orb` +0 terpasang. None = sukses, Some(kode) = ditolak.
+pub async fn claim_starter(db: &PgPool, uid: i64, ci: u8, orb: u8) -> Result<Option<&'static str>, sqlx::Error> {
+    if ci >= WEAPONS || orb >= ORB_TYPES {
+        return Ok(Some("bad_pick"));
+    }
+    if !orb_fits(orb, ci) {
+        return Ok(Some("orb_not_fit"));
+    }
+    let mut tx = db.begin().await?;
+    let r = sqlx::query("UPDATE users SET starter_done=true WHERE id=$1 AND NOT starter_done").bind(uid).execute(&mut *tx).await?;
+    if r.rows_affected() != 1 {
+        return Ok(Some("starter_done"));
+    }
+    let wid: i64 = sqlx::query_scalar("INSERT INTO items (user_id, kind, sub, lvl) VALUES ($1, 0, $2, 0) RETURNING id")
+        .bind(uid)
+        .bind(ci as i16)
+        .fetch_one(&mut *tx)
+        .await?;
+    sqlx::query("INSERT INTO items (user_id, kind, sub, lvl, on_item, slot) VALUES ($1, 1, $2, 0, $3, 0)")
+        .bind(uid)
+        .bind(orb as i16)
+        .bind(wid)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(None)
 }
 
 fn weapons_of(all: &[Item]) -> Vec<WeaponLoad> {
@@ -203,7 +239,7 @@ fn weapons_of(all: &[Item]) -> Vec<WeaponLoad> {
 
 /// Senjata (dengan orbnya) + jumlah barang, untuk dibawa ke dalam permainan.
 pub async fn loadout(db: &PgPool, uid: i64) -> Result<(Vec<WeaponLoad>, u32), sqlx::Error> {
-    ensure_starter(db, uid).await?;
+    force_starter(db, uid).await?;
     unequip_over(db, uid, &crate::tuning::get()).await?;
     let all = items(db, uid).await?;
     Ok((weapons_of(&all), all.len() as u32))
@@ -235,6 +271,7 @@ pub fn router(state: ApiState) -> Router {
         .route("/api/inv/upgrade", post(upgrade))
         .route("/api/inv/discard", post(discard))
         .route("/api/inv/combine", post(combine))
+        .route("/api/inv/starter", post(starter))
         .layer(middleware::from_fn_with_state(state.clone(), origin_guard))
         .layer(DefaultBodyLimit::max(4096))
         .with_state(state)
@@ -284,7 +321,7 @@ async fn view_json(db: &PgPool, uid: i64) -> Result<serde_json::Value, sqlx::Err
     let t = crate::tuning::get();
     unequip_over(db, uid, &t).await?;
     let all = items(db, uid).await?;
-    let coins: i64 = sqlx::query_scalar("SELECT coins FROM users WHERE id=$1").bind(uid).fetch_one(db).await?;
+    let (coins, done): (i64, bool) = sqlx::query_as("SELECT coins, starter_done FROM users WHERE id=$1").bind(uid).fetch_one(db).await?;
     let weapons: Vec<_> = all
         .iter()
         .filter(|i| i.kind == KIND_WEAPON)
@@ -305,19 +342,19 @@ async fn view_json(db: &PgPool, uid: i64) -> Result<serde_json::Value, sqlx::Err
         .map(|o| json!({ "id": o.id, "t": o.sub, "lv": o.lvl }))
         .collect();
     Ok(json!({
-            "coins": coins.max(0), "count": all.len(), "max": t.inv_max, "weapons": weapons, "orbs": orbs,
+            "coins": coins.max(0), "starter": !done, "count": all.len(), "max": t.inv_max, "weapons": weapons, "orbs": orbs,
             "cfg": {
                 "cost": t.orb_up_cost, "ok": t.orb_up_ok, "both": t.orb_up_both, "one": t.orb_up_one,
                 "min_delay_pct": t.orb_min_delay_pct, "buff_atk_t": t.buff_atk_t, "buff_def_t": t.buff_def_t,
                 "combo_gap": t.combo_gap, "combo_rec": t.combo_rec, "bow_cd": t.bow_cd, "gun_rate": t.gun_rate,
-                "orb_val": [t.orb_crimson, t.orb_violet_melee_ms, t.orb_violet_bow_ms, t.orb_solaris, t.orb_verdant, t.orb_azure, t.orb_indigo],
-                "orb_violet_gun_ms": t.orb_violet_gun_ms,
+                "orb_val": [t.orb_crimson, t.orb_violet_melee_pct, t.orb_violet_bow_pct, t.orb_solaris, t.orb_verdant, t.orb_azure, t.orb_indigo],
+                "orb_violet_gun_pct": t.orb_violet_gun_pct,
                 "weapon_dmg": t.weapon_dmg, "tier_mul": t.tier_mul, "melee_range": t.melee_range, "melee_kb_m": t.melee_kb_m,
-                "bow_dmg": t.bow_dmg, "bow_range": t.bow_range, "gun_dmg": t.gun_dmg, "gun_range": t.gun_range, "gun_spread": t.gun_spread,
+                "bow_dmg": t.bow_dmg, "gun_dmg_var": t.gun_dmg_var, "bow_dmg_var": t.bow_dmg_var, "bow_range": t.bow_range, "gun_dmg": t.gun_dmg, "gun_range": t.gun_range, "gun_spread": t.gun_spread,
                 "orb_max_lvl": t.orb_max_lvl, "wcomb_cost": t.wcomb_cost, "wcomb_ok": t.wcomb_ok, "wcomb_both_pct": t.wcomb_both_pct,
-                "musou_dmg": t.musou_dmg, "musou_t": t.musou_t, "musou_tick": t.musou_tick, "musou_orb_t": t.musou_orb_t, "musou_radius": t.musou_radius,
+                "flat_ref": t.flat_ref_s, "musou_dmg": t.musou_dmg, "boss_musou_res": t.boss_musou_res, "musou_t": t.musou_t, "musou_tick": t.musou_tick, "musou_orb_t": t.musou_orb_t, "musou_radius": t.musou_radius,
                 "lv_hp": t.lv_hp, "lv_dmg": t.lv_dmg, "lv_mus_dmg": t.lv_mus_dmg, "lv_dash_dmg": t.lv_dash_dmg, "lv_dash_stun": t.lv_dash_stun, "lv_spd": t.lv_spd,
-                "dash_dmg": t.dash_dmg, "dash_stun": t.dash_stun, "hero_max_hp": t.hero_max_hp,
+                "dash_cd": t.dash_cd, "lv_dash_cd": t.lv_dash_cd, "dash_dmg": t.dash_dmg, "dash_stun": t.dash_stun, "hero_max_hp": t.hero_max_hp,
                 "slow_pct": t.ranged_slow_pct, "slow_t": t.ranged_slow_t,
             },
         }))
@@ -406,6 +443,24 @@ async fn unequip(State(st): State<ApiState>, h: HeaderMap, Json(b): Json<One>) -
         .await
     {
         Ok(_) => view(&db, u.id).await.unwrap_or_else(server_err),
+        Err(e) => server_err(e),
+    }
+}
+
+#[derive(Deserialize)]
+struct Starter {
+    ci: u8,
+    orb: u8,
+}
+
+async fn starter(State(st): State<ApiState>, h: HeaderMap, Json(b): Json<Starter>) -> Response {
+    let (u, db) = match who(&st, &h, true).await {
+        Ok(x) => x,
+        Err(r) => return r,
+    };
+    match claim_starter(&db, u.id, b.ci, b.orb).await {
+        Ok(None) => view(&db, u.id).await.unwrap_or_else(server_err),
+        Ok(Some(code)) => err(if code == "starter_done" { StatusCode::CONFLICT } else { StatusCode::BAD_REQUEST }, code),
         Err(e) => server_err(e),
     }
 }
@@ -646,15 +701,17 @@ mod tests {
         let f = fx(&t, 4, &[(AZURE, 3), (INDIGO, 0)]);
         assert_eq!(f.kb, 0.0);
         assert!((f.slow - 1.0).abs() < 1e-4);
-        assert_eq!(fx(&t, 4, &[(VIOLET_RANGED, 7)]).ms, 100.0);
-        assert_eq!(fx(&t, 5, &[(VIOLET_RANGED, 7)]).ms, 10.0);
+        assert_eq!(fx(&t, 4, &[(VIOLET_RANGED, 7)]).delay, 15.0);
+        assert_eq!(fx(&t, 5, &[(VIOLET_RANGED, 7)]).delay, 15.0);
+        assert_eq!(fx(&t, 5, &[(VIOLET_RANGED, 7), (VIOLET_RANGED, 7)]).delay, 30.0, "dua orb dijumlahkan");
     }
 
     #[test]
     fn delay_has_floor() {
         let t = Tuning::default();
-        assert!((faster(&t, 0.18, 60.0) - 0.12).abs() < 1e-6);
-        assert!((faster(&t, 0.18, 160.0) - 0.072).abs() < 1e-6, "min 40%");
+        assert!((faster(&t, 0.18, 30.0) - 0.126).abs() < 1e-6, "30% lebih cepat");
+        assert!((faster(&t, 0.18, 80.0) - 0.072).abs() < 1e-6, "min 40%");
+        assert!((faster(&t, 0.5, 15.0) - 0.425).abs() < 1e-6, "persen sama di jeda panjang & pendek");
         assert_eq!(faster(&t, 0.3, 0.0), 0.3);
     }
 

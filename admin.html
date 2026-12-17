@@ -230,14 +230,14 @@ const ENEMY = [['hp', 'HP'], ['dmg', 'Damage serangan'], ['spd', 'Kecepatan lari
 const SECTIONS = [
   ['Karakter utama', [
     ['hero_max_hp', 'Max HP dasar'], ['dash_cd', 'Cooldown dash (dtk)'], ['dash_dmg', 'Damage dash'],
-    ['dash_stun', 'Stun dash ke semut/kapten (dtk)'], ['dash_stun_boss', 'Stun dash ke ratu (dtk)'], ['dash_grace', 'Kebal tambahan setelah dash (dtk)'], ['stat_per_level', 'Poin status per naik level', 1], ['st_hp', 'Poin HP: +HP per poin'], ['st_dmg', 'Poin Damage: +damage flat per poin'], ['st_def', 'Poin Defense: −damage diterima flat per poin'], ['st_spd', 'Poin kecepatan gerak: +% per poin'], ['st_aspd', 'Poin kecepatan serang: −% jeda per poin'], ['min_dmg_taken', 'Damage minimal yang tetap masuk'],
+    ['dash_stun', 'Stun dash ke semut/kapten (dtk)'], ['dash_stun_boss', 'Stun dash ke ratu (dtk)'], ['dash_grace', 'Kebal tambahan setelah dash (dtk)'], ['stat_per_level', 'Poin status per naik level', 1], ['flat_ref_s', 'Poin Damage per detik: jeda acuan (dtk), serangan lebih cepat dari ini dapat flat dikurangi'], ['st_hp', 'Poin HP: +HP per poin'], ['st_dmg', 'Poin Damage: +damage flat per poin'], ['st_def', 'Poin Defense: −damage diterima flat per poin'], ['st_spd', 'Poin kecepatan gerak: +% per poin'], ['st_aspd', 'Poin kecepatan serang: −% jeda per poin'], ['min_dmg_taken', 'Damage minimal yang tetap masuk'],
     ['musou_per_dmg', 'Musou: isi per poin damage (setara Kayu)'], ['musou_hurt_sol', 'Musou: % damage diterima dari semut'], ['musou_hurt_big', 'Musou: % damage diterima dari kapten/ratu'], ['musou_dmg', 'Damage jurus per pukulan (karakter, sebelum pengali tier)'], ['boss_musou_res', 'Ratu: kebal jurus (%)'], ['musou_t', 'Durasi jurus dasar (dtk)'], ['musou_tick', 'Jeda antar pukulan jurus (dtk)'], ['musou_orb_t', 'Durasi jurus + per orb × (level orb + 1) (dtk)'],
     ['musou_radius', 'Radius musou (m)'], ['hit_stun', 'Stun pukulan ke semut/kapten (dtk)'], ['hit_stun_boss', 'Stun pukulan ke ratu (dtk)'],
     ['heal_box', 'Heal kotak hijau (0–1 = % max HP)'], ['heal_small', 'Heal hadiah kecil (0–1)'], ['ranged_slow_pct', 'Panah/peluru: slow musuh (%)'], ['ranged_slow_t', 'Panah/peluru: durasi slow (dtk)'], ['buff_atk_t', 'Durasi buff serangan (dtk)'], ['buff_def_t', 'Durasi buff pertahanan (dtk)'], ['gun_rate', 'Gatling: tembakan per detik'],
   ]],
   ['Level & EXP', [
     ['level_max', 'Level maksimal', 1], ['lv_hp', 'Max HP +/level (0,02 = 2%)'], ['lv_dmg', 'Damage serangan +/level'],
-    ['lv_mus_dmg', 'Damage musou +/level'], ['lv_dash_dmg', 'Damage dash +/level'], ['lv_dash_stun', 'Stun dash +/level'], ['lv_spd', 'Kecepatan serang +/level'],
+    ['lv_mus_dmg', 'Damage musou +/level'], ['lv_dash_dmg', 'Damage dash +/level'], ['lv_dash_stun', 'Stun dash +/level'], ['lv_dash_cd', 'Jeda dash −dtk/level (tetap)'], ['lv_spd', 'Kecepatan serang +/level'],
     ['exp_sol', 'EXP bunuh semut', 1], ['exp_cap', 'EXP bunuh kapten', 1], ['exp_boss', 'EXP bunuh ratu', 1], ['exp_win', 'EXP menang', 1], ['exp_lose', 'EXP kalah', 1], ['coin_sol', 'Coin bunuh semut', 1], ['coin_cap', 'Coin bunuh kapten', 1], ['coin_boss', 'Coin bunuh ratu', 1],
     ['exp_lv2', 'Kurva: EXP ke level 2', 1], ['exp_easy_step', 'Kurva: tambahan EXP per level (fase mudah)', 1], ['exp_easy_until', 'Kurva: fase mudah sampai level', 1], ['exp_hard_first', 'Kurva: EXP ke level pertama fase berat', 1], ['exp_hard_pct', 'Kurva: fase berat naik % per level'],
   ]],
@@ -294,7 +294,7 @@ function tuningView(root) {
     box.append(el('h3', { textContent: 'Per tier senjata' }), tt);
     const LV = ['+0', '+1', '+2', '+3', '+4', '+5', '+6', '+7'];
     const ot = el('table', { class: 'mt' }, el('tr', null, el('th'), ...LV.map(t => el('th', { textContent: t }))));
-    for (const [k, label] of [['orb_crimson', 'Crimson: damage +%'], ['orb_violet_melee_ms', 'Violet (dekat): jeda −ms'], ['orb_violet_bow_ms', 'Illusory (jauh): jeda panah −ms'], ['orb_violet_gun_ms', 'Illusory (jauh): jeda gatling −ms'], ['orb_solaris', 'Solaris: kecepatan gerak +%'], ['orb_verdant', 'Verdant: damage diterima −%'], ['orb_azure', 'Azure: knockback +% (dekat)'], ['orb_indigo', 'Indigo: slow +% (jauh)']])
+    for (const [k, label] of [['orb_crimson', 'Crimson: damage +%'], ['orb_violet_melee_pct', 'Violet (dekat): jeda −%'], ['orb_violet_bow_pct', 'Illusory (jauh): jeda panah −%'], ['orb_violet_gun_pct', 'Illusory (jauh): jeda gatling −%'], ['orb_solaris', 'Solaris: kecepatan gerak +%'], ['orb_verdant', 'Verdant: damage diterima −%'], ['orb_azure', 'Azure: knockback +% (dekat)'], ['orb_indigo', 'Indigo: slow +% (jauh)']])
       ot.append(el('tr', null, el('th', { textContent: label }), ...cur[k].map((v, c) => { const i = num(v, def[k][c]); inputs.push([k, c, null, i]); return el('td', null, i); })));
     box.append(el('h3', { textContent: 'Efek orb per level' }), ot);
     const UP = ['+0→+1', '+1→+2', '+2→+3', '+3→+4', '+4→+5', '+5→+6', '+6→+7'];

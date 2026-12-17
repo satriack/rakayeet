@@ -420,6 +420,7 @@ const MIGRATIONS: &[(i32, &str)] = &[
     (5, include_str!("../migrations/0005_coins.sql")),
     (6, include_str!("../migrations/0006_items.sql")),
     (7, include_str!("../migrations/0007_stats.sql")),
+    (8, include_str!("../migrations/0008_starter.sql")),
 ];
 
 async fn migrate(db: &PgPool) -> anyhow::Result<()> {
@@ -831,8 +832,8 @@ async fn me(State(st): State<ApiState>, h: HeaderMap) -> Response {
                     "username": u.username, "banned": u.banned(), "ban_reason": u.ban_reason,
                     "reset_pending": pending, "exp": u.exp, "coins": u.coins, "level": level_for(u.exp),
                     "level_exp": exp_floor(level_for(u.exp)), "next_exp": exp_floor(level_for(u.exp)) + exp_to_next(level_for(u.exp)),
-                    "level_max": level_max(), "dash_cd": crate::tuning::get().dash_cd, "max_hp": max_hp.round() as u32, "stats": stats, "stat_free": stat_free,
-                    "stat_cfg": { "hp": t.st_hp, "dmg": t.st_dmg, "def": t.st_def, "spd": t.st_spd, "aspd": t.st_aspd, "min_dmg": t.min_dmg_taken, "per_level": t.stat_per_level },
+                    "level_max": level_max(), "dash_cd": crate::coop::dash_cd_for(level_for(u.exp)), "max_hp": max_hp.round() as u32, "stats": stats, "stat_free": stat_free,
+                    "stat_cfg": { "hp": t.st_hp, "dmg": t.st_dmg, "flat_ref": t.flat_ref_s, "def": t.st_def, "spd": t.st_spd, "aspd": t.st_aspd, "min_dmg": t.min_dmg_taken, "per_level": t.stat_per_level },
                 }),
             )
         }

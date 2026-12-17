@@ -32,6 +32,8 @@ pub struct Tuning {
     pub stat_per_level: u32,
     pub st_hp: f32,
     pub st_dmg: f32,
+    /// Poin Damage dihitung per detik: serangan yang lebih sering dari ini (dtk) mendapat flat × (jeda ÷ ini).
+    pub flat_ref_s: f32,
     pub st_def: f32,
     /// Persen per poin.
     pub st_spd: f32,
@@ -72,6 +74,10 @@ pub struct Tuning {
     pub bow_dmg: [f32; 6],
     pub bow_cd: [f32; 6],
     pub gun_dmg: [f32; 6],
+    /// Sebaran damage gatling per peluru: [bawah %, atas %] dari damage dasar (undian merata).
+    pub gun_dmg_var: [f32; 2],
+    /// Sebaran damage panah per tembakan: [bawah %, atas %].
+    pub bow_dmg_var: [f32; 2],
     /// Tembakan gatling per detik.
     pub gun_rate: f32,
     /// Jangkauan tiap pukulan combo (m) [senjata][pukulan].
@@ -101,9 +107,9 @@ pub struct Tuning {
 
     // ---- orb: nilai per +0..+7, indeks jenis orb (lihat `inventory::ORB_*`)
     pub orb_crimson: [f32; 8],
-    pub orb_violet_melee_ms: [f32; 8],
-    pub orb_violet_bow_ms: [f32; 8],
-    pub orb_violet_gun_ms: [f32; 8],
+    pub orb_violet_melee_pct: [f32; 8],
+    pub orb_violet_bow_pct: [f32; 8],
+    pub orb_violet_gun_pct: [f32; 8],
     pub orb_solaris: [f32; 8],
     pub orb_verdant: [f32; 8],
     pub orb_azure: [f32; 8],
@@ -128,6 +134,8 @@ pub struct Tuning {
     pub lv_dmg: f32,
     pub lv_mus_dmg: f32,
     pub lv_dash_dmg: f32,
+    /// Jeda dash berkurang segini (detik, tetap) tiap naik 1 level di atas Lv 1.
+    pub lv_dash_cd: f32,
     pub lv_dash_stun: f32,
     pub lv_spd: f32,
     pub exp_sol: u32,
@@ -164,6 +172,7 @@ impl Default for Tuning {
             stat_per_level: 5,
             st_hp: 100.0,
             st_dmg: 2.0,
+            flat_ref_s: 0.6,
             st_def: 2.0,
             st_spd: 0.2,
             st_aspd: 0.2,
@@ -194,11 +203,13 @@ impl Default for Tuning {
                 [30.0, 30.0, 44.0, 64.0],
                 [32.0, 32.0, 40.0, 76.0],
             ],
-            tier_mul: [1.0, 1.1, 1.22, 1.45, 1.8, 2.0],
-            bow_dmg: [7.0, 8.22, 10.5, 15.5, 19.53, 24.4],
+            tier_mul: [1.0, 1.1, 1.22, 1.45, 1.71, 1.9],
+            bow_dmg: [6.0, 6.4, 6.9, 7.4478, 9.3843, 11.7244],
+            gun_dmg_var: [-5.0, 5.0],
+            bow_dmg_var: [-8.0, 3.0],
             bow_cd: [0.7, 0.6, 0.55, 0.5, 0.45, 0.4],
-            gun_dmg: [2.0, 2.6, 3.8, 5.5, 7.8, 11.0],
-            gun_rate: 6.0,
+            gun_dmg: [1.2, 1.56, 2.28, 3.3, 4.68, 6.6],
+            gun_rate: 4.0,
             melee_range: [[4.0, 4.3, 4.4, 3.8], [3.2, 3.2, 3.4, 3.7], [3.0, 3.0, 3.0, 4.2], [3.5, 3.5, 4.0, 3.2]],
             melee_kb_m: [
                 [5.0 / 12.0, 5.0 / 12.0, 9.0 / 12.0, 13.0 / 12.0],
@@ -220,9 +231,9 @@ impl Default for Tuning {
             drop_tier_pct: [23.0, 11.0, 0.0, 0.0, 0.0, 0.0],
             inv_max: 300,
             orb_crimson: [2.0, 5.0, 8.0, 11.0, 14.0, 17.0, 20.0, 23.0],
-            orb_violet_melee_ms: [6.0, 12.0, 18.0, 25.0, 32.0, 40.0, 50.0, 60.0],
-            orb_violet_bow_ms: [10.0, 20.0, 30.0, 40.0, 55.0, 70.0, 85.0, 100.0],
-            orb_violet_gun_ms: [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0],
+            orb_violet_melee_pct: [1.5, 3.0, 4.5, 6.0, 8.25, 10.5, 12.75, 15.0],
+            orb_violet_bow_pct: [1.5, 3.0, 4.5, 6.0, 8.25, 10.5, 12.75, 15.0],
+            orb_violet_gun_pct: [1.5, 3.0, 4.5, 6.0, 8.25, 10.5, 12.75, 15.0],
             orb_solaris: [1.0, 3.0, 5.0, 7.0, 9.0, 11.0, 13.0, 15.0],
             orb_verdant: [1.0, 2.5, 4.0, 5.5, 7.0, 8.5, 10.0, 11.5],
             orb_azure: [3.0, 8.0, 13.0, 18.0, 23.0, 28.0, 33.0, 38.0],
@@ -241,6 +252,7 @@ impl Default for Tuning {
             lv_dmg: 0.005,
             lv_mus_dmg: 0.02,
             lv_dash_dmg: 0.02,
+            lv_dash_cd: 0.025,
             lv_dash_stun: 0.10,
             lv_spd: 0.0015,
             exp_sol: 1,
@@ -311,6 +323,10 @@ impl Tuning {
             chk(&format!("gun_dmg[{i}]"), self.gun_dmg[i], 0.0, 100000.0);
         }
         chk("gun_rate", self.gun_rate, 0.5, 40.0);
+        for (n, v) in [("gun_dmg_var", self.gun_dmg_var), ("bow_dmg_var", self.bow_dmg_var)] {
+            chk(&format!("{n}[0]"), v[0], -90.0, 0.0);
+            chk(&format!("{n}[1]"), v[1], 0.0, 500.0);
+        }
         for w in 0..4 {
             for i in 0..4 {
                 chk(&format!("melee_range[{w}][{i}]"), self.melee_range[w][i], 0.5, 20.0);
@@ -339,9 +355,9 @@ impl Tuning {
         chk("inv_max", self.inv_max as f32, 1.0, 5000.0);
         for (n, a, hi) in [
             ("orb_crimson", &self.orb_crimson, 500.0),
-            ("orb_violet_melee_ms", &self.orb_violet_melee_ms, 2000.0),
-            ("orb_violet_bow_ms", &self.orb_violet_bow_ms, 2000.0),
-            ("orb_violet_gun_ms", &self.orb_violet_gun_ms, 2000.0),
+            ("orb_violet_melee_pct", &self.orb_violet_melee_pct, 90.0),
+            ("orb_violet_bow_pct", &self.orb_violet_bow_pct, 90.0),
+            ("orb_violet_gun_pct", &self.orb_violet_gun_pct, 90.0),
             ("orb_solaris", &self.orb_solaris, 300.0),
             ("orb_verdant", &self.orb_verdant, 45.0),
             ("orb_azure", &self.orb_azure, 1000.0),
@@ -373,6 +389,7 @@ impl Tuning {
         chk("stat_per_level", self.stat_per_level as f32, 0.0, 100.0);
         chk("st_hp", self.st_hp, 0.0, 10000.0);
         chk("st_dmg", self.st_dmg, 0.0, 1000.0);
+        chk("flat_ref_s", self.flat_ref_s, 0.05, 10.0);
         chk("st_def", self.st_def, 0.0, 1000.0);
         chk("st_spd", self.st_spd, 0.0, 10.0);
         chk("st_aspd", self.st_aspd, 0.0, 10.0);
@@ -383,6 +400,7 @@ impl Tuning {
             ("lv_dmg", self.lv_dmg),
             ("lv_mus_dmg", self.lv_mus_dmg),
             ("lv_dash_dmg", self.lv_dash_dmg),
+            ("lv_dash_cd", self.lv_dash_cd),
             ("lv_dash_stun", self.lv_dash_stun),
             ("lv_spd", self.lv_spd),
         ] {
