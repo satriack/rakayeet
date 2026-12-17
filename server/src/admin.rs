@@ -71,6 +71,10 @@ pub fn router(st: AdminState) -> Router {
         .route("/admin/api/users/{id}/ban", post(ban))
         .route("/admin/api/users/{id}/unban", post(unban))
         .route("/admin/api/users/{id}/reset-exp", post(reset_exp))
+        .route("/admin/api/users/{id}", get(user_detail))
+        .route("/admin/api/users/{id}/coins", post(adjust_coins))
+        .route("/admin/api/users/{id}/items", post(give_item))
+        .route("/admin/api/users/{id}/items/{item}/delete", post(remove_item))
         .route("/admin/api/resets", get(resets))
         .route("/admin/api/resets/{id}/approve", post(approve_reset))
         .route("/admin/api/resets/{id}/reject", post(reject_reset))
@@ -304,20 +308,29 @@ fn ts(r: &sqlx::postgres::PgRow, i: usize) -> Option<i64> {
 async fn users(State(st): State<AdminState>, Query(q): Query<UserQuery>) -> Response {
     let esc = q.q.trim().to_ascii_lowercase().replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_");
     let pat = format!("%{esc}%");
-    let filter = match q.filter.as_str() {
-        "banned" => "AND u.banned_at IS NOT NULL",
-        "reset" => "AND r.id IS NOT NULL",
-        _ => "",
+    let (filter, order) = match q.filter.as_str() {
+        "banned" => ("AND u.banned_at IS NOT NULL", ""),
+        "reset" => ("AND r.id IS NOT NULL", ""),
+        "suspect" => ("AND sc.score >= $2", "sc.score DESC,"),
+        _ => ("", ""),
     };
+    let score = crate::anticheat::SCORE_SQL;
     let sql = format!(
         "SELECT u.id, u.username, u.exp, extract(epoch from u.created_at)::float8, extract(epoch from u.last_login_at)::float8,
-                u.last_login_ip, u.banned_at IS NOT NULL, u.ban_reason, r.id IS NOT NULL
+                u.last_login_ip, u.banned_at IS NOT NULL, u.ban_reason, r.id IS NOT NULL, u.coins, ic.n, sc.score
          FROM users u
          LEFT JOIN password_resets r ON r.user_id=u.id AND r.status='pending' AND r.created_at > now() - interval '7 days'
+         LEFT JOIN LATERAL (SELECT count(*)::bigint AS n FROM items i WHERE i.user_id=u.id) ic ON true
+         LEFT JOIN LATERAL (SELECT COALESCE(SUM({score}), 0)::bigint AS score FROM cheat_flags f
+                            WHERE f.user_id=u.id AND f.created_at > now() - interval '24 hours') sc ON true
          WHERE u.username LIKE $1 {filter}
-         ORDER BY u.last_login_at DESC NULLS LAST LIMIT 200"
+         ORDER BY {order} u.last_login_at DESC NULLS LAST LIMIT 200"
     );
-    match sqlx::query(&sql).bind(pat).fetch_all(&st.db).await {
+    let mut query = sqlx::query(&sql).bind(pat);
+    if q.filter == "suspect" {
+        query = query.bind(crate::anticheat::SUSPECT_SCORE);
+    }
+    match query.fetch_all(&st.db).await {
         Ok(rows) => {
             let list: Vec<Value> = rows
                 .iter()
@@ -327,6 +340,8 @@ async fn users(State(st): State<AdminState>, Query(q): Query<UserQuery>) -> Resp
                         "id": r.get::<i64, _>(0), "username": r.get::<String, _>(1), "exp": exp, "level": level_for(exp),
                         "created_at": ts(r, 3), "last_login_at": ts(r, 4), "last_login_ip": r.get::<Option<String>, _>(5),
                         "banned": r.get::<bool, _>(6), "ban_reason": r.get::<Option<String>, _>(7), "reset_pending": r.get::<bool, _>(8),
+                        "coins": r.get::<i64, _>(9).max(0), "items": r.get::<i64, _>(10), "score": r.get::<i64, _>(11),
+                        "suspect": r.get::<i64, _>(11) >= crate::anticheat::SUSPECT_SCORE,
                     })
                 })
                 .collect();
@@ -394,6 +409,180 @@ async fn reset_exp(State(st): State<AdminState>, axum::Extension(a): axum::Exten
         Ok(Some(r)) => {
             let before: i64 = r.get(0);
             log(&st.db, a.id, "reset_exp", Some(id), &format!("exp sebelumnya {before}")).await;
+            reply(StatusCode::OK, json!({}))
+        }
+        Err(_) => fail(StatusCode::INTERNAL_SERVER_ERROR, "server"),
+    }
+}
+
+/// Detail satu pemain: coin, poin status, isi tas, dan catatan anti-cheat.
+async fn user_detail(State(st): State<AdminState>, Path(id): Path<i64>) -> Response {
+    let res = async {
+        let score = crate::anticheat::SCORE_SQL;
+        let Some(u) = sqlx::query(&format!(
+            "SELECT u.username, u.exp, u.coins, u.st_hp, u.st_dmg, u.st_def, u.st_spd, u.st_aspd,
+                    (SELECT COALESCE(SUM({score}), 0)::bigint FROM cheat_flags f WHERE f.user_id=u.id AND f.created_at > now() - interval '24 hours')
+             FROM users u WHERE u.id=$1"
+        ))
+        .bind(id)
+        .fetch_optional(&st.db)
+        .await?
+        else {
+            return Ok(None);
+        };
+        let items = sqlx::query("SELECT id, kind, sub, lvl, on_item, slot FROM items WHERE user_id=$1 ORDER BY kind, sub, lvl DESC, id")
+            .bind(id)
+            .fetch_all(&st.db)
+            .await?;
+        let flags = sqlx::query(
+            "SELECT kind, count, detail, extract(epoch from created_at)::float8 FROM cheat_flags WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100",
+        )
+        .bind(id)
+        .fetch_all(&st.db)
+        .await?;
+        let exp = u.get::<i64, _>(1).max(0) as u64;
+        let score: i64 = u.get(8);
+        Ok::<_, sqlx::Error>(Some(json!({
+            "id": id, "username": u.get::<String, _>(0), "exp": exp, "level": level_for(exp), "coins": u.get::<i64, _>(2).max(0),
+            "stats": { "hp": u.get::<i32, _>(3), "dmg": u.get::<i32, _>(4), "def": u.get::<i32, _>(5), "spd": u.get::<i32, _>(6), "aspd": u.get::<i32, _>(7) },
+            "score": score, "suspect": score >= crate::anticheat::SUSPECT_SCORE, "suspect_at": crate::anticheat::SUSPECT_SCORE,
+            "inv_max_weapon": tuning::get().inv_max_weapon, "inv_max_orb": tuning::get().inv_max_orb,
+            "items": items.iter().map(|r| json!({
+                "id": r.get::<i64, _>(0), "kind": r.get::<i16, _>(1), "sub": r.get::<i16, _>(2), "lvl": r.get::<i16, _>(3),
+                "on_item": r.get::<Option<i64>, _>(4), "slot": r.get::<Option<i16>, _>(5),
+            })).collect::<Vec<_>>(),
+            "flags": flags.iter().map(|r| json!({
+                "kind": r.get::<String, _>(0), "count": r.get::<i32, _>(1), "detail": r.get::<String, _>(2), "at": ts(r, 3),
+            })).collect::<Vec<_>>(),
+        })))
+    }
+    .await;
+    match res {
+        Ok(Some(v)) => reply(StatusCode::OK, v),
+        Ok(None) => fail(StatusCode::NOT_FOUND, "not_found"),
+        Err(e) => {
+            tracing::error!(error = %e, "admin detail pemain");
+            fail(StatusCode::INTERNAL_SERVER_ERROR, "server")
+        }
+    }
+}
+
+/// Alasan wajib untuk semua perubahan data pemain (masuk log audit).
+fn reason_of(r: &str) -> Option<String> {
+    let r: String = r.trim().chars().take(200).collect();
+    (!r.is_empty()).then_some(r)
+}
+
+#[derive(Deserialize)]
+struct CoinReq {
+    delta: i64,
+    reason: String,
+}
+
+/// Tambah/kurangi coin (relatif, supaya tidak bentrok dengan coin yang masuk dari ronde berjalan).
+async fn adjust_coins(State(st): State<AdminState>, axum::Extension(a): axum::Extension<Admin>, Path(id): Path<i64>, Json(b): Json<CoinReq>) -> Response {
+    let Some(reason) = reason_of(&b.reason) else { return fail(StatusCode::BAD_REQUEST, "reason_required") };
+    if b.delta == 0 || b.delta.abs() > 1_000_000_000 {
+        return fail(StatusCode::BAD_REQUEST, "bad_amount");
+    }
+    let r = sqlx::query("UPDATE users SET coins = GREATEST(0, coins + $2) WHERE id=$1 RETURNING coins")
+        .bind(id)
+        .bind(b.delta)
+        .fetch_optional(&st.db)
+        .await;
+    match r {
+        Ok(None) => fail(StatusCode::NOT_FOUND, "not_found"),
+        Ok(Some(row)) => {
+            let now: i64 = row.get(0);
+            log(&st.db, a.id, "coins", Some(id), &format!("{:+} → {now}: {reason}", b.delta)).await;
+            reply(StatusCode::OK, json!({ "coins": now }))
+        }
+        Err(_) => fail(StatusCode::INTERNAL_SERVER_ERROR, "server"),
+    }
+}
+
+#[derive(Deserialize)]
+struct ItemReq {
+    kind: i16,
+    sub: u8,
+    lvl: u8,
+    reason: String,
+}
+
+fn item_name(kind: i16, sub: i16, lvl: i16) -> String {
+    const W: [&str; 6] = ["Tombak", "Pedang", "Gada", "Kapak", "Panah", "Gatling"];
+    const T: [&str; 6] = ["Plastik", "Kayu", "Besi", "Perak", "Emas", "Kristal"];
+    const O: [&str; 7] = ["Crimson", "Violet", "Illusory", "Solaris", "Verdant", "Azure", "Indigo"];
+    if kind == crate::inventory::KIND_WEAPON {
+        format!("{} {}", W.get(sub as usize).unwrap_or(&"?"), T.get(lvl as usize).unwrap_or(&"?"))
+    } else {
+        format!("Orb {} +{lvl}", O.get(sub as usize).unwrap_or(&"?"))
+    }
+}
+
+/// Beri item ke tas pemain (tetap tunduk batas tas). Berlaku di ronde berikutnya.
+async fn give_item(State(st): State<AdminState>, axum::Extension(a): axum::Extension<Admin>, Path(id): Path<i64>, Json(b): Json<ItemReq>) -> Response {
+    use crate::inventory::{KIND_ORB, KIND_WEAPON, ORB_MAX, ORB_TYPES, TIERS, WEAPONS};
+    let Some(reason) = reason_of(&b.reason) else { return fail(StatusCode::BAD_REQUEST, "reason_required") };
+    let valid = match b.kind {
+        KIND_WEAPON => b.sub < WEAPONS && b.lvl < TIERS,
+        KIND_ORB => b.sub < ORB_TYPES && b.lvl <= ORB_MAX,
+        _ => false,
+    };
+    if !valid {
+        return fail(StatusCode::BAD_REQUEST, "bad_item");
+    }
+    let exists = sqlx::query("SELECT 1 FROM users WHERE id=$1").bind(id).fetch_optional(&st.db).await;
+    match exists {
+        Ok(Some(_)) => {}
+        Ok(None) => return fail(StatusCode::NOT_FOUND, "not_found"),
+        Err(_) => return fail(StatusCode::INTERNAL_SERVER_ERROR, "server"),
+    }
+    match crate::inventory::add_item(&st.db, id, b.kind, b.sub, b.lvl, tuning::get().inv_cap(b.kind)).await {
+        Ok(true) => {
+            let name = item_name(b.kind, b.sub as i16, b.lvl as i16);
+            log(&st.db, a.id, "item_give", Some(id), &format!("{name}: {reason}")).await;
+            reply(StatusCode::OK, json!({}))
+        }
+        Ok(false) => fail(StatusCode::CONFLICT, "bag_full"),
+        Err(_) => fail(StatusCode::INTERNAL_SERVER_ERROR, "server"),
+    }
+}
+
+#[derive(Deserialize)]
+struct ReasonReq {
+    reason: String,
+}
+
+/// Hapus satu item; orb yang terpasang di senjata itu kembali ke tas.
+async fn remove_item(
+    State(st): State<AdminState>,
+    axum::Extension(a): axum::Extension<Admin>,
+    Path((id, item)): Path<(i64, i64)>,
+    Json(b): Json<ReasonReq>,
+) -> Response {
+    let Some(reason) = reason_of(&b.reason) else { return fail(StatusCode::BAD_REQUEST, "reason_required") };
+    let res = async {
+        let mut tx = st.db.begin().await?;
+        let Some(r) = sqlx::query("SELECT kind, sub, lvl FROM items WHERE id=$1 AND user_id=$2 FOR UPDATE")
+            .bind(item)
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?
+        else {
+            return Ok(None);
+        };
+        let (kind, sub, lvl): (i16, i16, i16) = (r.get(0), r.get(1), r.get(2));
+        sqlx::query("UPDATE items SET on_item=NULL, slot=NULL WHERE on_item=$1").bind(item).execute(&mut *tx).await?;
+        sqlx::query("DELETE FROM items WHERE id=$1").bind(item).execute(&mut *tx).await?;
+        tx.commit().await?;
+        Ok::<_, sqlx::Error>(Some(item_name(kind, sub, lvl)))
+    }
+    .await;
+    match res {
+        Ok(None) => fail(StatusCode::NOT_FOUND, "not_found"),
+        Ok(Some(name)) => {
+            log(&st.db, a.id, "item_remove", Some(id), &format!("{name} (#{item}): {reason}")).await;
             reply(StatusCode::OK, json!({}))
         }
         Err(_) => fail(StatusCode::INTERNAL_SERVER_ERROR, "server"),

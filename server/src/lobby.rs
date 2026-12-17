@@ -39,7 +39,8 @@ pub struct JoinAccount {
     pub id: i64,
     pub exp: u64,
     pub loadout: Vec<crate::inventory::WeaponLoad>,
-    pub inv_n: u32,
+    /// Jumlah barang di tas: [senjata, orb].
+    pub inv_n: [u32; 2],
     pub stats: crate::stats::Stats,
 }
 

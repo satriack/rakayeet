@@ -53,6 +53,8 @@ pub struct AppState {
     pub max_new_conns_per_sec: u32,
     /// `Some` = wajib login; nama pemain = username akun.
     pub accounts: Option<Arc<crate::accounts::Accounts>>,
+    /// Penulis catatan anti-cheat (hanya dengan database).
+    pub flags: Option<mpsc::Sender<crate::anticheat::Flag>>,
 }
 
 /// Tolak WebSocket dari halaman situs lain (Cross-Site WebSocket Hijacking).
@@ -184,12 +186,12 @@ pub async fn ws_handler(
                         Some(db) => {
                             let (l, n) = crate::inventory::loadout(db, u.id).await.unwrap_or_else(|e| {
                                 tracing::warn!(error = %e, "gagal memuat tas");
-                                (Vec::new(), 0)
+                                (Vec::new(), [0, 0])
                             });
                             let s = crate::stats::load(db, u.id).await.unwrap_or_default();
                             (l, n, s)
                         }
-                        None => (Vec::new(), 0, Default::default()),
+                        None => (Vec::new(), [0, 0], Default::default()),
                     };
                     Ok(Some((u.username, crate::lobby::JoinAccount { id: u.id, exp: u.exp, loadout, inv_n, stats })))
                 }
@@ -292,6 +294,15 @@ async fn handle_socket(socket: WebSocket, state: AppState, login: Option<(String
 
     // Pesan dari browser → game loop.
     let mut limiter = RateLimiter::new();
+    // Anti-cheat hanya untuk akun (ada yang bisa ditandai).
+    let mut watch = account_id.zip(state.flags.clone()).map(|(uid, tx)| (uid, tx, crate::anticheat::Monitor::new(Instant::now())));
+    let flush = |w: &mut Option<(i64, mpsc::Sender<crate::anticheat::Flag>, crate::anticheat::Monitor)>, force: bool| {
+        if let Some((uid, tx, m)) = w.as_mut() {
+            for (kind, count, detail) in m.take(Instant::now(), force) {
+                let _ = tx.try_send(crate::anticheat::Flag { user_id: *uid, kind, count, detail });
+            }
+        }
+    };
     let mut last_seen = TokioInstant::now();
     loop {
         tokio::select! {
@@ -315,11 +326,17 @@ async fn handle_socket(socket: WebSocket, state: AppState, login: Option<(String
                 };
                 if !limiter.allow() {
                     tracing::warn!(id, "diputus: kirim pesan terlalu sering");
+                    if let Some((_, _, m)) = watch.as_mut() {
+                        m.flood();
+                    }
                     break;
                 }
                 // Input dibuang (bukan ditunggu) kalau game loop sedang penuh.
                 match protocol::decode_client(&buf) {
                     Ok(ClientMsg::Control { seq, mx, mz, held, presses }) => {
+                        if let Some((_, _, m)) = watch.as_mut() {
+                            m.control(Instant::now(), seq, mx, mz, held, presses);
+                        }
                         let _ = state.game_tx.try_send(Cmd::Control { id, seq, mx, mz, held, presses });
                     }
                     Ok(ClientMsg::WeaponItem { item }) => {
@@ -341,13 +358,19 @@ async fn handle_socket(socket: WebSocket, state: AppState, login: Option<(String
                     }
                     Ok(ClientMsg::Join { .. }) | Err(_) => {
                         tracing::warn!(id, "diputus: pesan tidak valid");
+                        if let Some((_, _, m)) = watch.as_mut() {
+                            let t = buf.first().copied().unwrap_or(0);
+                            m.malformed(&format!("tipe {t:#04x}, {} byte", buf.len()));
+                        }
                         break;
                     }
                 }
+                flush(&mut watch, false);
             }
         }
     }
 
+    flush(&mut watch, true);
     let _ = state.game_tx.send(Cmd::Leave { id }).await;
     writer.abort();
 }

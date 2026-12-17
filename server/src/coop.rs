@@ -335,7 +335,8 @@ struct Hero {
     coin_round: u32,
     /// Senjata milik akun (dibawa saat masuk) + jumlah barang di tas.
     loadout: Vec<WeaponLoad>,
-    inv_n: u32,
+    /// Jumlah barang di tas akun: [senjata, orb].
+    inv_n: [u32; 2],
     orb: OrbFx,
     /// Σ (level + 1) orb di senjata yang dipakai (untuk durasi jurus).
     orb_lv: f32,
@@ -740,7 +741,7 @@ impl Sim {
                 coin_gain: 0,
                 coin_round: 0,
                 loadout: Vec::new(),
-                inv_n: 0,
+                inv_n: [0, 0],
                 orb: OrbFx::default(),
                 orb_lv: 0.0,
                 flat_k: 1.0,
@@ -868,7 +869,7 @@ impl Sim {
     }
 
     /// Senjata & orb akun, dibawa saat masuk; senjata pertama langsung dipakai.
-    pub fn set_loadout(&mut self, id: u16, loadout: Vec<WeaponLoad>, inv_n: u32) {
+    pub fn set_loadout(&mut self, id: u16, loadout: Vec<WeaponLoad>, inv_n: [u32; 2]) {
         if let Some(h) = self.heroes.get_mut(&id) {
             h.loadout = loadout;
             h.inv_n = inv_n;
@@ -1424,9 +1425,10 @@ impl Sim {
 
     /// Barang masuk tas akun (kalau tas penuh, barang hilang); semua pemain diberi tahu.
     fn give(&mut self, h: &mut Hero, kind: i16, sub: u8, lvl: u8) {
-        let full = h.inv_n >= tun().inv_max;
+        let k = (kind == inventory::KIND_ORB) as usize;
+        let full = h.inv_n[k] >= tun().inv_cap(kind);
         if let (Some(a), false) = (h.account, full) {
-            h.inv_n += 1;
+            h.inv_n[k] += 1;
             self.drops.push(Reward::Item(a, kind, sub, lvl));
         }
         self.pending.push(protocol::drop_msg(h.id, kind as u8, sub, lvl, full));
@@ -2587,7 +2589,7 @@ mod tests {
                 WeaponLoad { id: 10, ci: 1, ti: 0, orbs: vec![(VIOLET_MELEE, 7), (SOLARIS, 7)] },
                 WeaponLoad { id: 11, ci: 4, ti: 1, orbs: vec![(INDIGO, 7)] },
             ],
-            2,
+            [2, 3],
         );
         let h = &s.heroes[&1];
         assert_eq!((h.ci, h.ti), (1, 0), "senjata pertama dipakai");
@@ -2617,7 +2619,7 @@ mod tests {
             s.prizes[qi].hp = 1;
             s.pending.clear();
             let mut h = s.heroes.remove(&1).unwrap();
-            h.inv_n = 0;
+            h.inv_n = [0, 0];
             s.hit_box(qi, &mut h);
             s.heroes.insert(1, h);
             let m = s.pending.last().unwrap();
@@ -2721,11 +2723,29 @@ mod tests {
         // tas penuh: tidak disimpan
         let (mut s, _) = sim_with(1);
         s.set_account(1, 7, 0);
-        s.heroes.get_mut(&1).unwrap().inv_n = t.inv_max;
+        s.heroes.get_mut(&1).unwrap().inv_n = [t.inv_max_weapon, 0];
         s.boss_dead = true;
         s.force_end_for_test();
         assert!(!s.take_exp(None).iter().any(|x| matches!(x, Reward::Item(..))));
         crate::tuning::set(Tuning::default());
+    }
+
+    #[test]
+    fn bag_capacity_is_per_kind() {
+        let t = Tuning::default();
+        assert_eq!((t.inv_max_weapon, t.inv_max_orb), (50, 250));
+        let (mut s, _) = sim_with(1);
+        s.set_account(1, 7, 0);
+        let mut h = s.heroes.remove(&1).unwrap();
+        h.inv_n = [t.inv_max_weapon, t.inv_max_orb - 1];
+        s.give(&mut h, inventory::KIND_WEAPON, 0, 0);
+        s.give(&mut h, inventory::KIND_ORB, 0, 0);
+        s.give(&mut h, inventory::KIND_ORB, 1, 0);
+        s.heroes.insert(1, h);
+        let items: Vec<_> = s.drops.iter().filter(|r| matches!(r, Reward::Item(..))).collect();
+        assert_eq!(items.len(), 1, "senjata penuh ditolak, 1 orb masuk, orb berikutnya penuh: {items:?}");
+        assert!(matches!(items[0], Reward::Item(7, 1, 0, 0)));
+        assert_eq!(s.heroes[&1].inv_n, [50, 250]);
     }
 
     #[test]
@@ -2755,7 +2775,7 @@ mod tests {
         let (mut s, _) = sim_with(1);
         s.set_account(1, 7, 0);
         // dua orb +7 → durasi +1,6 dtk
-        s.set_loadout(1, vec![WeaponLoad { id: 5, ci: 0, ti: 0, orbs: vec![(CRIMSON, 7), (AZURE, 7)] }], 2);
+        s.set_loadout(1, vec![WeaponLoad { id: 5, ci: 0, ti: 0, orbs: vec![(CRIMSON, 7), (AZURE, 7)] }], [1, 2]);
         let h = &s.heroes[&1];
         assert!((h.mus_dur() - 3.6).abs() < 1e-4, "{}", h.mus_dur());
         assert!((h.mus_mul() - (1.0 + tun().orb_crimson[7] / 100.0)).abs() < 1e-4, "crimson ikut jurus");

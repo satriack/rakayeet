@@ -73,10 +73,10 @@ button.go:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .orb i{width:12px;height:12px;border-radius:50%;display:inline-block}.orb.empty{opacity:.6;border-style:dashed}.orb.sel{outline:2px solid #ffd23f}
 .xb{background:none;border:0;color:var(--ink);opacity:.6;cursor:pointer;font-size:16px;min-height:32px}
 #pick .wp{display:inline-flex;flex-direction:column;align-items:center}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(43px,1fr));gap:5px}
 .cell{position:relative;aspect-ratio:1;border-radius:10px;border:2px solid #ffffff30;background:#ffffff0d;color:var(--ink);cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
 .cell.empty{cursor:default;opacity:.35}.cell.sel{outline:3px solid #ffd23f;outline-offset:1px}.cell.use{box-shadow:inset 0 0 0 2px #ffd23f88}
-.cell .ci{font-size:30px;line-height:1}.cell .oi{width:38px;height:38px;display:block}.cell .oi svg{width:100%;height:100%}
+.cell{border-width:2px;border-radius:8px}.cell .ci{font-size:18px;line-height:1}.cell .ci svg{width:24px;height:24px;display:block}.cell .oi{width:23px;height:23px;display:block}.cell .oi svg{width:100%;height:100%}
 .cell .cb{position:absolute;right:3px;bottom:2px;font:800 11px Rubik;background:#000a;border-radius:6px;padding:1px 4px}
 .cell .cn{position:absolute;left:4px;top:2px;font:800 11px Rubik;color:#ffd23f}
 .cell .cd{position:absolute;right:4px;top:4px;display:flex;gap:2px}.cell .cd i{width:8px;height:8px;border-radius:50%;display:block}
@@ -84,7 +84,7 @@ button.go:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .det{margin-top:12px;padding:10px 12px;border-radius:10px;background:#ffffff10;min-height:48px}.det b{font-size:16px}.slots{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
 .orb .oi{width:18px;height:18px;display:inline-block}.orb .oi svg{width:100%;height:100%;display:block}
 @media (orientation:landscape) and (max-height:520px){#bagC{max-width:96vw;width:96vw;max-height:94vh;padding:10px 12px}#bagC h2{font-size:18px;margin:0}
- .bbody .det{max-height:74vh}.fbox,.fgo{min-height:70px}.fbox .ci svg{width:34px;height:34px}.grid{grid-template-columns:repeat(auto-fill,minmax(54px,1fr))}.cell .ci{font-size:24px}.cell .oi{width:28px;height:28px}}
+ .bbody .det{max-height:74vh}.fbox,.fgo{min-height:70px}.fbox .ci svg{width:34px;height:34px}.grid{grid-template-columns:repeat(auto-fill,minmax(43px,1fr))}.cell .ci{font-size:18px}.cell .ci svg{width:24px;height:24px}.cell .oi{width:23px;height:23px}}
 #bagC.wide{max-width:min(980px,96vw);width:min(980px,96vw)}
 .bbody{display:grid;grid-template-columns:1fr minmax(260px,40%);gap:14px;align-items:start}.bbody .det{margin-top:0;position:sticky;top:0;max-height:76vh;overflow:auto;display:flex;flex-direction:column}
 .forge{display:grid;grid-template-columns:1fr 92px 1fr;gap:8px;align-items:stretch}
@@ -93,6 +93,35 @@ button.go:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .fgo .fh{font-size:28px}.fgo .fc{font:800 12px Rubik;color:#ffd23f}.fl{text-align:center}
 .finfo{margin:8px 0 2px;min-height:20px}.fres{font:800 17px Rubik;margin-bottom:4px;animation:fpop .5s}.fres.r-ok{color:#5be37a}.fres.r-break_one,.fres.r-break_both{color:#ff6b5b}.fres.r-fail{color:#ffd23f}
 .fgo.r-ok{animation:fglow .8s}.fgo.r-break_one,.fgo.r-break_both{animation:fshake .45s}
+/* efek hasil tempa (layar penuh) */
+.ffx{position:fixed;inset:0;z-index:65;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:#000b;animation:ffin .2s;cursor:pointer;color:var(--ink);text-align:center}
+.ffx .ffi{position:relative;display:flex;gap:24px;align-items:center;justify-content:center;min-height:140px}
+.ffx .ic,.ffx .half{position:relative;width:130px;height:130px}.ffx .half{position:absolute;inset:0}
+.ffx .ic svg,.ffx .half svg{width:100%;height:100%;display:block}
+.ffx .ttl{font:900 32px Rubik;text-shadow:0 3px 0 #0008}.ffx .sub{font:700 16px Rubik;opacity:.85;padding:0 20px}
+.ffx.r-ok .ttl{color:#ffd23f}.ffx.r-fail .ttl{color:#ddd}.ffx.r-break_one .ttl,.ffx.r-break_both .ttl{color:#ff6b5b}
+.ffx .ray{position:absolute;left:50%;top:50%;width:420px;height:420px;margin:-210px 0 0 -210px;border-radius:50%;background:repeating-conic-gradient(#ffd23f45 0 8deg,transparent 8deg 24deg);animation:fspin 4s linear infinite;-webkit-mask:radial-gradient(circle,#000 25%,transparent 68%);mask:radial-gradient(circle,#000 25%,transparent 68%);pointer-events:none}
+.ffx .sp{position:absolute;left:50%;top:50%;width:10px;height:10px;border-radius:50%;background:#ffe88a;box-shadow:0 0 8px #ffd23f;animation:fspark 1s ease-out forwards;pointer-events:none}
+.ffx.r-ok .ic{animation:fokpop .7s cubic-bezier(.2,1.6,.4,1)}.ffx.r-fail .ic{animation:fwob .6s;filter:grayscale(.5)}
+.ffx .half.l{clip-path:polygon(0 0,55% 0,42% 48%,56% 100%,0 100%);animation:fsplitL .9s .3s forwards}
+.ffx .half.r{clip-path:polygon(55% 0,100% 0,100% 100%,56% 100%,42% 48%);animation:fsplitR .9s .3s forwards}
+.ffx.r-break_one,.ffx.r-break_both{animation:ffin .2s,fflash .6s}
+@keyframes ffin{from{opacity:0}}@keyframes fspin{to{transform:rotate(360deg)}}
+@keyframes fspark{0%{transform:translate(-50%,-50%) scale(1);opacity:1}100%{transform:translate(calc(-50% + var(--x)),calc(-50% + var(--y))) scale(.2);opacity:0}}
+@keyframes fokpop{0%{transform:scale(.3);opacity:0}100%{transform:scale(1);opacity:1}}
+@keyframes fwob{0%,100%{transform:rotate(0)}25%{transform:rotate(-12deg)}75%{transform:rotate(12deg)}}
+@keyframes fsplitL{to{transform:translate(-46px,34px) rotate(-28deg);opacity:.15}}@keyframes fsplitR{to{transform:translate(46px,34px) rotate(28deg);opacity:.15}}
+@keyframes fflash{0%{background:#ff3b3b99}100%{background:#000b}}
+/* pasang orb: target tap/drag & perbandingan */
+.det{position:relative}.det .upb{position:absolute;top:8px;right:8px;margin:0;padding:6px 12px;min-height:34px;font-size:13px}.det .dh{padding-right:118px}
+#ask .ln{font:600 14px Rubik;margin:0 auto 8px;max-width:340px;opacity:.9}#ask .ln.w{color:#ffb347}
+.acc{display:flex;width:100%;align-items:center;gap:8px;background:none;border:0;border-bottom:1px solid #ffffff22;color:var(--ink);font:800 15px Rubik;padding:8px 2px;margin:8px 0 6px;cursor:pointer;text-align:left}.acc .n{margin-left:auto;opacity:.7;font:700 13px Rubik}.acc .ar{width:14px;display:inline-block}
+.cell .cb,.cell .cn{font-size:10px;padding:0 3px;line-height:1.2}.cell .cb{right:1px;top:1px;bottom:auto}.cell .cn{right:1px;bottom:1px;left:auto;top:auto}.cell .cd{right:2px;top:2px;gap:1px}.cell .cd i{width:6px;height:6px}
+.wslots{display:flex;gap:10px;margin:6px 0 8px}.wslot{width:64px;height:64px;border-radius:12px;border:2px dashed #ffffff45;background:#ffffff0a;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer;color:var(--ink);font:700 11px Rubik;position:relative;padding:0}
+.wslot .pl{font:800 20px Rubik;line-height:1;opacity:.8}.wslot.full{border-style:solid;border-color:#ffffff55}.wslot.on{outline:3px solid #ffd23f;outline-offset:1px;border-color:#ffd23f}
+.wslot .oi{width:36px;height:36px}.wslot .oi svg{width:100%;height:100%;display:block}.wslot .lv{position:absolute;right:3px;top:2px;font:800 10px Rubik;background:#000a;border-radius:6px;padding:0 4px}.wslot .x{position:absolute;left:5px;top:1px;font-size:10px;opacity:.7}
+.cmp{margin:4px 0 12px;text-align:left;font:700 14px Rubik}.cmp .sr{display:flex;justify-content:space-between;gap:14px;padding:3px 0;border-bottom:1px solid #ffffff14}
+.cmp .v{white-space:nowrap}.cmp .up{color:#5be37a}.cmp .dn{color:#ff6b5b}.cmp .eq{opacity:.6}
 @keyframes fpop{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.12)}100%{transform:scale(1);opacity:1}}
 @keyframes fglow{0%{box-shadow:0 0 0 0 #5be37a}50%{box-shadow:0 0 22px 8px #5be37a}100%{box-shadow:0 0 0 0 #5be37a00}}
 @keyframes fshake{0%,100%{transform:none}20%{transform:translateX(-6px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(4px)}}
@@ -935,7 +964,7 @@ function onDrop(v){const by=v.getUint16(1),k=v.getUint8(3),sub=v.getUint8(4),lv=
 async function invCall(path,body,err){const j=await api(path,body);if(j.ok){INV=j;if(!INV.weapons.some(w=>w.id==WID))WID=INV.weapons[0].id;selectItem(WID);renderAcct()}else if(err)err.textContent=INVERR[j.error]||'Failed ('+(j.error||j.status)+')';return j}
 const INVERR={orb_not_fit:'This orb does not fit that weapon',last_weapon:'You cannot discard your last weapon',no_coins:'Not enough coins',not_same:'Orbs must be the same type & level',max_level:'Already at max level/tier',orb_level_too_high:'Orb level is too high for this weapon tier',same_item:'Pick 2 different items',not_found:'Item not found, reload',net:'Connection failed'};
 function bagShell(title){const c=$('bagC');c.textContent='';c.classList.add('wide');$('bag').hidden=false;const err=el('div',{className:'aerr'});
- c.append(el('h2',{textContent:title}),el('div',{className:'note',textContent:'Bag '+INV.count+'/'+INV.max+' · 🪙 '+INV.coins.toLocaleString("en-US")+' coins'}),err);return{c,err,close:el('button',{className:'go',textContent:'Close',style:'margin-top:14px',on:{click:()=>{$('bag').hidden=true;renderAcct()}}})}}
+ c.append(el('h2',{textContent:title}),el('div',{className:'note',textContent:'Weapons '+INV.count_w+'/'+INV.max_w+' · Orbs '+INV.count_o+'/'+INV.max_o+' · 🪙 '+INV.coins.toLocaleString("en-US")+' coins'}),err);return{c,err,close:el('button',{className:'go',textContent:'Close',style:'margin-top:14px',on:{click:()=>{$('bag').hidden=true;renderAcct()}}})}}
 /* ikon tombak SVG per tier: mata tombak = warna logam tier, gagang = warna gagang tier (sama dengan model 3D) */
 const SPH=['#d9dde2','#a0703c','#9aa4ad','#cfd5db','#ffc93c','#8ff3e6'],SPS=['#ffffff','#6b4423','#3e2f25','#2f4f7f','#7a1f2b','#5b2a86'];
 function spearSvg(ti){const h=SPH[ti],sh=SPS[ti],g=ti==5?`<defs><radialGradient id="kg"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="${h}"/></radialGradient></defs>`:'';
@@ -1016,15 +1045,21 @@ let TIP=null;function tipOn(e){const t=e.target.closest('[data-tip]');if(!t||!t.
 function tipOff(){if(TIP)TIP.style.display='none'}
 /* Tas & Tempa: kiri atas = tempa (kotak A, tombol, kotak B), kiri bawah = grid tas, kanan = detail + tombol aksi */
 /* popup konfirmasi di dalam game (pengganti confirm bawaan browser) */
+/* popup dengan beberapa baris; okTxt null = hanya tombol OK (info) */
+function askLines(title,rows,okTxt){return new Promise(res=>{const d=el('div',{id:'ask'});const done=v=>{d.remove();res(v)};
+ const box=el('div',{className:'box'},el('div',{className:'t',textContent:title}));for(const r of rows)box.append(el('div',{className:r.c==='c'?'c':r.c==='w'?'ln w':'ln',textContent:r.t}));
+ box.append(el('div',{className:'bt'},...(okTxt?[el('button',{className:'ib',textContent:'Cancel',on:{click:()=>done(false)}}),el('button',{className:'ib ok',textContent:okTxt,on:{click:()=>done(true)}})]:[el('button',{className:'ib ok',textContent:'OK',on:{click:()=>done(false)}})])));
+ d.append(box);d.onclick=e=>{if(e.target===d)done(false)};document.body.append(d)})}
 function ask(title,sub,okTxt){return new Promise(res=>{const d=el('div',{id:'ask'});const done=v=>{d.remove();res(v)};
  const box=el('div',{className:'box'},el('div',{className:'t',textContent:title}));if(sub)box.append(el('div',{className:'c',textContent:sub}));
  box.append(el('div',{className:'bt'},el('button',{className:'ib',textContent:'Cancel',on:{click:()=>done(false)}}),el('button',{className:'ib ok',textContent:okTxt||'Yes',on:{click:()=>done(true)}})));
  d.append(box);d.onclick=e=>{if(e.target===d)done(false)};document.body.append(d)})}
-let UPG=localStorage.rkUpg==='1';
-async function openBag(){if(!INV&&!(await loadInv()).ok)return;let sel=null,F=[null,null],last=null;/* sel: {w:id}|{o:'t_lv'}; F: {w:id}|{o:id} */
+const UPG=false;/* tempa kini lewat tombol Upgrade di panel detail */
+async function openBag(){if(!INV&&!(await loadInv()).ok)return;let sel=null,F=[null,null],last=null,ERRB=null,pickS=null;/* sel: {w:id}|{o:'t_lv'}; F: {w:id}|{o:id} */
  const C=()=>INV.cfg,W=()=>INV.weapons;
  const fw=x=>x&&x.w?W().find(w=>w.id==x.w):null,fo=x=>x&&x.o?INV.orbs.find(o=>o.id==x.o):null;
  const tooHigh=lv=>WT.filter((_,i)=>C().orb_max_lvl[i]<lv);
+ const canEq=(o,w)=>orbFits(o.t,w.ci)&&C().orb_max_lvl[w.ti]>=o.lv;
  /* pasangan yang cocok untuk item di kotak lain */
  function partner(x){const w=fw(x);if(w)return(W().find(v=>v.id!=w.id&&v.ci==w.ci&&v.ti==w.ti)||{}).id?{w:W().find(v=>v.id!=w.id&&v.ci==w.ci&&v.ti==w.ti).id}:null;
   const o=fo(x);if(o){const p=INV.orbs.find(v=>v.id!=o.id&&v.t==o.t&&v.lv==o.lv);return p?{o:p.id}:null}return null}
@@ -1041,58 +1076,95 @@ async function openBag(){if(!INV&&!(await loadInv()).ok)return;let sel=null,F=[n
   return{bad:'Weapons and orbs cannot be combined'}}
  function slotBox(i){const x=F[i],b=el('button',{className:'fbox',title:x?'Click to clear':'Click an item that has a duplicate in your bag',on:{click:()=>{F[i]=null;last=null;draw()}}});
   const w=fw(x),o=fo(x);if(w){b.append(wIcon(w.ci,w.ti),el('span',{className:'fl',textContent:wName(w)}))}else if(o){const ic=el('span',{className:'ci'});ic.innerHTML=orbSvg(o.t,40);b.append(ic,el('span',{className:'fl',textContent:oName(o)}))}else b.append(el('span',{className:'fl',textContent:'Empty'}));return b}
- async function doForge(p,err){const[a,b]=F,w=p.kind=='w';
-  if(!(await ask('Upgrade '+p.name+' to '+p.to,'Cost 🪙 '+p.cost.toLocaleString("en-US"),'Upgrade')))return;
+ async function doForge(p,err){const[a,b]=F,w=p.kind=='w',src=w?{...fw(a)}:{...fo(a)};
   const j=await invCall(w?'/api/inv/combine':'/api/inv/upgrade',w?{a:a.w,b:b.w}:{a:a.o,b:b.o},err);if(!j.ok)return;
-  last={r:j.result,txt:{ok:'✨ Success! '+p.res,fail:'Failed — both stay intact',break_one:'💥 Failed, one '+(w?'weapon':'orb')+' broke',break_both:'💥💥 Failed, both broke'}[j.result]||''};
+  last={r:j.result,txt:{ok:'✨ Success! '+p.res,fail:'Failed — both stay intact',break_one:'💥 Failed, one '+(w?'weapon':'orb')+' broke',break_both:'💥💥 Failed, both broke'}[j.result]||''};forgeFx(j.result,w,src,p.res);
   /* sisa barang tetap di tempa bila masih ada */
-  F=[w?(W().some(v=>v.id==a.w)?{w:a.w}:null):(INV.orbs.some(v=>v.id==a.o)?{o:a.o}:null),null];if(F[0])F[1]=partner(F[0]);if(j.result=='ok'&&F[0])sel=w?{w:a.w}:null;draw()}
- const draw=()=>{tipOff();const{c,err,close}=bagShell('🎒 Bag & Forge');c.onmouseover=tipOn;c.onmouseout=tipOff;
+  F=[null,null];if(w)sel=W().some(v=>v.id==a.w)?{w:a.w}:(W().some(v=>v.id==b.w)?{w:b.w}:null);else sel=j.result=='ok'?{o:src.t+'_'+(src.lv+1)}:(INV.orbs.some(v=>v.t==src.t&&v.lv==src.lv)?{o:src.t+'_'+src.lv}:null);draw()}
+ /* tombol Upgrade di panel detail: cek syarat → alasan singkat, atau dialog tujuan/konsekuensi/biaya */
+ async function tryUpgrade(x,err){const w=!!x.w,it=w?fw(x):fo(x);if(!it)return;const nm=w?wName(it):ORBN[it.t]+' Orb +'+it.lv,no=m=>askLines('Cannot upgrade',[{t:m}],null);
+  if(w&&it.ti>=5)return no(nm+' is already the top tier (Crystal).');
+  if(!w&&it.lv>=7)return no(nm+' is already at max level +7.');
+  const pt=partner(x);if(!pt)return no(w?'You need 2 '+nm+'s (same type & tier) in your bag.':'You need 2 '+nm+' (unequipped) in your bag.');
+  F=[x,pt];const p=plan();F=[null,null];
+  if(!p||p.bad)return no(p?p.bad:'This item cannot be upgraded.');
+  if(INV.coins<p.cost)return no('Not enough coins: need 🪙 '+p.cost.toLocaleString("en-US")+', you have 🪙 '+INV.coins.toLocaleString("en-US")+'.');
+  const rows=[{t:nm+'  →  '+p.res,c:'c'}];
+  if(p.note)rows.push({t:p.note});if(p.warn)rows.push({t:p.warn,c:'w'});rows.push({t:'Cost 🪙 '+p.cost.toLocaleString("en-US"),c:'c'});
+  if(!(await askLines('Upgrade '+nm+'?',rows,'Upgrade')))return;F=[x,pt];await doForge(p,err)}
+ const draw=()=>{tipOff();const{c,err,close}=bagShell('🎒 Bag & Forge');ERRB=err;c.onmouseover=tipOn;c.onmouseout=tipOff;
   F=F.map(x=>x&&(fw(x)||fo(x))?x:null);
   const groups={};for(const o of INV.orbs){const k=o.t+'_'+o.lv;(groups[k]=groups[k]||[]).push(o)}
-  /* tempa */
-  const p=plan(),mid=el('button',{className:'fgo'+(last?' r-'+last.r:''),disabled:!p||!!p.bad||INV.coins<(p&&p.cost||0)});
-  mid.append(el('span',{className:'fh',textContent:'⚒️'}),el('span',{className:'fl',textContent:p&&!p.bad?'Upgrade':'Forge'}));
-  if(p&&!p.bad)mid.append(el('span',{className:'fc',textContent:'🪙 '+p.cost.toLocaleString("en-US")}));if(p&&!p.bad)mid.onclick=()=>doForge(p,err);
-  const fz=el('div',{className:'forge'},slotBox(0),mid,slotBox(1));
-  const fi=el('div',{className:'finfo'});
-  if(last)fi.append(el('div',{className:'fres r-'+last.r,textContent:last.txt}));
-  if(p&&p.bad)fi.append(el('div',{className:'aerr',textContent:p.bad}));
-  else if(p){fi.append(el('div',{className:'sr',textContent:'Upgrade '+p.name+' to '+p.to}));
-   if(INV.coins<p.cost)fi.append(el('div',{className:'aerr',textContent:'Coins short: '+(p.cost-INV.coins).toLocaleString("en-US")}));
-   if(p.warn)fi.append(el('div',{className:'fwarn',textContent:p.warn}));if(p.note)fi.append(el('div',{className:'note',textContent:p.note}))}
   /* grid tas */
-  const g=el('div',{className:'grid'});let n=0;
-  for(const w of W()){n++;const cc=cell('','',TCOL[w.ti],()=>{sel={w:w.id};pick({w:w.id});draw()},()=>weaponStats(w));cc.firstChild.replaceWith(wIcon(w.ci,w.ti));if(w.id==WID)cc.classList.add('use');if(sel&&sel.w==w.id)cc.classList.add('sel');
+  const gw=el('div',{className:'grid'}),go=el('div',{className:'grid'});
+  for(const w of W()){const cc=cell('','',TCOL[w.ti],()=>{if(!sel||sel.w!=w.id)pickS=null;sel={w:w.id};pick({w:w.id});draw()},()=>weaponStats(w));cc.firstChild.replaceWith(wIcon(w.ci,w.ti));if(w.id==WID)cc.classList.add('use');if(sel&&sel.w==w.id)cc.classList.add('sel');
    if(F.some(x=>x&&x.w==w.id))cc.classList.add('inf');
-   if(w.orbs.length){const d=el('span',{className:'cd'});for(const o of w.orbs){const i=el('i');i.style.background=ORBC[o.t];d.append(i)}cc.append(d)}g.append(cc)}
-  for(const k of Object.keys(groups).sort((a,b)=>{const[x,y]=a.split('_').map(Number),[u,v]=b.split('_').map(Number);return x-u||v-y})){const L=groups[k],o=L[0];n++;
+   if(w.orbs.length){const d=el('span',{className:'cd'});for(const o of w.orbs){const i=el('i');i.style.background=ORBC[o.t];d.append(i)}cc.append(d)}gw.append(cc)}
+  for(const k of Object.keys(groups).sort((a,b)=>{const[x,y]=a.split('_').map(Number),[u,v]=b.split('_').map(Number);return x-u||v-y})){const L=groups[k],o=L[0];
    const cc=cell('','+'+o.lv,ORBC[o.t],()=>{sel={o:k};pick({o:o.id});draw()},()=>orbStats(o,L.length));cc.firstChild.replaceWith(orbIcon(o.t));if(L.length>1)cc.append(el('span',{className:'cn',textContent:'×'+L.length}));if(sel&&sel.o==k)cc.classList.add('sel');
-   if(L.some(o=>F.some(x=>x&&x.o==o.id)))cc.classList.add('inf');g.append(cc)}
-  for(;n<24;n++)g.append(el('div',{className:'cell empty'}));
-  const tg=el('label',{className:'tgl'},el('input',{type:'checkbox',checked:UPG,on:{change:e=>{UPG=e.target.checked;try{localStorage.rkUpg=UPG?'1':'0'}catch(_){}if(!UPG){F=[null,null];last=null}draw()}}}),el('span',{className:'sw'}),el('span',{textContent:'⚒️ Upgrade'}));
-  const left=el('div',{className:'bl'},tg,...(UPG?[fz,fi]:[]),el('h3',{textContent:'Bag · '+INV.count+'/'+INV.max}),g);
+   if(L.some(o=>F.some(x=>x&&x.o==o.id)))cc.classList.add('inf');go.append(cc)}
+  const left=el('div',{className:'bl'},...accSec('w','⚔️ Weapons',INV.count_w,INV.max_w,gw,'No weapons',draw),...accSec('o','🔮 Orbs',INV.count_o,INV.max_o,go,'No orbs in your bag',draw));
   /* detail */
   const pd=el('div',{className:'det'}),act=el('div',{className:'acts'});
   const head=(ic,name,sub)=>el('div',{className:'dh'},ic,el('div',null,el('b',{textContent:name}),el('div',{className:'note',textContent:sub})));
   if(sel&&sel.w&&W().some(w=>w.id==sel.w)){const w=W().find(x=>x.id==sel.w),ic=wIcon(w.ci,w.ti);ic.classList.add('big');
-   pd.append(head(ic,wName(w),'Weapon '+(w.ci<4?'melee':'ranged')+' · tier '+WT[w.ti]+(w.id==WID?' · in use':'')),weaponStats(w));
-   pd.append(el('div',{className:'note',textContent:'Orb slots (max orb +'+C().orb_max_lvl[w.ti]+'):'}));const sl=el('div',{className:'slots'});
-   for(const s of [0,1]){const o=w.orbs.find(o=>o.slot===s);if(o)sl.append(el('button',{className:'orb',title:'Unequip',on:{click:async()=>{await invCall('/api/inv/unequip',{id:o.id},err);draw()}}},orbIcon(o.t),oName(o)+' ✕'));else sl.append(el('span',{className:'orb empty',textContent:'Slot '+(s+1)+' empty'}))}
+   pd.append(el('button',{className:'ib upb',textContent:'⚒️ Upgrade',on:{click:()=>tryUpgrade({w:w.id},err)}}),head(ic,wName(w),'Weapon '+(w.ci<4?'melee':'ranged')+' · tier '+WT[w.ti]+(w.id==WID?' · in use':'')),weaponStats(w));
+   const tapW=matchMedia('(hover:hover)').matches?'Click':'Tap';
+   pd.append(el('div',{className:'note',textContent:'Orb slots (max orb +'+C().orb_max_lvl[w.ti]+') · '+tapW+' an empty slot to equip, a filled slot to remove'}));
+   if(pickS!=null&&w.orbs.some(o=>o.slot===pickS))pickS=null;
+   const sl=el('div',{className:'wslots'});
+   for(const s of [0,1]){const o=w.orbs.find(o=>o.slot===s);
+    const x=el('button',{className:'wslot'+(o?' full':'')+(pickS===s?' on':''),title:o?'Remove '+oName(o):'Equip an orb in slot '+(s+1),on:{click:async()=>{if(o){pickS=null;await invCall('/api/inv/unequip',{id:o.id},err);draw()}else{pickS=pickS===s?null:s;draw()}}}});
+    if(o)x.append(orbIcon(o.t),el('span',{className:'lv',textContent:'+'+o.lv}),el('span',{className:'x',textContent:'✕'}));else x.append(el('span',{className:'pl',textContent:'+'}),el('span',{textContent:'Slot '+(s+1)}));
+    sl.append(x)}
    pd.append(sl);
+   /* slot kosong dipilih: grid orb yang cocok; klik/tap = langsung terpasang (arahkan kursor untuk lihat perbandingan) */
+   if(pickS!=null){const cur=w.orbs.map(x=>({t:x.t,lv:x.lv,slot:x.slot})),fit=Object.keys(groups).sort((a,b)=>{const[x,y]=a.split('_').map(Number),[u,v]=b.split('_').map(Number);return x-u||v-y}).map(k=>groups[k]).filter(L=>canEq(L[0],w));
+    pd.append(el('div',{className:'note',textContent:fit.length?'Choose an orb for slot '+(pickS+1)+':':'No orb in your bag fits this weapon (type or level).'}));
+    const pg=el('div',{className:'grid'});
+    for(const L of fit){const o=L[0];const cc=cell('','+'+o.lv,ORBC[o.t],async()=>{const s=pickS;pickS=null;await invCall('/api/inv/equip',{orb:o.id,weapon:w.id,slot:s},err);draw()},
+     ()=>{const t=el('div',{className:'st'});t.append(el('div',{className:'sh',textContent:ORBN[o.t]+' Orb +'+o.lv+' → slot '+(pickS+1)}),compareRows(w,cur,cur.filter(x=>x.slot!==pickS).concat([{t:o.t,lv:o.lv}])));return t});
+     cc.firstChild.replaceWith(orbIcon(o.t));if(L.length>1)cc.append(el('span',{className:'cn',textContent:'×'+L.length}));pg.append(cc)}
+    pd.append(pg)}
    if(w.id!=WID)act.append(el('button',{className:'ib',textContent:'Use',on:{click:()=>{selectItem(w.id);draw()}}}));
    act.append(el('button',{className:'ib',textContent:'🗑 Discard',on:{click:async()=>{if(await ask('Discard '+wName(w)+'?','Equipped orbs return to your bag','Discard')){sel=null;await invCall('/api/inv/discard',{id:w.id},err);draw()}}}}))}
   else if(sel&&sel.o&&groups[sel.o]){const L=groups[sel.o],o=L[0],ic=orbIcon(o.t);ic.classList.add('big');
-   pd.append(head(ic,ORBN[o.t]+' Orb +'+o.lv+(L.length>1?' ×'+L.length:''),'Orb · '+ORBD[o.t]+' · for '+ORBFOR[o.t]),orbStats(o,L.length));
+   pd.append(el('button',{className:'ib upb',textContent:'⚒️ Upgrade',on:{click:()=>tryUpgrade({o:o.id},err)}}),head(ic,ORBN[o.t]+' Orb +'+o.lv+(L.length>1?' ×'+L.length:''),'Orb · '+ORBD[o.t]+' · for '+ORBFOR[o.t]),orbStats(o,L.length));
    const bl=tooHigh(o.lv);if(bl.length)pd.append(el('div',{className:'fwarn',textContent:'Cannot be equipped on '+bl.join(', ')+'.'}));
-   const fit=W().filter(w=>orbFits(o.t,w.ci)&&C().orb_max_lvl[w.ti]>=o.lv);pd.append(el('div',{className:'note',textContent:fit.length?'Equip to:':'No weapon in your bag can use this orb yet.'}));
-   const box=el('div',{className:'slots'});
-   for(const w of fit)for(const s of [0,1]){const cur=w.orbs.find(x=>x.slot===s);
-    box.append(el('button',{className:'ib',textContent:wName(w)+' · slot '+(s+1)+(cur?' (replace '+oName(cur)+')':''),on:{click:async()=>{await invCall('/api/inv/equip',{orb:o.id,weapon:w.id,slot:s},err);sel={w:w.id};draw()}}}))}
-   pd.append(box);
+   const fit=W().filter(w=>canEq(o,w));pd.append(el('div',{className:'note',textContent:fit.length?'To equip: open a weapon, then '+(matchMedia('(hover:hover)').matches?'click':'tap')+' an empty orb slot.':'No weapon in your bag can use this orb yet.'}));
    act.append(el('button',{className:'ib',textContent:'🗑 Discard 1',on:{click:async()=>{if(await ask('Discard '+ORBN[o.t]+' Orb +'+o.lv+'?','','Discard')){await invCall('/api/inv/discard',{id:o.id},err);draw()}}}}))}
   else pd.append(el('div',{className:'note',textContent:matchMedia('(hover:hover)').matches?'Hover an item to see stats, click for actions.':'Tap an item to see stats & actions.'}));
   pd.append(act);c.append(el('div',{className:'bbody'},left,pd),close)};draw()}
+let ACC=(()=>{try{return JSON.parse(localStorage.rkAcc)||{w:1,o:1}}catch(_){return{w:1,o:1}}})();
+/* bagian tas yang bisa dilipat: [judul, grid] */
+function accSec(k,title,n,max,grid,empty,redraw){const open=!!ACC[k];
+ const h=el('button',{className:'acc',on:{click:()=>{ACC[k]=open?0:1;try{localStorage.rkAcc=JSON.stringify(ACC)}catch(_){}redraw()}}},el('span',{className:'ar',textContent:open?'▾':'▸'}),el('span',{textContent:title}),el('span',{className:'n',textContent:n+' / '+max}));
+ return open?[h,grid.childElementCount?grid:el('div',{className:'note',textContent:empty})]:[h]}
+/* efek orb di client = cermin inventory::fx (orb tak cocok diabaikan) */
+function calcFx(ci,orbs){const C=INV.cfg,v=C.orb_val,f={dmg:0,delay:0,spd:0,def:0,kb:0,slow:0};
+ for(const o of orbs){if(!orbFits(o.t,ci))continue;const l=Math.min(7,o.lv);
+  if(o.t==0)f.dmg+=v[0][l];else if(o.t==1)f.delay+=v[1][l];else if(o.t==2)f.delay+=ci==4?v[2][l]:C.orb_violet_gun_pct[l];
+  else if(o.t==3)f.spd+=v[3][l];else if(o.t==4)f.def+=v[4][l];else if(o.t==5)f.kb+=v[5][l];else if(o.t==6)f.slow+=v[6][l]}return f}
+/* angka utama senjata dengan susunan orb tertentu: [label, nilai, format, makin besar makin baik] */
+function keyStats(w,orbs){const C=INV.cfg,f=calcFx(w.ci,orbs),ti=w.ti,pl=ti==0,dm=1+f.dmg/100,R=[];
+ if(w.ci<4){const mv=MOVES[WCLS[w.ci].k],dmg=C.weapon_dmg[w.ci].map(x=>x*C.tier_mul[ti]*dm),ds=mv.map(c=>c.d*(pl?1.1:1)),gap=C.combo_gap[ti];
+  R.push(['Combo damage (4 hits)',dmg.reduce((a,b)=>a+b,0),n1,1],['Full combo time',ds.reduce((a,b)=>a+fast(b,f.delay),0)+fast(gap,f.delay)*3,x=>n2(x)+' s',-1],['Knockback','',x=>'+'+n1(x)+'%',1,f.kb])}
+ else{const bow=w.ci==4,d=bow?C.bow_dmg[ti]:C.gun_dmg[ti],vr=bow?C.bow_dmg_var:C.gun_dmg_var,av=1+(vr[0]+vr[1])/200,cd=fast(bow?C.bow_cd[ti]:1/C.gun_rate,f.delay);
+  R.push(['Damage per shot',d*av*dm,n1,1],['Shots per second',1/cd,n2,1],['DPS',d*av*dm/cd,n1,1],['Enemy slow','',x=>'+'+n1(x)+'%',1,f.slow])}
+ R.push(['Move speed','',x=>'+'+n1(x)+'%',1,f.spd],['Damage taken','',x=>'−'+n1(x)+'%',1,f.def],['Skill duration',C.musou_t+orbs.reduce((a,o)=>a+(o.lv+1)*C.musou_orb_t,0),x=>n1(x)+' s',1]);
+ return R.map(r=>r[1]===''?[r[0],r[4],r[2],r[3]]:r)}
+function compareRows(w,before,after){const A=keyStats(w,before),B=keyStats(w,after),t=el('div',{className:'cmp'});
+ A.forEach(([lab,x,fm,good],i)=>{const y=B[i][1];if(Math.abs(x)<1e-9&&Math.abs(y)<1e-9)return;const d=(y-x)*good,cl=Math.abs(y-x)<1e-6?'eq':d>0?'up':'dn';
+  t.append(el('div',{className:'sr'},el('span',{textContent:lab}),el('span',{className:'v'},fm(x)+' → ',el('b',{className:cl,textContent:fm(y)}))))});return t}
+/* efek hasil tempa: sukses = berkilau, gagal = goyang, pecah = terbelah */
+function forgeFx(r,w,src,name){const big=up=>{const ic=el('div',{className:'ic'});ic.innerHTML=w?weaponSvg(src.ci,Math.min(5,src.ti+(up?1:0))):orbSvg(src.t,130);return ic};
+ const T={ok:['Success!',name],fail:['Failed','Both items are safe'],break_one:['Broke!','One '+(w?'weapon':'orb')+' was destroyed'],break_both:['Both broke!','Both '+(w?'weapons':'orbs')+' were destroyed']}[r];if(!T)return;
+ const d=el('div',{className:'ffx r-'+r}),fi=el('div',{className:'ffi'});
+ if(r==='ok'){fi.append(el('div',{className:'ray'}),big(true));for(let i=0;i<14;i++){const a=i/14*Math.PI*2,dd=90+Math.random()*60,sp=el('span',{className:'sp'});sp.style.setProperty('--x',Math.cos(a)*dd+'px');sp.style.setProperty('--y',Math.sin(a)*dd+'px');sp.style.animationDelay=(Math.random()*.15)+'s';fi.append(sp)}}
+ else if(r==='fail')fi.append(big(false));
+ else for(let k=0;k<(r==='break_both'?2:1);k++){const ic=el('div',{className:'ic'}),h1=big(false),h2=big(false);h1.className='half l';h2.className='half r';ic.append(h1,h2);fi.append(ic)}
+ d.append(fi,el('div',{className:'ttl',textContent:T[0]}),el('div',{className:'sub',textContent:T[1]}));
+ const close=()=>d.remove();d.onclick=close;setTimeout(close,2200);document.body.append(d);sfx(r==='ok'?'ko':r==='fail'?'swing':'hurt')}
 /* durasi jurus: dasar + tiap orb di senjata yang dipakai × (level + 1) */
 function musDur(){if(!INV)return 2;const C=INV.cfg,w=INV.weapons.find(w=>w.id==WID);return C.musou_t+(w?w.orbs.reduce((a,o)=>a+(o.lv+1)*C.musou_orb_t,0):0)}
 /* Info Karakter: level, EXP, bonus from level, jurus dengan senjata yang dipakai */
@@ -1137,7 +1209,7 @@ async function openChar(){if(!INV&&!(await loadInv()).ok)return;if(!ME)return;co
    statRow(st,'Skill per hit',n1(mf));
    statRow(st,'Skill total',n1(mf*hn));statRow(st,'Duration',n1(musDur())+' s');statRow(st,'Range',n1(C.musou_radius)+' m')}}
  c.append(st,el('button',{className:'go',textContent:'Close',style:'margin-top:14px',on:{click:()=>{openChar.p={};$('bag').hidden=true;renderAcct()}}}))}
-function openUpg(){UPG=true;try{localStorage.rkUpg='1'}catch(_){}return openBag()}
+function openUpg(){return openBag()}
 async function refreshMe(){const j=await api('/api/me');ME=j.ok?j:null;if(ME&&ME.dash_cd)DASH_CD=ME.dash_cd;if(ME)await loadInv();renderAcct()}
 function renderAcct(){const a=$('acct');a.textContent='';$('stat').querySelector('b').textContent=ME?ME.username+' · Lv '+ME.level:'Brave Raka';
  if(!ME){a.append(el('div',{textContent:'Log in to play.'}),el('button',{className:'lnk',textContent:'Log in',on:{click:()=>showAuth('login')}}),el('button',{className:'lnk',textContent:'Create account',on:{click:()=>showAuth('register')}}));return}

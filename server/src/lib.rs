@@ -1,5 +1,6 @@
 #![recursion_limit = "256"]
 pub mod accounts;
+pub mod anticheat;
 pub mod stats;
 pub mod admin;
 pub mod config;
@@ -48,6 +49,7 @@ pub fn build_with(
     let lobby = Lobby::new(game_cfg, seed).with_exp_sink(accounts.spawn_exp_writer());
     tokio::spawn(lobby::run(lobby, game_rx));
 
+    let flags = accounts.pg().cloned().map(anticheat::spawn_writer);
     let state = AppState {
         game_tx,
         ip_conns: Arc::new(Mutex::new(HashMap::new())),
@@ -58,6 +60,7 @@ pub fn build_with(
         new_conns: Arc::new(Mutex::new((std::time::Instant::now(), 0))),
         max_new_conns_per_sec: server.max_new_conns_per_sec,
         accounts: if server.auth_required { Some(accounts.clone()) } else { None },
+        flags,
     };
     let api = accounts::ApiState {
         accounts,

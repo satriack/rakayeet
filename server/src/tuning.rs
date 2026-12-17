@@ -103,7 +103,9 @@ pub struct Tuning {
     pub box_w_orb: f32,
     /// % peluang dapat senjata per tier saat menang (per pemain).
     pub drop_tier_pct: [f32; 6],
-    pub inv_max: u32,
+    /// Kapasitas tas per jenis: senjata & orb (orb yang terpasang ikut dihitung).
+    pub inv_max_weapon: u32,
+    pub inv_max_orb: u32,
 
     // ---- orb: nilai per +0..+7, indeks jenis orb (lihat `inventory::ORB_*`)
     pub orb_crimson: [f32; 8],
@@ -229,7 +231,8 @@ impl Default for Tuning {
             box_w_heal: 25.0,
             box_w_orb: 45.0,
             drop_tier_pct: [23.0, 11.0, 0.0, 0.0, 0.0, 0.0],
-            inv_max: 300,
+            inv_max_weapon: 50,
+            inv_max_orb: 250,
             orb_crimson: [2.0, 5.0, 8.0, 11.0, 14.0, 17.0, 20.0, 23.0],
             orb_violet_melee_pct: [1.5, 3.0, 4.5, 6.0, 8.25, 10.5, 12.75, 15.0],
             orb_violet_bow_pct: [1.5, 3.0, 4.5, 6.0, 8.25, 10.5, 12.75, 15.0],
@@ -239,12 +242,12 @@ impl Default for Tuning {
             orb_azure: [3.0, 8.0, 13.0, 18.0, 23.0, 28.0, 33.0, 38.0],
             orb_indigo: [1.0, 2.5, 4.0, 5.5, 7.0, 8.5, 10.0, 11.5],
             orb_min_delay_pct: 40.0,
-            orb_up_cost: [500, 1000, 2000, 4000, 8000, 16000, 32000],
+            orb_up_cost: [2500, 5000, 10000, 20000, 40000, 80000, 160000],
             orb_up_ok: [83.0, 73.0, 61.0, 47.0, 23.0, 11.0, 5.0],
             orb_up_both: [1.0, 5.0, 7.0, 9.0, 5.0, 7.0, 9.0],
             orb_up_one: [2.0, 7.0, 11.0, 17.0, 19.0, 23.0, 29.0],
             orb_max_lvl: [1, 2, 3, 4, 7, 7],
-            wcomb_cost: [5000, 20000, 100000, 200000, 500000],
+            wcomb_cost: [25000, 100000, 500000, 1000000, 2500000],
             wcomb_ok: [100.0, 95.0, 90.0, 85.0, 80.0],
             wcomb_both_pct: 50.0,
             level_max: 50,
@@ -282,6 +285,11 @@ impl Default for Tuning {
 }
 
 impl Tuning {
+    /// Kapasitas tas untuk jenis barang `kind` (0 senjata, 1 orb).
+    pub fn inv_cap(&self, kind: i16) -> u32 {
+        if kind == 0 { self.inv_max_weapon } else { self.inv_max_orb }
+    }
+
     /// Semua angka harus masuk akal; daftar error lengkap (per field) supaya mudah diperbaiki di panel.
     pub fn validate(&self) -> Result<(), Vec<String>> {
         let mut e = Vec::new();
@@ -352,7 +360,8 @@ impl Tuning {
         if self.box_w_def + self.box_w_atk + self.box_w_heal + self.box_w_orb <= 0.0 {
             x.push("box_w_*: total harus > 0".into());
         }
-        chk("inv_max", self.inv_max as f32, 1.0, 5000.0);
+        chk("inv_max_weapon", self.inv_max_weapon as f32, 1.0, 5000.0);
+        chk("inv_max_orb", self.inv_max_orb as f32, 1.0, 5000.0);
         for (n, a, hi) in [
             ("orb_crimson", &self.orb_crimson, 500.0),
             ("orb_violet_melee_pct", &self.orb_violet_melee_pct, 90.0),

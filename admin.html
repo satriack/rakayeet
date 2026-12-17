@@ -64,7 +64,7 @@ async function api(path, body) {
 const ERR = {
   invalid_login: 'Username atau password salah.', invalid_code: 'Kode authenticator salah atau sudah dipakai.',
   totp_required: 'Masukkan kode 6 digit dari aplikasi authenticator.', rate_limited: 'Terlalu banyak percobaan. Tunggu 15 menit.',
-  reason_required: 'Alasan wajib diisi.', not_found: 'Data tidak ditemukan (mungkin sudah diproses).', origin: 'Permintaan ditolak (origin).',
+  reason_required: 'Alasan wajib diisi.', bag_full: 'Tas pemain penuh.', bad_item: 'Item tidak valid.', bad_amount: 'Jumlah coin tidak valid.', not_found: 'Data tidak ditemukan (mungkin sudah diproses).', origin: 'Permintaan ditolak (origin).',
   server: 'Server error.', unauthorized: 'Sesi habis, silakan login lagi.',
 };
 const msg = (r) => ERR[r.error] || ('Gagal (' + (r.error || r.status) + ')');
@@ -148,7 +148,7 @@ function guard(r, box) {
 
 function usersView(root) {
   const q = el('input', { placeholder: 'Cari username…' });
-  const f = el('select', null, el('option', { value: '', textContent: 'Semua' }), el('option', { value: 'banned', textContent: 'Diblokir' }), el('option', { value: 'reset', textContent: 'Minta reset' }));
+  const f = el('select', null, el('option', { value: '', textContent: 'Semua' }), el('option', { value: 'banned', textContent: 'Diblokir' }), el('option', { value: 'reset', textContent: 'Minta reset' }), el('option', { value: 'suspect', textContent: 'Suspect (skor ≥ 5)' }));
   const e = el('div', { class: 'err' });
   const tbody = el('tbody');
   const load = async () => {
@@ -161,16 +161,19 @@ function usersView(root) {
       const st = el('td');
       if (u.banned) st.append(el('span', { class: 'tag bad', textContent: 'Diblokir' }), el('div', { class: 'mut', textContent: u.ban_reason || '' }));
       if (u.reset_pending) st.append(el('span', { class: 'tag warn', textContent: 'Minta reset' }));
+      if (u.suspect) st.append(el('span', { class: 'tag bad', textContent: 'Suspect · skor ' + u.score }));
+      else if (u.score > 0) st.append(el('span', { class: 'tag', textContent: 'Skor ' + u.score }));
       const act = el('div', { class: 'row' });
       if (u.banned) act.append(el('button', { class: 's', textContent: 'Buka blokir', on: { click: () => doit('/users/' + u.id + '/unban', {}, 'Buka blokir ' + u.username + '?') } }));
       else act.append(el('button', { class: 'd', textContent: 'Blokir', on: { click: async () => {
         const reason = prompt('Alasan blokir ' + u.username + ' (wajib):');
         if (reason && reason.trim()) doit('/users/' + u.id + '/ban', { reason });
       } } }));
+      act.append(el('button', { class: 'p', textContent: 'Detail', on: { click: () => userDetail(root, u.id) } }));
       act.append(el('button', { class: 's', textContent: 'Reset EXP', on: { click: () => doit('/users/' + u.id + '/reset-exp', {}, 'Reset EXP ' + u.username + ' (Lv ' + u.level + ', ' + u.exp + ' EXP) ke 0? Tidak bisa dibatalkan.') } }));
       tbody.append(el('tr', null,
         el('td', null, el('b', { textContent: u.username }), el('div', { class: 'mut', textContent: '#' + u.id + ' · daftar ' + fmt(u.created_at) })),
-        el('td', { textContent: 'Lv ' + u.level + ' · ' + u.exp.toLocaleString('id-ID') + ' EXP' }),
+        el('td', null, el('div', { textContent: 'Lv ' + u.level + ' · ' + u.exp.toLocaleString('id-ID') + ' EXP' }), el('div', { class: 'mut', textContent: '🪙 ' + u.coins.toLocaleString('id-ID') + ' · ' + u.items + ' item' })),
         el('td', null, el('div', { textContent: fmt(u.last_login_at) }), el('div', { class: 'mut', textContent: u.last_login_ip || '' })),
         st, el('td', null, act)));
     }
@@ -185,8 +188,74 @@ function usersView(root) {
   f.addEventListener('change', load);
   root.append(el('div', { class: 'card' },
     el('div', { class: 'row' }, el('div', { style: 'flex:1;min-width:200px' }, q), el('div', { style: 'width:160px' }, f)), e,
-    el('table', null, el('thead', null, el('tr', null, ...['Pemain', 'Level', 'Login terakhir', 'Status', 'Aksi'].map(h => el('th', { textContent: h })))), tbody)));
+    el('table', null, el('thead', null, el('tr', null, ...['Pemain', 'Level & coin', 'Login terakhir', 'Status', 'Aksi'].map(h => el('th', { textContent: h })))), tbody)));
   load();
+}
+
+/* ---------- detail pemain: coin, poin status, tas, catatan anti-cheat ---------- */
+const WPN = ['Tombak', 'Pedang', 'Gada', 'Kapak', 'Panah', 'Gatling'], TIER = ['Plastik', 'Kayu', 'Besi', 'Perak', 'Emas', 'Kristal'];
+const ORB = ['Crimson (damage)', 'Violet (jeda dekat)', 'Illusory (jeda jauh)', 'Solaris (gerak)', 'Verdant (defense)', 'Azure (knockback)', 'Indigo (slow)'];
+const FLAG = { input_range: 'Nilai gerak di luar batas', bad_bits: 'Bit tombol tak dikenal', input_rate: 'Kirim input terlalu sering', seq: 'Nomor urut input lompat', malformed: 'Pesan rusak' };
+const itemName = i => i.kind === 0 ? WPN[i.sub] + ' ' + TIER[i.lvl] : 'Orb ' + (ORB[i.sub] || '?').split(' ')[0] + ' +' + i.lvl;
+async function userDetail(root, id) {
+  root.textContent = '';
+  const e = el('div', { class: 'err' });
+  const back = el('button', { class: 's', textContent: '← Daftar pemain', on: { click: () => { root.textContent = ''; usersView(root); } } });
+  const r = await api('/users/' + id);
+  if (!guard(r, e)) { root.append(el('div', { class: 'card' }, back, e)); return; }
+  const again = () => userDetail(root, id);
+  const act = async (path, body, okMsg) => { const x = await api(path, body); if (guard(x, e)) { again(); } };
+  const ask = t => { const v = prompt(t); return v && v.trim() ? v.trim() : null; };
+  // ringkasan
+  const head = el('div', { class: 'card' }, el('div', { class: 'row' }, back, el('h2', { textContent: r.username, style: 'margin:0 0 0 8px' }), el('span', { class: 'mut', textContent: '#' + r.id + ' · Lv ' + r.level + ' · ' + r.exp.toLocaleString('id-ID') + ' EXP' })), e,
+    el('div', { class: 'mut', style: 'margin-top:8px', textContent: 'Poin status — HP ' + r.stats.hp + ' · Damage ' + r.stats.dmg + ' · Defense ' + r.stats.def + ' · Gerak ' + r.stats.spd + ' · Kec. serang ' + r.stats.aspd }),
+    el('div', { class: 'mut', textContent: 'Perubahan coin & tas berlaku di ronde berikutnya (pemain yang sedang main memakai data saat ia masuk).' }));
+  // coin
+  const delta = el('input', { type: 'number', placeholder: 'mis. 500 atau -500', style: 'width:180px' });
+  const coins = el('div', { class: 'card' }, el('h3', { textContent: '🪙 Coin: ' + r.coins.toLocaleString('id-ID'), style: 'margin-top:0' }),
+    el('div', { class: 'row' }, delta, el('button', { class: 'p', textContent: 'Ubah coin', on: { click: () => {
+      const d = Math.trunc(Number(delta.value));
+      if (!d) { e.textContent = 'Isi jumlah (boleh negatif untuk mengurangi).'; return; }
+      const reason = ask((d > 0 ? 'Tambah ' : 'Kurangi ') + Math.abs(d).toLocaleString('id-ID') + ' coin untuk ' + r.username + '. Alasan (wajib):');
+      if (reason) act('/users/' + id + '/coins', { delta: d, reason });
+    } } }), el('span', { class: 'mut', textContent: 'Coin tidak bisa di bawah 0.' })));
+  // tas
+  const byId = Object.fromEntries(r.items.map(i => [i.id, i]));
+  const tb = el('tbody');
+  if (!r.items.length) tb.append(el('tr', null, el('td', { colSpan: 3, class: 'mut', textContent: 'Tas kosong.' })));
+  for (const i of r.items) {
+    const where = i.on_item ? 'terpasang di ' + (byId[i.on_item] ? itemName(byId[i.on_item]) : '#' + i.on_item) + ' slot ' + (i.slot + 1) : '';
+    tb.append(el('tr', null, el('td', null, el('b', { textContent: itemName(i) }), el('div', { class: 'mut', textContent: '#' + i.id + (where ? ' · ' + where : '') })),
+      el('td', { textContent: i.kind === 0 ? 'Senjata' : 'Orb' }),
+      el('td', null, el('button', { class: 'd', textContent: 'Hapus', on: { click: () => {
+        const reason = ask('Hapus ' + itemName(i) + ' dari tas ' + r.username + '?' + (i.kind === 0 ? ' Orb di senjata ini kembali ke tas.' : '') + ' Alasan (wajib):');
+        if (reason) act('/users/' + id + '/items/' + i.id + '/delete', { reason });
+      } } }))));
+  }
+  const kind = el('select', { style: 'width:120px' }, el('option', { value: 0, textContent: 'Senjata' }), el('option', { value: 1, textContent: 'Orb' }));
+  const sub = el('select', { style: 'width:190px' }), lvl = el('select', { style: 'width:120px' });
+  const fill = () => {
+    const w = kind.value === '0';
+    sub.replaceChildren(...(w ? WPN : ORB).map((t, i) => el('option', { value: i, textContent: t })));
+    lvl.replaceChildren(...(w ? TIER : [0, 1, 2, 3, 4, 5, 6, 7].map(l => '+' + l)).map((t, i) => el('option', { value: i, textContent: t })));
+  };
+  kind.addEventListener('change', fill); fill();
+  const bag = el('div', { class: 'card' }, el('h3', { textContent: '🎒 Tas: ' + r.items.filter(i => i.kind === 0).length + ' / ' + r.inv_max_weapon + ' senjata · ' + r.items.filter(i => i.kind === 1).length + ' / ' + r.inv_max_orb + ' orb', style: 'margin-top:0' }),
+    el('div', { class: 'row', style: 'margin-bottom:10px' }, kind, sub, lvl, el('button', { class: 'p', textContent: 'Beri item', on: { click: () => {
+      const it = { kind: +kind.value, sub: +sub.value, lvl: +lvl.value };
+      const reason = ask('Beri ' + itemName(it) + ' ke ' + r.username + '. Alasan (wajib):');
+      if (reason) act('/users/' + id + '/items', { ...it, reason });
+    } } })),
+    el('table', null, el('thead', null, el('tr', null, ...['Item', 'Jenis', 'Aksi'].map(h => el('th', { textContent: h })))), tb));
+  // anti-cheat
+  const fb = el('tbody');
+  if (!r.flags.length) fb.append(el('tr', null, el('td', { colSpan: 4, class: 'mut', textContent: 'Belum ada catatan.' })));
+  for (const f of r.flags) fb.append(el('tr', null, el('td', { textContent: fmt(f.at) }), el('td', { textContent: FLAG[f.kind] || f.kind }), el('td', { textContent: f.count.toLocaleString('id-ID') + '×' }), el('td', { class: 'mut', textContent: f.detail })));
+  const cheat = el('div', { class: 'card' },
+    el('h3', { style: 'margin-top:0' }, '🛡️ Anti-cheat · skor 24 jam: ' + r.score + ' ', r.suspect ? el('span', { class: 'tag bad', textContent: 'Suspect' }) : el('span', { class: 'tag', textContent: 'Normal' })),
+    el('div', { class: 'mut', textContent: 'Server mencatat input yang tidak mungkin dikirim client asli. Suspect bila skor ≥ ' + r.suspect_at + ' (nilai gerak/bit tombol/laju = 3 per catatan, pesan rusak = 2, nomor urut = 1 per 10 kejadian). Tidak ada ban otomatis.' }),
+    el('table', null, el('thead', null, el('tr', null, ...['Waktu', 'Jenis', 'Jumlah', 'Contoh'].map(h => el('th', { textContent: h })))), fb));
+  root.append(head, coins, bag, cheat);
 }
 
 function resetsView(root) {
@@ -243,7 +312,7 @@ const SECTIONS = [
   ]],
   ['Kotak hadiah, tas & orb', [
     ['box_w_def', 'Kotak acak: bobot buff pertahanan'], ['box_w_atk', 'Kotak acak: bobot buff serangan'], ['box_w_heal', 'Kotak acak: bobot heal'], ['box_w_orb', 'Kotak acak: bobot orb'],
-    ['inv_max', 'Maks barang di tas', 1], ['orb_min_delay_pct', 'Orb fire rate: jeda minimal (% dari asli)'], ['wcomb_both_pct', 'Gabung senjata gagal: peluang keduanya pecah (%)'],
+    ['inv_max_weapon', 'Maks senjata di tas', 1], ['inv_max_orb', 'Maks orb di tas', 1], ['orb_min_delay_pct', 'Orb fire rate: jeda minimal (% dari asli)'], ['wcomb_both_pct', 'Gabung senjata gagal: peluang keduanya pecah (%)'],
   ]],
   ['Jumlah & perilaku musuh', [
     ['sol_per_base', 'Semut per kastil', 1], ['sol_center', 'Semut di tengah', 1], ['boss_escort', 'Pengawal ratu', 1], ['max_alive', 'Maks musuh hidup sekaligus', 1],

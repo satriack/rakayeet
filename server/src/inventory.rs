@@ -238,18 +238,19 @@ fn weapons_of(all: &[Item]) -> Vec<WeaponLoad> {
 }
 
 /// Senjata (dengan orbnya) + jumlah barang, untuk dibawa ke dalam permainan.
-pub async fn loadout(db: &PgPool, uid: i64) -> Result<(Vec<WeaponLoad>, u32), sqlx::Error> {
+pub async fn loadout(db: &PgPool, uid: i64) -> Result<(Vec<WeaponLoad>, [u32; 2]), sqlx::Error> {
     force_starter(db, uid).await?;
     unequip_over(db, uid, &crate::tuning::get()).await?;
     let all = items(db, uid).await?;
-    Ok((weapons_of(&all), all.len() as u32))
+    let w = all.iter().filter(|i| i.kind == KIND_WEAPON).count() as u32;
+    Ok((weapons_of(&all), [w, all.len() as u32 - w]))
 }
 
-/// Simpan barang dari permainan; ditolak (false) kalau tas sudah penuh.
+/// Simpan barang; ditolak (false) kalau bagian tas untuk jenis itu sudah penuh.
 pub async fn add_item(db: &PgPool, uid: i64, kind: i16, sub: u8, lvl: u8, max: u32) -> Result<bool, sqlx::Error> {
     let r = sqlx::query(
         "INSERT INTO items (user_id, kind, sub, lvl) SELECT $1, $2, $3, $4
-         WHERE (SELECT count(*) FROM items WHERE user_id=$1) < $5",
+         WHERE (SELECT count(*) FROM items WHERE user_id=$1 AND kind=$2) < $5",
     )
     .bind(uid)
     .bind(kind)
@@ -342,7 +343,7 @@ async fn view_json(db: &PgPool, uid: i64) -> Result<serde_json::Value, sqlx::Err
         .map(|o| json!({ "id": o.id, "t": o.sub, "lv": o.lvl }))
         .collect();
     Ok(json!({
-            "coins": coins.max(0), "starter": !done, "count": all.len(), "max": t.inv_max, "weapons": weapons, "orbs": orbs,
+            "coins": coins.max(0), "starter": !done, "count": all.len(), "count_w": all.iter().filter(|i| i.kind == KIND_WEAPON).count(), "count_o": all.iter().filter(|i| i.kind == KIND_ORB).count(), "max_w": t.inv_max_weapon, "max_o": t.inv_max_orb, "weapons": weapons, "orbs": orbs,
             "cfg": {
                 "cost": t.orb_up_cost, "ok": t.orb_up_ok, "both": t.orb_up_both, "one": t.orb_up_one,
                 "min_delay_pct": t.orb_min_delay_pct, "buff_atk_t": t.buff_atk_t, "buff_def_t": t.buff_def_t,

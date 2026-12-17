@@ -421,6 +421,7 @@ const MIGRATIONS: &[(i32, &str)] = &[
     (6, include_str!("../migrations/0006_items.sql")),
     (7, include_str!("../migrations/0007_stats.sql")),
     (8, include_str!("../migrations/0008_starter.sql")),
+    (9, include_str!("../migrations/0009_anticheat.sql")),
 ];
 
 async fn migrate(db: &PgPool) -> anyhow::Result<()> {
@@ -674,7 +675,7 @@ impl Accounts {
                     }
                     Reward::Item(uid, kind, sub, lvl) => {
                         let Some(db) = me.pg() else { continue };
-                        let max = crate::tuning::get().inv_max;
+                        let max = crate::tuning::get().inv_cap(kind);
                         match crate::inventory::add_item(db, uid, kind, sub, lvl, max).await {
                             Ok(true) => {}
                             Ok(false) => tracing::info!(uid, kind, sub, lvl, "tas penuh, barang hilang"),
