@@ -1088,7 +1088,7 @@ async function openBag(){if(!INV&&!(await loadInv()).ok)return;let sel=null,F=[n
   const pt=partner(x);if(!pt)return no(w?'You need 2 '+nm+'s (same type & tier) in your bag.':'You need 2 '+nm+' (unequipped) in your bag.');
   F=[x,pt];const p=plan();F=[null,null];
   if(!p||p.bad)return no(p?p.bad:'This item cannot be upgraded.');
-  if(INV.coins<p.cost)return no('Not enough coins: need 🪙 '+p.cost.toLocaleString("en-US")+', you have 🪙 '+INV.coins.toLocaleString("en-US")+'.');
+  if(INV.coins<p.cost)return no('Not enough coins. Need '+p.cost.toLocaleString("en-US"));
   const rows=[{t:nm+'  →  '+p.res,c:'c'}];
   if(p.note)rows.push({t:p.note});if(p.warn)rows.push({t:p.warn,c:'w'});rows.push({t:'Cost 🪙 '+p.cost.toLocaleString("en-US"),c:'c'});
   if(!(await askLines('Upgrade '+nm+'?',rows,'Upgrade')))return;F=[x,pt];await doForge(p,err)}
