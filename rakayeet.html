@@ -1116,29 +1116,26 @@ async function openChar(){if(!INV&&!(await loadInv()).ok)return;if(!ME)return;co
   for(const [k] of SN)if(pend[k]){const j=await api('/api/stats',{stat:k,n:pend[k]});if(!j.ok){toast('Failed: '+(j.error||j.status));break}}
   openChar.p={};await refreshMe();openChar()}}}));
  st.append(el('div',{className:'note',textContent:ME.stat_cfg.per_level+' points per level up · permanent, cannot be reset'}));
- sec('Level bonus (Lv '+lv+')');
- statRow(st,'Max HP (incl. points)',n1(ME.max_hp),n?pct(C.lv_hp*n)+' from level':'');
- statRow(st,'Attack damage','',n?pct(C.lv_dmg*n):'+0%');
- statRow(st,'Skill damage','',n?pct(C.lv_mus_dmg*n):'+0%');
- statRow(st,'Dash damage',n1(C.dash_dmg),n?pct(C.lv_dash_dmg*n):'');
- statRow(st,'Dash stun',n2(C.dash_stun)+' s',n?pct(C.lv_dash_stun*n):'');
- statRow(st,'Dash cooldown',n2(C.dash_cd)+' s',n?'−'+n3(C.lv_dash_cd*n)+' s → '+n2(ME.dash_cd)+' s':'');
- statRow(st,'Attack speed','',n?pct(C.lv_spd*n):'+0%');
- const w=INV.weapons.find(w=>w.id==WID);if(w){const f=w.fx,mul=(1+C.lv_mus_dmg*n)*(1+f.dmg/100),base=C.musou_dmg*C.tier_mul[w.ti],tick=fast(C.musou_tick,f.delay);
-  /* damage final = dasar × tier × level × orb Crimson + poin Damage (buff serangan ×1,05 terpisah) */
-  {const flat=STP('dmg'),am=(1+C.lv_dmg*n)*(1+f.dmg/100),FK=i=>Math.min(1,i/(C.flat_ref||.6)),fin=(x,k=1)=>x*am+flat*k,buf=(x,k=1)=>x*am*1.05+flat*k;
-   sec('Final damage · '+wName(w));
+ sec('Status');
+ statRow(st,'Level',String(lv));
+ statRow(st,'Max HP',n1(ME.max_hp));
+ statRow(st,'Base Attack damage',n1(STP('dmg')));
+ statRow(st,'Base Skill damage',n1(C.musou_dmg*(1+C.lv_mus_dmg*n)));
+ statRow(st,'Dash damage',n1(C.dash_dmg*(1+C.lv_dash_dmg*n)));
+ statRow(st,'Dash stun',n2(C.dash_stun*(1+C.lv_dash_stun*n))+' s');
+ statRow(st,'Dash cooldown',n2(ME.dash_cd)+' s');
+ statRow(st,'Attack speed','+'+n1(C.lv_spd*n*100+ME.stats.aspd*ME.stat_cfg.aspd)+'%');
+ const w=INV.weapons.find(w=>w.id==WID);if(w){const f=w.fx;
+  /* damage final = dasar × tier × level × orb Crimson + poin Damage; tanpa buff, tanpa resistensi musuh */
+  {const flat=STP('dmg'),am=(1+C.lv_dmg*n)*(1+f.dmg/100),FK=i=>Math.min(1,i/(C.flat_ref||.6)),fin=(x,k=1)=>x*am+flat*k;
+   const h=el('h3',{textContent:'Final damage · '+wName(w)+' '});for(const o of w.orbs){const ic=orbIcon(o.t);ic.style.cssText='display:inline-block;width:20px;height:20px;vertical-align:middle;margin:0 1px 0 6px';ic.firstChild&&(ic.firstChild.style.cssText='width:100%;height:100%;display:block');h.append(ic,el('span',{textContent:'+'+o.lv,style:'font-size:13px'}))}st.append(h);
    if(w.ci<4){const hits=C.weapon_dmg[w.ci].map(x=>x*C.tier_mul[w.ti]);
-    statRow(st,'Normal hit (combo 1–4)',hits.map(x=>n1(fin(x))).join(' / '),'→ '+hits.map(x=>n1(buf(x))).join(' / ')+' with attack buff')}
-   else{const bow=w.ci==4,d=bow?C.bow_dmg[w.ti]:C.gun_dmg[w.ti],k=FK(bow?C.bow_cd[w.ti]:1/C.gun_rate),vr=bow?C.bow_dmg_var:C.gun_dmg_var,lo=d*(1+vr[0]/100),hi=d*(1+vr[1]/100);statRow(st,bow?'Normal hit (per arrow)':'Normal hit (per bullet)',n1(fin(lo,k))+'–'+n1(fin(hi,k)),'→ '+n1(buf(lo,k))+'–'+n1(buf(hi,k))+' with attack buff')}
-   const mb=C.musou_dmg*C.tier_mul[w.ti],mm=(1+C.lv_mus_dmg*n)*(1+f.dmg/100),mk=FK(C.musou_tick),mf=mb*mm+flat*mk,mbf=mb*mm*1.05+flat*mk,hn=Math.round(musDur()/fast(C.musou_tick,f.delay));
-   statRow(st,'Skill per hit',n1(mf),'→ '+n1(mbf)+' with attack buff');
-   statRow(st,'Skill total ('+hn+' hits per enemy)',n1(mf*hn),'→ '+n1(mbf*hn)+' with attack buff');
-   st.append(el('div',{className:'note',textContent:'Includes tier, level, Crimson orb and Damage points'+(flat?' (Damage points count per second: fast attacks get less per hit)':'')+'. Ant Queen takes '+(100-(C.boss_musou_res??15))+'% of skill damage before points.'}))}
-  sec('Skill with '+wName(w));
-  statRow(st,'Damage per hit',n1(base),mul>1?'→ '+n1(base*mul)+' (level'+(f.dmg?' + orb':'')+')':'');
-  statRow(st,'Hits per second',n1(1/tick));statRow(st,'Duration',n1(musDur())+' s');statRow(st,'Range',n1(C.musou_radius)+' m');
-  st.append(el('div',{className:'note',textContent:'Base skill damage '+n1(C.musou_dmg)+' × tier multiplier '+WT[w.ti]+' '+C.tier_mul[w.ti]+'. Each orb on the weapon adds skill duration '+n1(C.musou_orb_t)+' s × (orb level + 1).'}))}
+    statRow(st,'Normal hit (combo 1–4)',hits.map(x=>n1(fin(x))).join(' / '))}
+   else{const bow=w.ci==4,d=bow?C.bow_dmg[w.ti]:C.gun_dmg[w.ti],k=FK(bow?C.bow_cd[w.ti]:1/C.gun_rate),vr=bow?C.bow_dmg_var:C.gun_dmg_var,lo=d*(1+vr[0]/100),hi=d*(1+vr[1]/100);statRow(st,'Normal hit',n1(fin(lo,k))+'–'+n1(fin(hi,k)))}
+   const mb=C.musou_dmg*C.tier_mul[w.ti],mm=(1+C.lv_mus_dmg*n)*(1+f.dmg/100),mk=FK(C.musou_tick),mf=mb*mm+flat*mk,hn=Math.round(musDur()/fast(C.musou_tick,f.delay));
+   sec('Skill with '+wName(w));
+   statRow(st,'Skill per hit',n1(mf));
+   statRow(st,'Skill total',n1(mf*hn));statRow(st,'Duration',n1(musDur())+' s');statRow(st,'Range',n1(C.musou_radius)+' m')}}
  c.append(st,el('button',{className:'go',textContent:'Close',style:'margin-top:14px',on:{click:()=>{openChar.p={};$('bag').hidden=true;renderAcct()}}}))}
 function openUpg(){UPG=true;try{localStorage.rkUpg='1'}catch(_){}return openBag()}
 async function refreshMe(){const j=await api('/api/me');ME=j.ok?j:null;if(ME&&ME.dash_cd)DASH_CD=ME.dash_cd;if(ME)await loadInv();renderAcct()}
