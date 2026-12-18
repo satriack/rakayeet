@@ -51,6 +51,8 @@ pub struct WeaponLoad {
     pub ti: u8,
     /// (jenis, level) orb yang terpasang.
     pub orbs: Vec<(u8, u8)>,
+    /// Defense dasar senjata (hasil undian).
+    pub def: f32,
 }
 
 /// Efek gabungan orb pada satu senjata (persen kecuali `ms`).
@@ -63,6 +65,8 @@ pub struct OrbFx {
     pub def: f32,
     pub kb: f32,
     pub slow: f32,
+    /// Tambahan durasi slow (detik) dari orb Indigo.
+    pub slow_t: f32,
 }
 
 pub fn fx(t: &Tuning, ci: u8, orbs: &[(u8, u8)]) -> OrbFx {
@@ -79,7 +83,10 @@ pub fn fx(t: &Tuning, ci: u8, orbs: &[(u8, u8)]) -> OrbFx {
             SOLARIS => f.spd += t.orb_solaris[l],
             VERDANT => f.def += t.orb_verdant[l],
             AZURE => f.kb += t.orb_azure[l],
-            INDIGO => f.slow += t.orb_indigo[l],
+            INDIGO => {
+                f.slow += t.orb_indigo[l];
+                f.slow_t += t.orb_indigo_t[l];
+            }
             _ => {}
         }
     }
@@ -159,10 +166,11 @@ struct Item {
     lvl: u8,
     on_item: Option<i64>,
     slot: Option<i16>,
+    def: Option<f32>,
 }
 
 async fn items(db: &PgPool, uid: i64) -> Result<Vec<Item>, sqlx::Error> {
-    let rows = sqlx::query("SELECT id, kind, sub, lvl, on_item, slot FROM items WHERE user_id=$1 ORDER BY kind, sub, lvl DESC, id")
+    let rows = sqlx::query("SELECT id, kind, sub, lvl, on_item, slot, def FROM items WHERE user_id=$1 ORDER BY kind, sub, lvl DESC, id")
         .bind(uid)
         .fetch_all(db)
         .await?;
@@ -175,6 +183,7 @@ async fn items(db: &PgPool, uid: i64) -> Result<Vec<Item>, sqlx::Error> {
             lvl: r.get::<i16, _>(3) as u8,
             on_item: r.get(4),
             slot: r.get(5),
+            def: r.get(6),
         })
         .collect())
 }
@@ -182,11 +191,12 @@ async fn items(db: &PgPool, uid: i64) -> Result<Vec<Item>, sqlx::Error> {
 /// Akun yang sudah ambil paket awal tapi tidak punya senjata (jaga-jaga) diberi tombak Plastik.
 async fn ensure_starter(db: &PgPool, uid: i64) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "INSERT INTO items (user_id, kind, sub, lvl) SELECT $1, 0, 0, 0
+        "INSERT INTO items (user_id, kind, sub, lvl, def) SELECT $1, 0, 0, 0, $2
          WHERE (SELECT starter_done FROM users WHERE id=$1)
            AND NOT EXISTS (SELECT 1 FROM items WHERE user_id=$1 AND kind=0)",
     )
     .bind(uid)
+    .bind(roll_def(0, 0))
     .execute(db)
     .await?;
     Ok(())
@@ -211,9 +221,10 @@ pub async fn claim_starter(db: &PgPool, uid: i64, ci: u8, orb: u8) -> Result<Opt
     if r.rows_affected() != 1 {
         return Ok(Some("starter_done"));
     }
-    let wid: i64 = sqlx::query_scalar("INSERT INTO items (user_id, kind, sub, lvl) VALUES ($1, 0, $2, 0) RETURNING id")
+    let wid: i64 = sqlx::query_scalar("INSERT INTO items (user_id, kind, sub, lvl, def) VALUES ($1, 0, $2, 0, $3) RETURNING id")
         .bind(uid)
         .bind(ci as i16)
+        .bind(roll_def(ci, 0))
         .fetch_one(&mut *tx)
         .await?;
     sqlx::query("INSERT INTO items (user_id, kind, sub, lvl, on_item, slot) VALUES ($1, 1, $2, 0, $3, 0)")
@@ -226,13 +237,26 @@ pub async fn claim_starter(db: &PgPool, uid: i64, ci: u8, orb: u8) -> Result<Opt
     Ok(None)
 }
 
+/// Undi defense dasar senjata baru (bilangan bulat dalam rentang tier di Tuning).
+fn roll_def(ci: u8, ti: u8) -> f32 {
+    crate::tuning::get().roll_def(ci, ti, rand::thread_rng().gen::<f32>())
+}
+
+/// Defense senjata; data lama tanpa nilai memakai nilai tengah rentang.
+fn weapon_def(w: &Item) -> f32 {
+    w.def.unwrap_or_else(|| {
+        let [lo, hi] = crate::tuning::get().def_range(w.sub, w.lvl);
+        ((lo + hi) / 2.0).floor()
+    })
+}
+
 fn weapons_of(all: &[Item]) -> Vec<WeaponLoad> {
     all.iter()
         .filter(|i| i.kind == KIND_WEAPON)
         .map(|w| {
             let mut on: Vec<&Item> = all.iter().filter(|o| o.kind == KIND_ORB && o.on_item == Some(w.id)).collect();
             on.sort_by_key(|o| o.slot);
-            WeaponLoad { id: w.id, ci: w.sub, ti: w.lvl, orbs: on.iter().map(|o| (o.sub, o.lvl)).collect() }
+            WeaponLoad { id: w.id, ci: w.sub, ti: w.lvl, orbs: on.iter().map(|o| (o.sub, o.lvl)).collect(), def: weapon_def(w) }
         })
         .collect()
 }
@@ -249,7 +273,7 @@ pub async fn loadout(db: &PgPool, uid: i64) -> Result<(Vec<WeaponLoad>, [u32; 2]
 /// Simpan barang; ditolak (false) kalau bagian tas untuk jenis itu sudah penuh.
 pub async fn add_item(db: &PgPool, uid: i64, kind: i16, sub: u8, lvl: u8, max: u32) -> Result<bool, sqlx::Error> {
     let r = sqlx::query(
-        "INSERT INTO items (user_id, kind, sub, lvl) SELECT $1, $2, $3, $4
+        "INSERT INTO items (user_id, kind, sub, lvl, def) SELECT $1, $2, $3, $4, $6
          WHERE (SELECT count(*) FROM items WHERE user_id=$1 AND kind=$2) < $5",
     )
     .bind(uid)
@@ -257,6 +281,7 @@ pub async fn add_item(db: &PgPool, uid: i64, kind: i16, sub: u8, lvl: u8, max: u
     .bind(sub as i16)
     .bind(lvl as i16)
     .bind(max as i64)
+    .bind((kind == KIND_WEAPON).then(|| roll_def(sub, lvl)))
     .execute(db)
     .await?;
     Ok(r.rows_affected() == 1)
@@ -271,6 +296,7 @@ pub fn router(state: ApiState) -> Router {
         .route("/api/inv/unequip", post(unequip))
         .route("/api/inv/upgrade", post(upgrade))
         .route("/api/inv/discard", post(discard))
+        .route("/api/inv/discard-many", post(discard_many))
         .route("/api/inv/combine", post(combine))
         .route("/api/inv/starter", post(starter))
         .layer(middleware::from_fn_with_state(state.clone(), origin_guard))
@@ -331,7 +357,7 @@ async fn view_json(db: &PgPool, uid: i64) -> Result<serde_json::Value, sqlx::Err
             on.sort_by_key(|o| o.slot);
             let pairs: Vec<(u8, u8)> = on.iter().map(|o| (o.sub, o.lvl)).collect();
             json!({
-                "id": w.id, "ci": w.sub, "ti": w.lvl,
+                "id": w.id, "ci": w.sub, "ti": w.lvl, "def": weapon_def(w), "def_rng": t.def_range(w.sub, w.lvl),
                 "orbs": on.iter().map(|o| json!({ "id": o.id, "t": o.sub, "lv": o.lvl, "slot": o.slot })).collect::<Vec<_>>(),
                 "fx": fx(&t, w.sub, &pairs),
             })
@@ -353,7 +379,7 @@ async fn view_json(db: &PgPool, uid: i64) -> Result<serde_json::Value, sqlx::Err
                 "weapon_dmg": t.weapon_dmg, "tier_mul": t.tier_mul, "melee_range": t.melee_range, "melee_kb_m": t.melee_kb_m,
                 "bow_dmg": t.bow_dmg, "gun_dmg_var": t.gun_dmg_var, "bow_dmg_var": t.bow_dmg_var, "bow_range": t.bow_range, "gun_dmg": t.gun_dmg, "gun_range": t.gun_range, "gun_spread": t.gun_spread,
                 "orb_max_lvl": t.orb_max_lvl, "wcomb_cost": t.wcomb_cost, "wcomb_ok": t.wcomb_ok, "wcomb_both_pct": t.wcomb_both_pct,
-                "flat_ref": t.flat_ref_s, "musou_dmg": t.musou_dmg, "boss_musou_res": t.boss_musou_res, "musou_t": t.musou_t, "musou_tick": t.musou_tick, "musou_orb_t": t.musou_orb_t, "musou_radius": t.musou_radius,
+                "flat_ref": t.flat_ref_s, "def_cap": t.def_cap, "buff_def_pct": t.buff_def_pct, "st_def": t.st_def, "musou_dmg": t.musou_dmg, "boss_musou_res": t.taman.boss_musou_res, "orb_indigo_t": t.orb_indigo_t, "musou_t": t.musou_t, "musou_tick": t.musou_tick, "musou_orb_t": t.musou_orb_t, "musou_radius": t.musou_radius,
                 "lv_hp": t.lv_hp, "lv_dmg": t.lv_dmg, "lv_mus_dmg": t.lv_mus_dmg, "lv_dash_dmg": t.lv_dash_dmg, "lv_dash_stun": t.lv_dash_stun, "lv_spd": t.lv_spd,
                 "dash_cd": t.dash_cd, "lv_dash_cd": t.lv_dash_cd, "dash_dmg": t.dash_dmg, "dash_stun": t.dash_stun, "hero_max_hp": t.hero_max_hp,
                 "slow_pct": t.ranged_slow_pct, "slow_t": t.ranged_slow_t,
@@ -462,6 +488,55 @@ async fn starter(State(st): State<ApiState>, h: HeaderMap, Json(b): Json<Starter
     match claim_starter(&db, u.id, b.ci, b.orb).await {
         Ok(None) => view(&db, u.id).await.unwrap_or_else(server_err),
         Ok(Some(code)) => err(if code == "starter_done" { StatusCode::CONFLICT } else { StatusCode::BAD_REQUEST }, code),
+        Err(e) => server_err(e),
+    }
+}
+
+#[derive(Deserialize)]
+struct Many {
+    ids: Vec<i64>,
+}
+
+/// Buang banyak barang sekaligus (satu transaksi). Minimal 1 senjata harus tersisa;
+/// orb yang terpasang di senjata yang dibuang kembali ke tas.
+async fn discard_many(State(st): State<ApiState>, h: HeaderMap, Json(b): Json<Many>) -> Response {
+    let (u, db) = match who(&st, &h, true).await {
+        Ok(x) => x,
+        Err(r) => return r,
+    };
+    let mut ids = b.ids;
+    ids.sort_unstable();
+    ids.dedup();
+    if ids.is_empty() || ids.len() > 300 {
+        return err(StatusCode::BAD_REQUEST, "bad_request");
+    }
+    let run = async {
+        let mut tx = db.begin().await?;
+        sqlx::query("SELECT 1 FROM users WHERE id=$1 FOR UPDATE").bind(u.id).execute(&mut *tx).await?;
+        let mine: i64 = sqlx::query_scalar("SELECT count(*) FROM items WHERE user_id=$1 AND id = ANY($2)")
+            .bind(u.id)
+            .bind(&ids)
+            .fetch_one(&mut *tx)
+            .await?;
+        if mine != ids.len() as i64 {
+            return Ok(Some("not_found"));
+        }
+        let left: i64 = sqlx::query_scalar("SELECT count(*) FROM items WHERE user_id=$1 AND kind=0 AND NOT (id = ANY($2))")
+            .bind(u.id)
+            .bind(&ids)
+            .fetch_one(&mut *tx)
+            .await?;
+        if left < 1 {
+            return Ok(Some("last_weapon"));
+        }
+        sqlx::query("UPDATE items SET on_item=NULL, slot=NULL WHERE on_item = ANY($1) AND NOT (id = ANY($1))").bind(&ids).execute(&mut *tx).await?;
+        sqlx::query("DELETE FROM items WHERE user_id=$1 AND id = ANY($2)").bind(u.id).bind(&ids).execute(&mut *tx).await?;
+        tx.commit().await?;
+        Ok::<_, sqlx::Error>(None)
+    };
+    match run.await {
+        Ok(None) => view(&db, u.id).await.unwrap_or_else(server_err),
+        Ok(Some(code)) => err(StatusCode::BAD_REQUEST, code),
         Err(e) => server_err(e),
     }
 }
@@ -638,7 +713,8 @@ async fn combine(State(st): State<ApiState>, h: HeaderMap, Json(b): Json<Upgrade
             _ => (None, vec![b.b]),
         };
         if let Some(k) = keep {
-            sqlx::query("UPDATE items SET lvl = lvl + 1 WHERE id=$1").bind(k).execute(&mut *tx).await?;
+            // naik tier: defense diundi ulang di rentang tier baru
+            sqlx::query("UPDATE items SET lvl = lvl + 1, def = $2 WHERE id=$1").bind(k).bind(roll_def(s0 as u8, l0 as u8 + 1)).execute(&mut *tx).await?;
         }
         sqlx::query("DELETE FROM items WHERE id = ANY($1)").bind(&del).execute(&mut *tx).await?;
         tx.commit().await?;

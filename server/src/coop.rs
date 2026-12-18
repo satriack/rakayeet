@@ -12,13 +12,15 @@ use tokio::sync::mpsc::{self, error::TrySendError};
 
 use crate::{
     game::sanitize_name,
-    map::{map, BoxKind, MapData, PrizeBox, NG},
+    map::{BoxKind, MapData, PrizeBox, NG},
     protocol::{self, angle_to_u16, pos_to_i16},
     inventory::{self, OrbFx, WeaponLoad},
     tuning::Tuning,
 };
 
 const HERO_RAD: f32 = 0.6;
+use crate::tuning::Stage;
+
 fn tun() -> std::sync::Arc<Tuning> {
     crate::tuning::get()
 }
@@ -44,6 +46,8 @@ pub enum Reward {
     Exp(Award),
     /// (akun, jenis barang, sub, level)
     Item(i64, i16, u8, u8),
+    /// Akun membuka map berikutnya (id stage) karena ratu map ini kalah.
+    Unlock(i64, u8),
 }
 
 pub fn exp_to_next(lv: u8) -> u64 {
@@ -216,12 +220,13 @@ struct Stats {
     ag: f32,
 }
 
-fn stats(k: Kind) -> Stats {
+fn stats(k: Kind, stage: Stage) -> Stats {
     let t = tun();
+    let st = t.stage(stage);
     let (e, rad) = match k {
-        Kind::Sol => (t.sol, 0.6),
-        Kind::Cap => (t.cap, 0.95),
-        Kind::Boss => (t.boss, 1.7),
+        Kind::Sol => (st.sol, 0.6),
+        Kind::Cap => (st.cap, 0.95),
+        Kind::Boss => (st.boss, 1.7),
     };
     Stats { hp: e.hp, dmg: e.dmg, spd: e.spd, rad, rng: e.rng, ag: e.aggro }
 }
@@ -344,6 +349,8 @@ struct Hero {
     flat_k: f32,
     /// Poin status akun.
     stats: crate::stats::Stats,
+    /// Defense dasar senjata yang dipakai (% potongan damage sebelum orb & poin).
+    def_base: f32,
 }
 
 impl Hero {
@@ -380,6 +387,11 @@ impl Hero {
     }
 
     /// Jeda serangan: dipotong orb (ms) lalu poin kecepatan serang (%), tidak di bawah batas minimal.
+    /// Defense total (= % potongan damage, sebelum batas): senjata × (1 + % Verdant + poin × st_def %).
+    fn def_total(&self, t: &Tuning) -> f32 {
+        self.def_base * (1.0 + self.orb.def / 100.0 + self.stats.def as f32 * t.st_def / 100.0)
+    }
+
     fn delay(&self, base: f32) -> f32 {
         let t = tun();
         let a = 1.0 - self.stats.aspd as f32 * t.st_aspd / 100.0;
@@ -454,6 +466,8 @@ pub mod prize {
 
 pub struct Sim {
     map: &'static MapData,
+    /// Map yang dimainkan room ini (angka musuh & hadiah dari stage ini).
+    pub stage: Stage,
     dt: f32,
     tick: u32,
     time: f32,
@@ -494,9 +508,15 @@ fn lerp_angle(a: f32, b: f32, k: f32) -> f32 {
 
 impl Sim {
     pub fn new(tick_rate: u8, seed: u64) -> Self {
-        let map = map();
+        Self::new_stage(tick_rate, seed, Stage::Taman)
+    }
+
+    /// Room baru untuk map `stage` (angka musuh & hadiah dari stage itu).
+    pub fn new_stage(tick_rate: u8, seed: u64, stage: Stage) -> Self {
+        let map = crate::map::map_for(stage);
         let mut sim = Sim {
             map,
+            stage,
             dt: 1.0 / tick_rate as f32,
             tick: 0,
             time: 0.0,
@@ -586,8 +606,8 @@ impl Sim {
     fn populate(&mut self) {
         for b in 0..self.map.bases.len() {
             let (bx, bz) = (self.map.bases[b].x, self.map.bases[b].z);
-            self.base_init[b] = tun().sol_per_base;
-            for _ in 0..tun().sol_per_base {
+            self.base_init[b] = tun().stage(self.stage).sol_per_base;
+            for _ in 0..tun().stage(self.stage).sol_per_base {
                 let (x, z) = (
                     bx + (self.rand() - 0.5) * 34.0,
                     bz + (self.rand() - 0.5) * 34.0,
@@ -597,8 +617,9 @@ impl Sim {
             let cap = self.spawn(Kind::Cap, bx, bz - 2.0, (bx, bz));
             self.enemy_mut(cap).base = Some(b);
         }
-        for _ in 0..tun().sol_center {
-            let (x, z) = ((self.rand() - 0.5) * 24.0, 34.0 - self.rand() * 50.0);
+        for _ in 0..tun().stage(self.stage).sol_center {
+            let c = self.map.center;
+            let (x, z) = (c.x + (self.rand() - 0.5) * c.w, c.z - self.rand() * c.h);
             self.spawn(Kind::Sol, x, z, (x, z));
         }
     }
@@ -621,7 +642,7 @@ impl Sim {
     fn spawn(&mut self, kind: Kind, x: f32, z: f32, home: (f32, f32)) -> u16 {
         self.next_enemy = self.next_enemy.wrapping_add(1).max(1);
         let id = self.next_enemy;
-        let s = stats(kind);
+        let s = stats(kind, self.stage);
         let (yaw, cd) = (self.rand() * 6.0, self.rand() * 2.0);
         self.enemies.push(Enemy {
             id,
@@ -696,8 +717,8 @@ impl Sim {
                 id,
                 name,
                 out,
-                x: (slot - 1.5) * 2.0,
-                z: 64.0,
+                x: self.map.spawn.x + (slot - 1.5) * 2.0,
+                z: self.map.spawn.z,
                 fx: 0.0,
                 fz: -1.0,
                 hp: tun().hero_max_hp,
@@ -746,6 +767,7 @@ impl Sim {
                 orb_lv: 0.0,
                 flat_k: 1.0,
                 stats: Default::default(),
+                def_base: { let [lo, hi] = tun().def_range(0, 0); ((lo + hi) / 2.0).floor() },
             },
         );
     }
@@ -830,6 +852,10 @@ impl Sim {
             }
             if self.boss_dead {
                 self.drop_weapons();
+                if let Some(next) = Stage::from_id(self.stage.id() + 1) {
+                    let accs: Vec<i64> = self.heroes.values().filter_map(|h| h.account).collect();
+                    self.drops.extend(accs.into_iter().map(|a| Reward::Unlock(a, next.id())));
+                }
             }
         }
         let mut out: Vec<Reward> = self
@@ -903,6 +929,7 @@ impl Sim {
         }
         h.ci = w.ci.min(5);
         h.ti = w.ti.min(5);
+        h.def_base = w.def;
         h.orb = inventory::fx(&tun(), w.ci, &w.orbs);
         h.orb_lv = w.orbs.iter().map(|&(_, lv)| lv as f32 + 1.0).sum();
     }
@@ -943,6 +970,8 @@ impl Sim {
             h.ci = ci;
             h.ti = ti;
             h.combo = -1;
+            let [lo, hi] = tun().def_range(ci, ti);
+            h.def_base = ((lo + hi) / 2.0).floor();
         }
     }
 
@@ -975,7 +1004,7 @@ impl Sim {
         self.separate();
         self.step_enemies(dt);
         for e in self.enemies.iter_mut().filter(|e| !e.dead) {
-            let r = stats(e.kind).rad;
+            let r = stats(e.kind, self.stage).rad;
             self.map.solid(&mut e.x, &mut e.z, r);
             box_solid(&self.boxes, &self.prizes, &mut e.x, &mut e.z, r);
         }
@@ -1069,7 +1098,7 @@ impl Sim {
                 }
                 let (dx, dz) = (e.x - h.x, e.z - h.z);
                 let d = nz(dx.hypot(dz));
-                if d < HERO_RAD + stats(e.kind).rad + 0.5 {
+                if d < HERO_RAD + stats(e.kind, self.stage).rad + 0.5 {
                     h.dash_hit.insert(e.id);
                     let sm = h.dash_stun_mul();
                     let dmg = tun().dash_dmg * h.dash_mul();
@@ -1139,12 +1168,12 @@ impl Sim {
                     if d < tun().musou_radius {
                         // Damage jurus milik karakter; ratu mengurangi sendiri (kebal jurus %).
                         let tier = tun().tier_mul[(h.ti as usize).min(5)];
-                        let res = if e.kind == Kind::Boss { 1.0 - tun().boss_musou_res / 100.0 } else { 1.0 };
+                        let res = if e.kind == Kind::Boss { 1.0 - tun().stage(self.stage).boss_musou_res / 100.0 } else { 1.0 };
                         let dmg = tun().musou_dmg * tier * h.mus_mul() * res;
                         self.hurt(i, h, dmg, dx / d, dz / d, 9.0 * (1.0 + h.orb.kb / 100.0), 6.0, false);
                         if h.orb.slow > 0.0 {
                             let e = &mut self.enemies[i];
-                            e.slow_t = tun().ranged_slow_t;
+                            e.slow_t = tun().ranged_slow_t + h.orb.slow_t;
                             e.slow_pct = h.orb.slow.min(100.0);
                         }
                     }
@@ -1182,7 +1211,7 @@ impl Sim {
         let (hx, hz) = (h.x, h.z);
         for i in 0..self.enemies.len() {
             let e = &self.enemies[i];
-            if e.dead || !inside(e.x, e.z, stats(e.kind).rad) || self.map.wall_between(hx, hz, e.x, e.z) {
+            if e.dead || !inside(e.x, e.z, stats(e.kind, self.stage).rad) || self.map.wall_between(hx, hz, e.x, e.z) {
                 continue;
             }
             let (dx, dz) = (e.x - cx, e.z - cz);
@@ -1263,7 +1292,7 @@ impl Sim {
         let dmg = dmg * h.dmg_mul();
         for i in 0..self.enemies.len() {
             let e = &self.enemies[i];
-            if !e.dead && in_area(e.x, e.z, stats(e.kind).rad) && !self.map.wall_between(px, pz, e.x, e.z) {
+            if !e.dead && in_area(e.x, e.z, stats(e.kind, self.stage).rad) && !self.map.wall_between(px, pz, e.x, e.z) {
                 self.hurt(i, h, dmg, fx, fz, kb, 0.0, true);
             }
         }
@@ -1294,14 +1323,17 @@ impl Sim {
         }
         // Hanya damage yang benar-benar masuk (tanpa sisa melebihi HP) yang mengisi musou.
         // Poin Damage: tambahan flat tiap serangan.
-        let dmg = dmg + by.stats.dmg as f32 * tun().st_dmg * by.flat_k;
+        // Resisten damage stage (mis. kecoa −3%) berlaku untuk semua damage, termasuk poin Damage.
+        let dmg = (dmg + by.stats.dmg as f32 * tun().st_dmg * by.flat_k) * (1.0 - tun().stage(self.stage).dmg_res / 100.0);
         let applied = dmg.min(e.hp.max(0.0));
         e.hp -= dmg;
         e.hit_t = 0.12;
         // Ratu sama dengan kapten: terpental 60%.
-        let res = if e.kind == Kind::Sol { 1.0 } else { 0.6 };
+        let sg = tun();
+        let sg = sg.stage(self.stage);
+        let res = 1.0 - if e.kind == Kind::Sol { sg.kb_res_sol } else { sg.kb_res_big } / 100.0;
         if ranged {
-            e.slow_t = tun().ranged_slow_t;
+            e.slow_t = tun().ranged_slow_t + by.orb.slow_t;
             e.slow_pct = (tun().ranged_slow_pct + by.orb.slow).min(100.0);
         } else {
             e.vx = nx * kb * res * 0.5;
@@ -1328,16 +1360,16 @@ impl Sim {
         let (kind, base, id) = (e.kind, e.base, e.id);
         self.ko += 1;
         by.kills += 1;
-        by.exp_gain += match kind {
-            Kind::Sol => tun().exp_sol,
-            Kind::Cap => tun().exp_cap,
-            Kind::Boss => tun().exp_boss,
+        let t = tun();
+        let sg = t.stage(self.stage);
+        let (ev, cv) = match kind {
+            Kind::Sol => (sg.exp_sol, sg.coin_sol),
+            Kind::Cap => (sg.exp_cap, sg.coin_cap),
+            Kind::Boss => (sg.exp_boss, sg.coin_boss),
         };
-        let c = match kind {
-            Kind::Sol => tun().coin_sol,
-            Kind::Cap => tun().coin_cap,
-            Kind::Boss => tun().coin_boss,
-        };
+        // angka berkoma (dari admin) dibulatkan ke atas tiap kill
+        by.exp_gain += ev.max(0.0).ceil() as u32;
+        let c = cv.max(0.0).ceil() as u32;
         by.coin_gain += c;
         by.coin_round += c;
         if c > 0 {
@@ -1374,7 +1406,7 @@ impl Sim {
         let id = self.spawn(Kind::Boss, bx, bz + 4.0, (bx, bz));
         self.boss_id = Some(id);
         self.boss_spawn_t = 10.0;
-        for _ in 0..tun().boss_escort {
+        for _ in 0..tun().stage(self.stage).boss_escort {
             let (x, z) = (
                 bx + (self.rand() - 0.5) * 32.0,
                 bz + (self.rand() - 0.5) * 26.0,
@@ -1527,11 +1559,11 @@ impl Sim {
             self.boss_spawn_t -= dt;
             if self.boss_spawn_t <= 0.0 {
                 self.boss_spawn_t = 10.0;
-                spots.push((tun().boss_escort as usize, self.map.boss.x, self.map.boss.z));
+                spots.push((tun().stage(self.stage).boss_escort as usize, self.map.boss.x, self.map.boss.z));
             }
         }
         for (init, bx, bz) in spots {
-            let n = ((init as f32 * 0.2).round() as usize).min((tun().max_alive as usize).saturating_sub(alive));
+            let n = ((init as f32 * 0.2).round() as usize).min((tun().stage(self.stage).max_alive as usize).saturating_sub(alive));
             for _ in 0..n {
                 let (x, z) = (
                     bx + (self.rand() - 0.5) * 10.0,
@@ -1562,7 +1594,7 @@ impl Sim {
                         self.enemies[q].z - self.enemies[p].z,
                     );
                     let d = nz(dx.hypot(dz));
-                    let m = stats(self.enemies[p].kind).rad + stats(self.enemies[q].kind).rad;
+                    let m = stats(self.enemies[p].kind, self.stage).rad + stats(self.enemies[q].kind, self.stage).rad;
                     if d < m {
                         let f = (m - d) / d * 0.5;
                         self.enemies[p].x -= dx * f;
@@ -1591,7 +1623,7 @@ impl Sim {
             let r1 = self.rand();
             let r2 = self.rand();
             let e = &mut self.enemies[i];
-            let s = stats(e.kind);
+            let s = stats(e.kind, self.stage);
             e.x += e.vx * dt;
             e.z += e.vz * dt;
             let fr = (-6.0 * dt).exp();
@@ -1709,7 +1741,7 @@ impl Sim {
                 } else if e.chase {
                     // Pulang hanya kalau pemain kabur, atau sudah terlalu jauh dari markas
                     // DAN tidak ada pemain di jangkauan pandang.
-                    if d > tun().cap_giveup || (hd > tun().cap_leash && !threat) {
+                    if d > tun().stage(self.stage).cap_giveup || (hd > tun().stage(self.stage).cap_leash && !threat) {
                         e.chase = false;
                         e.ret = true;
                     }
@@ -1774,10 +1806,12 @@ impl Sim {
         if h.dash_t > 0.0 || h.immune_t > 0.0 || h.mus_t > 0.0 || h.dead {
             return;
         }
-        let def: f32 = if h.def_t > 0.0 { 0.1 } else { 0.0 } + h.orb.def / 100.0;
-        // Poin Defense mengurangi flat, tapi minimal `min_dmg_taken` tetap masuk.
-        let d = dmg * (1.0 - def.min(0.9));
-        h.hp -= (d - h.stats.def as f32 * tun().st_def).max(tun().min_dmg_taken.min(d));
+        // Buff pertahanan memotong damage langsung; lalu defense = defense senjata × (1 + % Verdant + % poin)
+        // dipakai langsung sebagai % potongan (dibatasi def_cap). Minimal `min_dmg_taken` tetap masuk.
+        let t = tun();
+        let d = dmg * (1.0 - if h.def_t > 0.0 { t.buff_def_pct / 100.0 } else { 0.0 });
+        let red = h.def_total(&t).min(t.def_cap) / 100.0;
+        h.hp -= (d * (1.0 - red)).max(t.min_dmg_taken.min(dmg));
         let rate = if by == Kind::Sol { tun().musou_hurt_sol } else { tun().musou_hurt_big };
         h.musou = (h.musou + dmg * rate / 100.0).min(100.0);
         if h.hp <= 0.0 {
@@ -1875,10 +1909,11 @@ impl Sim {
     /// langsung terkirim. Mengembalikan jumlah pesan yang dibuang (antrean penuh).
     pub fn send_snapshots(&mut self) -> usize {
         let prefix = self.world_prefix().freeze();
+        let stage = self.stage;
         let encoded: Vec<(u16, f32, f32, [u8; ENEMY_BYTES])> = self
             .enemies
             .iter()
-            .map(|e| (e.id, e.x, e.z, encode_enemy(e)))
+            .map(|e| (e.id, e.x, e.z, encode_enemy(e, stage)))
             .collect();
         let tick = self.tick;
         let mut dropped = 0;
@@ -1952,7 +1987,7 @@ fn kind_code(k: Kind) -> u8 {
 }
 
 /// Satu musuh di WORLD (11 byte, lihat README).
-fn encode_enemy(e: &Enemy) -> [u8; ENEMY_BYTES] {
+fn encode_enemy(e: &Enemy, stage: Stage) -> [u8; ENEMY_BYTES] {
     let mut f = 0u8;
     if e.mv {
         f |= 1;
@@ -1985,7 +2020,7 @@ fn encode_enemy(e: &Enemy) -> [u8; ENEMY_BYTES] {
         z[0],
         z[1],
         (angle_to_u16(e.yaw) >> 8) as u8,
-        ((e.hp.max(0.0) / stats(e.kind).hp) * 255.0).round() as u8,
+        ((e.hp.max(0.0) / stats(e.kind, stage).hp) * 255.0).round() as u8,
         f,
         (e.y * 20.0).clamp(0.0, 255.0) as u8,
     ]
@@ -2208,7 +2243,7 @@ mod tests {
     fn world_starts_like_single_player() {
         let (s, _) = sim_with(1);
         let count = |k| s.enemies.iter().filter(|e| e.kind == k).count();
-        assert_eq!(count(Kind::Sol), 3 * Tuning::default().sol_per_base as usize + Tuning::default().sol_center as usize);
+        assert_eq!(count(Kind::Sol), 3 * Tuning::default().taman.sol_per_base as usize + Tuning::default().taman.sol_center as usize);
         assert_eq!(count(Kind::Cap), 3);
         assert_eq!(count(Kind::Boss), 0);
     }
@@ -2548,8 +2583,9 @@ mod tests {
         assert!((s.heroes[&1].mus_mul() - 1.04).abs() < 1e-5);
         assert!((s.heroes[&1].dash_mul() - 1.04).abs() < 1e-5);
         assert!((s.heroes[&1].dash_stun_mul() - 1.2).abs() < 1e-5);
+        s.heroes.get_mut(&1).unwrap().def_base = 0.0;
         s.hurt_hero(1, 100.0, Kind::Sol);
-        assert!((s.heroes[&1].hp - 940.0).abs() < 1e-3, "damage tidak dikurangi");
+        assert!((s.heroes[&1].hp - 940.0).abs() < 1e-3, "level tidak mengurangi damage");
     }
 
     #[test]
@@ -2586,8 +2622,8 @@ mod tests {
         s.set_loadout(
             1,
             vec![
-                WeaponLoad { id: 10, ci: 1, ti: 0, orbs: vec![(VIOLET_MELEE, 7), (SOLARIS, 7)] },
-                WeaponLoad { id: 11, ci: 4, ti: 1, orbs: vec![(INDIGO, 7)] },
+                WeaponLoad { id: 10, ci: 1, ti: 0, orbs: vec![(VIOLET_MELEE, 7), (SOLARIS, 7)], def: 5.0 },
+                WeaponLoad { id: 11, ci: 4, ti: 1, orbs: vec![(INDIGO, 7)], def: 4.0 },
             ],
             [2, 3],
         );
@@ -2699,7 +2735,7 @@ mod tests {
 
     #[test]
     fn flow_field_recompute_is_fresh() {
-        let m = map();
+        let m = crate::map::map();
         let mut d = Vec::new();
         let a = MapData::nav_index(0.0, 64.0).unwrap(); // titik awal pemain (pasti bebas)
         let b = MapData::nav_index(0.5, 50.0).unwrap();
@@ -2731,6 +2767,69 @@ mod tests {
     }
 
     #[test]
+    fn stage_perumahan_resists_and_indigo_extends_slow() {
+        let (mut s, _) = sim_with(1);
+        s.stage = Stage::Perumahan;
+        s.enemies.clear();
+        s.spawn(Kind::Sol, 0.0, 0.0, (0.0, 0.0));
+        assert!((s.enemies[0].hp - tun().perumahan.sol.hp).abs() < 1e-3, "HP kecoa dari stage Perumahan");
+        s.enemies[0].hp = 1000.0;
+        let mut by = s.heroes.remove(&1).unwrap();
+        s.hurt(0, &mut by, 100.0, 1.0, 0.0, 10.0, 0.0, false);
+        assert!((1000.0 - s.enemies[0].hp - 97.0).abs() < 1e-3, "damage diterima −3%");
+        let vx_kecoa = s.enemies[0].vx;
+        // Indigo +7: slow 0,3 + 0,08 dtk
+        by.orb = inventory::fx(&tun(), 4, &[(inventory::INDIGO, 7)]);
+        s.hurt(0, &mut by, 1.0, 1.0, 0.0, 0.0, 0.0, true);
+        assert!((s.enemies[0].slow_t - (tun().ranged_slow_t + 0.08)).abs() < 1e-5);
+        s.heroes.insert(1, by);
+        // knockback kecoa kecil = 97% dari semut kecil
+        let (mut t, _) = sim_with(1);
+        t.enemies.clear();
+        t.spawn(Kind::Sol, 0.0, 0.0, (0.0, 0.0));
+        t.enemies[0].hp = 1000.0;
+        let mut by = t.heroes.remove(&1).unwrap();
+        t.hurt(0, &mut by, 100.0, 1.0, 0.0, 10.0, 0.0, false);
+        assert!((vx_kecoa / t.enemies[0].vx - 0.97).abs() < 1e-4, "{vx_kecoa} vs {}", t.enemies[0].vx);
+    }
+
+    #[test]
+    fn beating_the_queen_unlocks_the_next_stage() {
+        let (mut s, _) = sim_with(1);
+        s.set_account(1, 7, 0);
+        s.boss_dead = true;
+        s.force_end_for_test();
+        assert!(s.take_exp(None).contains(&Reward::Unlock(7, Stage::Perumahan.id())));
+        // kalah: tidak membuka apa pun
+        let (mut s, _) = sim_with(1);
+        s.set_account(1, 7, 0);
+        s.force_end_for_test();
+        assert!(!s.take_exp(None).iter().any(|r| matches!(r, Reward::Unlock(..))));
+    }
+
+    #[test]
+    fn decimal_rewards_round_up_per_kill() {
+        let mut t = Tuning::default();
+        t.perumahan.coin_sol = 10.2;
+        t.perumahan.exp_sol = 1.05;
+        crate::tuning::set(t);
+        let (mut s, _) = sim_with(1);
+        s.stage = Stage::Perumahan;
+        s.set_account(1, 7, 0);
+        s.enemies.clear();
+        let mut by = s.heroes.remove(&1).unwrap();
+        for _ in 0..3 {
+            s.spawn(Kind::Sol, 0.0, 0.0, (0.0, 0.0));
+            let i = s.enemies.len() - 1;
+            s.enemies[i].hp = 1.0;
+            s.hurt(i, &mut by, 100.0, 1.0, 0.0, 0.0, 0.0, false);
+        }
+        crate::tuning::set(Tuning::default());
+        assert_eq!((by.coin_gain, by.exp_gain), (33, 6), "10,2 → 11 coin, 1,05 → 2 EXP per kill");
+        s.heroes.insert(1, by);
+    }
+
+    #[test]
     fn bag_capacity_is_per_kind() {
         let t = Tuning::default();
         assert_eq!((t.inv_max_weapon, t.inv_max_orb), (50, 250));
@@ -2754,7 +2853,7 @@ mod tests {
         let b = Sim::new(30, 2).boxes;
         assert_eq!(a.len(), 15);
         assert!(a.iter().zip(&b).any(|(p, q)| p.x != q.x || p.z != q.z), "ronde beda → posisi beda");
-        let m = map();
+        let m = crate::map::map();
         for (p, o) in a.iter().zip(&m.boxes) {
             assert_eq!(p.kind, o.kind, "jenis & urutan sama dengan map");
             assert!(m.box_spots.iter().any(|s| s.x == p.x && s.z == p.z), "dari titik calon");
@@ -2775,7 +2874,7 @@ mod tests {
         let (mut s, _) = sim_with(1);
         s.set_account(1, 7, 0);
         // dua orb +7 → durasi +1,6 dtk
-        s.set_loadout(1, vec![WeaponLoad { id: 5, ci: 0, ti: 0, orbs: vec![(CRIMSON, 7), (AZURE, 7)] }], [1, 2]);
+        s.set_loadout(1, vec![WeaponLoad { id: 5, ci: 0, ti: 0, orbs: vec![(CRIMSON, 7), (AZURE, 7)], def: 5.0 }], [1, 2]);
         let h = &s.heroes[&1];
         assert!((h.mus_dur() - 3.6).abs() < 1e-4, "{}", h.mus_dur());
         assert!((h.mus_mul() - (1.0 + tun().orb_crimson[7] / 100.0)).abs() < 1e-4, "crimson ikut jurus");
@@ -2806,13 +2905,30 @@ mod tests {
         assert_eq!(h.max_hp(), hp0 + 300.0, "HP +100/poin");
         assert_eq!(h.hp, h.max_hp(), "HP penuh ikut naik");
         assert!((h.delay(1.0) - 0.9).abs() < 1e-5, "50 poin × 0,2% = jeda −10%");
-        // defense 4 poin = −8: semut 6 → minimal 2, kapten 30 → 22
-        let hp = s.heroes[&1].hp;
-        s.hurt_hero(1, 6.0, Kind::Sol);
-        assert!((hp - s.heroes[&1].hp - 2.0).abs() < 1e-4);
+        // defense senjata 20, 4 poin (+1%/poin) → 20,8% potongan: kapten 30 → 23,76; semut 6 → 4,752
+        s.heroes.get_mut(&1).unwrap().def_base = 20.0;
         let hp = s.heroes[&1].hp;
         s.hurt_hero(1, 30.0, Kind::Cap);
-        assert!((hp - s.heroes[&1].hp - 22.0).abs() < 1e-4);
+        assert!((hp - s.heroes[&1].hp - 23.76).abs() < 1e-3);
+        let hp = s.heroes[&1].hp;
+        s.hurt_hero(1, 6.0, Kind::Sol);
+        assert!((hp - s.heroes[&1].hp - 4.752).abs() < 1e-3);
+        // + 2× Verdant +7 (+20%) & buff pertahanan (−10% langsung): 20 × 1,24 = 24,8% → 30 × 0,9 × 0,752
+        {
+            let h = s.heroes.get_mut(&1).unwrap();
+            h.orb = inventory::fx(&tun(), 0, &[(inventory::VERDANT, 7), (inventory::VERDANT, 7)]);
+            h.def_t = 5.0;
+        }
+        let hp = s.heroes[&1].hp;
+        s.hurt_hero(1, 30.0, Kind::Cap);
+        assert!((hp - s.heroes[&1].hp - 30.0 * 0.9 * 0.752).abs() < 1e-3);
+        // batas 75%: defense 200 → kapten 30 × 0,9 × 0,25
+        s.heroes.get_mut(&1).unwrap().def_base = 200.0;
+        let hp = s.heroes[&1].hp;
+        s.hurt_hero(1, 30.0, Kind::Cap);
+        assert!((hp - s.heroes[&1].hp - 30.0 * 0.9 * 0.25).abs() < 1e-3);
+        s.heroes.get_mut(&1).unwrap().def_t = 0.0;
+        s.heroes.get_mut(&1).unwrap().orb = Default::default();
         // damage 5 poin = +10 per pukulan
         s.enemies.clear();
         s.spawn(Kind::Sol, 0.0, 0.0, (0.0, 0.0));

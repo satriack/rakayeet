@@ -182,18 +182,18 @@ pub async fn ws_handler(
             Some(t) => match acc.user_for_token(&t).await {
                 Some(u) if u.banned() => Err(err::BANNED),
                 Some(u) => {
-                    let (loadout, inv_n, stats) = match acc.pg() {
+                    let (loadout, inv_n, stats, stage_unlocked) = match acc.pg() {
                         Some(db) => {
                             let (l, n) = crate::inventory::loadout(db, u.id).await.unwrap_or_else(|e| {
                                 tracing::warn!(error = %e, "gagal memuat tas");
                                 (Vec::new(), [0, 0])
                             });
                             let s = crate::stats::load(db, u.id).await.unwrap_or_default();
-                            (l, n, s)
+                            (l, n, s, crate::accounts::stage_unlocked(db, u.id).await)
                         }
-                        None => (Vec::new(), [0, 0], Default::default()),
+                        None => (Vec::new(), [0, 0], Default::default(), 0),
                     };
-                    Ok(Some((u.username, crate::lobby::JoinAccount { id: u.id, exp: u.exp, loadout, inv_n, stats })))
+                    Ok(Some((u.username, crate::lobby::JoinAccount { id: u.id, exp: u.exp, loadout, inv_n, stats, stage_unlocked })))
                 }
                 None => Err(err::UNAUTHORIZED),
             },
@@ -221,20 +221,27 @@ async fn handle_socket(socket: WebSocket, state: AppState, login: Option<(String
     let account_id = account.as_ref().map(|a| a.id);
     let (mut sink, mut stream) = socket.split();
 
-    let (name, token, map_hash) =
+    let (name, token, map_hash, stage, code) =
         match tokio::time::timeout(JOIN_TIMEOUT, next_binary(&mut stream)).await {
             Ok(Some(buf)) => match protocol::decode_client(&buf) {
                 Ok(ClientMsg::Join {
                     name,
                     token,
                     map_hash,
-                }) => (username.unwrap_or(name), token, map_hash),
+                    stage,
+                    code,
+                }) => (username.unwrap_or(name), token, map_hash, stage, code),
                 _ => return send_error_and_close(&mut sink, err::BAD_MESSAGE).await,
             },
             Ok(None) => return,
             Err(_) => return send_error_and_close(&mut sink, err::JOIN_TIMEOUT).await,
         };
 
+    // Map harus sudah ada layout-nya dan terbuka untuk akun ini (tanpa akun: hanya Taman).
+    let unlocked = account.as_ref().map_or(0, |a| a.stage_unlocked);
+    let Some(stage) = crate::tuning::Stage::from_id(stage).filter(|s| s.playable() && s.id() <= unlocked) else {
+        return send_error_and_close(&mut sink, err::STAGE_LOCKED).await;
+    };
     let (out_tx, mut out_rx) = mpsc::channel::<Bytes>(OUT_QUEUE);
     let kick_out = out_tx.clone();
     let mut kick_rx = state.accounts.as_ref().map(|a| a.kick.subscribe());
@@ -245,6 +252,8 @@ async fn handle_socket(socket: WebSocket, state: AppState, login: Option<(String
             name,
             token,
             map_hash,
+            stage,
+            code,
             account,
             out: out_tx,
             reply: reply_tx,
@@ -262,6 +271,9 @@ async fn handle_socket(socket: WebSocket, state: AppState, login: Option<(String
         Ok(Err(JoinError::MapMismatch)) => {
             return send_error_and_close(&mut sink, err::MAP_MISMATCH).await
         }
+        Ok(Err(JoinError::RoomNotFound)) => return send_error_and_close(&mut sink, err::ROOM_NOT_FOUND).await,
+        Ok(Err(JoinError::RoomStarted)) => return send_error_and_close(&mut sink, err::ROOM_STARTED).await,
+        Ok(Err(JoinError::RoomFull)) => return send_error_and_close(&mut sink, err::ROOM_FULL).await,
         Err(_) => return,
     };
     tracing::info!(id, "pemain masuk");

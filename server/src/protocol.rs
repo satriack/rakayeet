@@ -69,6 +69,14 @@ pub mod err {
     pub const BANNED: u8 = 5;
     /// Belum login (atau sesi kedaluwarsa).
     pub const UNAUTHORIZED: u8 = 6;
+    /// Map yang dipilih belum terbuka untuk akun ini / belum tersedia.
+    pub const STAGE_LOCKED: u8 = 7;
+    /// Kode room tidak ada / sudah bubar.
+    pub const ROOM_NOT_FOUND: u8 = 8;
+    /// Room dengan kode itu sudah mulai.
+    pub const ROOM_STARTED: u8 = 9;
+    /// Room dengan kode itu penuh.
+    pub const ROOM_FULL: u8 = 10;
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -77,6 +85,10 @@ pub enum ClientMsg {
         name: String,
         token: u64,
         map_hash: Option<u32>,
+        /// Map (stage) pilihan pemain; 0 = Taman.
+        stage: u8,
+        /// Kode room dari teman (5 huruf); None = room terbuka mana saja.
+        code: Option<String>,
     },
     Input {
         dx: i8,
@@ -126,11 +138,17 @@ pub fn decode_client(buf: &[u8]) -> Result<ClientMsg, DecodeError> {
             }
             let (name, extra) = body.split_at(len);
             let name = std::str::from_utf8(name).map_err(|_| DecodeError::BadUtf8)?;
-            let (token, map_hash) = match extra.len() {
-                0 => (0, None),
-                12 => (
+            let (token, map_hash, stage, code) = match extra.len() {
+                0 => (0, None, 0, None),
+                12 | 13 | 18 => (
                     u64::from_be_bytes(extra[..8].try_into().expect("8 byte")),
-                    Some(u32::from_be_bytes(extra[8..].try_into().expect("4 byte"))),
+                    Some(u32::from_be_bytes(extra[8..12].try_into().expect("4 byte"))),
+                    extra.get(12).copied().unwrap_or(0),
+                    match extra.get(13..18) {
+                        Some(c) if c.iter().all(|b| b.is_ascii_alphanumeric()) => Some(String::from_utf8_lossy(c).to_ascii_uppercase()),
+                        Some(_) => return Err(DecodeError::BadUtf8),
+                        None => None,
+                    },
                 ),
                 _ => return Err(DecodeError::BadLength),
             };
@@ -138,6 +156,8 @@ pub fn decode_client(buf: &[u8]) -> Result<ClientMsg, DecodeError> {
                 name: name.to_owned(),
                 token,
                 map_hash,
+                stage,
+                code,
             })
         }
         c2s::INPUT => {
@@ -320,6 +340,13 @@ pub const ROOM_PLAYING: u8 = 1;
 /// `[0x88, room_id u16, state u8 (0 menunggu, 1 main), host u16, capacity u8, count u8,
 ///   count × id u16, countdown u16]` — id urut sesuai waktu masuk; countdown = sisa waktu
 ///   tunggu dalam desidetik (0,1 s) saat pesan dibuat.
+/// Seperti [`lobby`] ditambah kode room (5 huruf ASCII) di akhir pesan.
+pub fn lobby_with_code(code: &str, room_id: u16, state: u8, host: u16, capacity: u8, members: &[u16], countdown_s: f32) -> Bytes {
+    let mut b = BytesMut::from(&lobby(room_id, state, host, capacity, members, countdown_s)[..]);
+    b.extend_from_slice(code.as_bytes());
+    b.freeze()
+}
+
 pub fn lobby(
     room_id: u16,
     state: u8,
@@ -466,7 +493,9 @@ mod tests {
             ClientMsg::Join {
                 name: "Raka".into(),
                 token: 0,
-                map_hash: None
+                map_hash: None,
+                stage: 0,
+                code: None
             }
         );
         assert_eq!(
@@ -474,9 +503,16 @@ mod tests {
             ClientMsg::Join {
                 name: "Raka".into(),
                 token: 0xDEAD_BEEF_0123_4567,
-                map_hash: Some(77)
+                map_hash: Some(77),
+                stage: 0,
+                code: None
             }
         );
+        let mut with_stage = encode_join_with("Raka", 1, 77);
+        with_stage.push(1);
+        assert!(matches!(decode_client(&with_stage).unwrap(), ClientMsg::Join { stage: 1, .. }));
+        with_stage.extend_from_slice(b"ab3kq");
+        assert!(matches!(decode_client(&with_stage).unwrap(), ClientMsg::Join { stage: 1, code: Some(c), .. } if c == "AB3KQ"));
         let mut bad = encode_join("Raka");
         bad.push(1);
         assert_eq!(decode_client(&bad), Err(DecodeError::BadLength));

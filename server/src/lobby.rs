@@ -21,14 +21,33 @@ use tokio::{
     time::MissedTickBehavior,
 };
 
-use crate::{config::GameConfig, coop::Sim, protocol};
+use crate::{config::GameConfig, coop::Sim, protocol, tuning::Stage};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum JoinError {
     ServerFull,
     /// Map di browser berbeda dengan server (halaman versi lama).
     MapMismatch,
+    /// Kode room tidak ada (sudah bubar / salah ketik).
+    RoomNotFound,
+    /// Room dengan kode itu sudah mulai main.
+    RoomStarted,
+    /// Room dengan kode itu sudah penuh.
+    RoomFull,
 }
+
+/// Info singkat room untuk tombol "Join with code" (sebelum membuka WebSocket).
+#[derive(Debug, Clone, PartialEq)]
+pub struct RoomInfo {
+    pub stage: Stage,
+    pub waiting: bool,
+    pub players: u8,
+    pub size: u8,
+}
+
+/// Huruf kode room: tanpa yang mudah tertukar (O/0, I/1/L).
+const CODE_CHARS: &[u8] = b"ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+pub const CODE_LEN: usize = 5;
 
 /// Lama karakter ditahan setelah koneksi putus di tengah permainan.
 pub const REJOIN_GRACE_S: f32 = 15.0;
@@ -41,6 +60,8 @@ pub struct JoinAccount {
     pub loadout: Vec<crate::inventory::WeaponLoad>,
     /// Jumlah barang di tas: [senjata, orb].
     pub inv_n: [u32; 2],
+    /// Map tertinggi yang terbuka untuk akun ini.
+    pub stage_unlocked: u8,
     pub stats: crate::stats::Stats,
 }
 
@@ -49,6 +70,10 @@ pub enum Cmd {
         name: String,
         token: u64,
         map_hash: Option<u32>,
+        /// Map pilihan (sudah divalidasi di ws.rs).
+        stage: Stage,
+        /// Kode room dari teman: masuk ke room itu saja.
+        code: Option<String>,
         /// Akun (id, total EXP) kalau pemain login.
         account: Option<JoinAccount>,
         out: mpsc::Sender<Bytes>,
@@ -74,6 +99,11 @@ pub enum Cmd {
     Start {
         id: u16,
     },
+    /// Info room untuk kode (dari HTTP GET /api/room/{code}).
+    RoomInfo {
+        code: String,
+        reply: oneshot::Sender<Option<RoomInfo>>,
+    },
     Extend {
         id: u16,
     },
@@ -95,6 +125,8 @@ pub enum RoomState {
 struct Room {
     state: RoomState,
     host: u16,
+    /// Kode untuk dibagikan host ke teman (unik selama room ada).
+    code: String,
     /// Urut sesuai waktu masuk.
     members: Vec<u16>,
     /// Sisa hitung mundur ruang tunggu (detik); 0 → mulai otomatis.
@@ -149,11 +181,13 @@ impl Lobby {
                 name,
                 token,
                 map_hash,
+                stage,
+                code,
                 account,
                 out,
                 reply,
             } => {
-                let r = self.join_with(&name, out, token, map_hash);
+                let r = self.join_code(&name, out, token, map_hash, stage, code.as_deref());
                 if let (Ok(id), Some(a)) = (&r, account) {
                     if let Some(room) = self.player_room.get(id).and_then(|r| self.rooms.get_mut(r)) {
                         room.world.set_account(*id, a.id, a.exp);
@@ -193,6 +227,9 @@ impl Lobby {
                     room.world.select_weapon(id, item);
                 }
             }
+            Cmd::RoomInfo { code, reply } => {
+                let _ = reply.send(self.room_info(&code));
+            }
             Cmd::Start { id } => {
                 self.start(id);
             }
@@ -219,7 +256,36 @@ impl Lobby {
         token: u64,
         map_hash: Option<u32>,
     ) -> Result<u16, JoinError> {
-        if map_hash.is_some_and(|h| h != crate::map::map().hash) {
+        self.join_stage(name, out, token, map_hash, Stage::Taman)
+    }
+
+    /// Seperti [`Lobby::join_code`] tanpa kode (masuk room terbuka mana saja untuk map itu).
+    pub fn join_stage(&mut self, name: &str, out: mpsc::Sender<Bytes>, token: u64, map_hash: Option<u32>, stage: Stage) -> Result<u16, JoinError> {
+        self.join_code(name, out, token, map_hash, stage, None)
+    }
+
+    /// Info room berdasarkan kode (None = tidak ada).
+    pub fn room_info(&self, code: &str) -> Option<RoomInfo> {
+        self.rooms.values().find(|r| r.code == code).map(|r| RoomInfo {
+            stage: r.world.stage,
+            waiting: r.state == RoomState::Waiting,
+            players: r.members.len() as u8,
+            size: self.cfg.room_size,
+        })
+    }
+
+    /// Masuk room untuk map `stage`: dengan `code` hanya ke room itu (harus masih menunggu & belum penuh),
+    /// tanpa kode ke room terbuka mana saja dengan map yang sama (atau membuat room baru).
+    pub fn join_code(
+        &mut self,
+        name: &str,
+        out: mpsc::Sender<Bytes>,
+        token: u64,
+        map_hash: Option<u32>,
+        stage: Stage,
+        code: Option<&str>,
+    ) -> Result<u16, JoinError> {
+        if map_hash.is_some_and(|h| h != crate::map::map_for(stage).hash) {
             return Err(JoinError::MapMismatch);
         }
         if let Some(id) = self
@@ -240,16 +306,30 @@ impl Lobby {
         if self.player_room.len() >= self.cfg.max_players as usize {
             return Err(JoinError::ServerFull);
         }
-        let id = self.alloc_player_id();
         let room_size = self.cfg.room_size as usize;
-        let open_room = self
-            .rooms
-            .iter()
-            .find(|(_, r)| r.state == RoomState::Waiting && r.members.len() < room_size)
-            .map(|(&rid, _)| rid);
+        let open_room = match code {
+            Some(c) => {
+                let Some((&rid, r)) = self.rooms.iter().find(|(_, r)| r.code == c && r.world.stage == stage) else {
+                    return Err(JoinError::RoomNotFound);
+                };
+                if r.state != RoomState::Waiting {
+                    return Err(JoinError::RoomStarted);
+                }
+                if r.members.len() >= room_size {
+                    return Err(JoinError::RoomFull);
+                }
+                Some(rid)
+            }
+            None => self
+                .rooms
+                .iter()
+                .find(|(_, r)| r.state == RoomState::Waiting && r.members.len() < room_size && r.world.stage == stage)
+                .map(|(&rid, _)| rid),
+        };
+        let id = self.alloc_player_id();
         let room_id = match open_room {
             Some(rid) => rid,
-            None => self.create_room(id),
+            None => self.create_room(id, stage),
         };
 
         let token = self.new_token();
@@ -428,7 +508,7 @@ impl Lobby {
         self
     }
 
-    fn create_room(&mut self, host: u16) -> u16 {
+    fn create_room(&mut self, host: u16, stage: Stage) -> u16 {
         let room_id = loop {
             self.next_room_id = self.next_room_id.wrapping_add(1);
             if self.next_room_id != 0 && !self.rooms.contains_key(&self.next_room_id) {
@@ -436,15 +516,17 @@ impl Lobby {
             }
         };
         let seed = self.seed ^ (room_id as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        let code = self.new_room_code();
         self.rooms.insert(
             room_id,
             Room {
                 state: RoomState::Waiting,
                 host,
+                code,
                 members: Vec::new(),
                 countdown: self.cfg.lobby_countdown_s,
                 extends: HashMap::new(),
-                world: Sim::new(self.cfg.tick_rate, seed),
+                world: Sim::new_stage(self.cfg.tick_rate, seed, stage),
             },
         );
         tracing::info!(room = room_id, host, "room baru");
@@ -470,7 +552,8 @@ impl Lobby {
             RoomState::Waiting => protocol::ROOM_WAITING,
             RoomState::Playing => protocol::ROOM_PLAYING,
         };
-        let msg = protocol::lobby(
+        let msg = protocol::lobby_with_code(
+            &room.code,
             room_id,
             state,
             room.host,
@@ -489,6 +572,21 @@ impl Lobby {
     }
 
     /// Token sesi dari pengacak kriptografis OS (/dev/urandom), tidak bisa ditebak.
+    /// Kode room acak dari pengacak OS, unik di antara room yang ada.
+    fn new_room_code(&self) -> String {
+        use std::io::Read;
+        loop {
+            let mut buf = [0u8; CODE_LEN];
+            std::fs::File::open("/dev/urandom")
+                .and_then(|mut f| f.read_exact(&mut buf))
+                .expect("pengacak OS tersedia");
+            let code: String = buf.iter().map(|b| CODE_CHARS[*b as usize % CODE_CHARS.len()] as char).collect();
+            if !self.rooms.values().any(|r| r.code == code) {
+                return code;
+            }
+        }
+    }
+
     fn new_token(&mut self) -> u64 {
         use std::io::Read;
         loop {
@@ -597,6 +695,44 @@ mod tests {
         assert_eq!(&last_lobby[4..6], &a.to_be_bytes(), "host");
         assert_eq!(last_lobby[6], 4, "kapasitas");
         assert_eq!(last_lobby[7], 2, "jumlah pemain");
+    }
+
+    #[test]
+    fn join_with_room_code() {
+        let mut l = lobby(3);
+        let ch = || mpsc::channel(256).0;
+        let host = l.join_stage("host", ch(), 0, None, Stage::Taman).unwrap();
+        let code = l.rooms[&l.player_room[&host]].code.clone();
+        assert_eq!(code.len(), CODE_LEN);
+        assert!(code.bytes().all(|b| CODE_CHARS.contains(&b)));
+        // room terbuka lain untuk map yang sama
+        let other = l.join_stage("x", ch(), 0, None, Stage::Perumahan).unwrap();
+        let f = l.join_code("teman", ch(), 0, None, Stage::Taman, Some(&code)).unwrap();
+        assert_eq!(l.player_room[&f], l.player_room[&host], "kode = room host");
+        assert_ne!(l.player_room[&other], l.player_room[&host]);
+        assert_eq!(l.join_code("y", ch(), 0, None, Stage::Taman, Some("ZZZZZ")), Err(JoinError::RoomNotFound));
+        assert_eq!(l.join_code("y", ch(), 0, None, Stage::Perumahan, Some(&code)), Err(JoinError::RoomNotFound), "map berbeda");
+        let info = l.room_info(&code).unwrap();
+        assert_eq!((info.stage, info.waiting, info.players, info.size), (Stage::Taman, true, 2, 3));
+        // penuh (3) → mulai otomatis → kode menolak karena sudah mulai
+        l.join_code("z", ch(), 0, None, Stage::Taman, Some(&code)).unwrap();
+        assert_eq!(l.join_code("w", ch(), 0, None, Stage::Taman, Some(&code)), Err(JoinError::RoomStarted));
+        assert!(!l.room_info(&code).unwrap().waiting);
+        assert!(l.room_info("ZZZZZ").is_none());
+    }
+
+    #[test]
+    fn rooms_are_separated_by_stage() {
+        let mut l = lobby(4);
+        let (tx1, _r1) = mpsc::channel(64);
+        let (tx2, _r2) = mpsc::channel(64);
+        let (tx3, _r3) = mpsc::channel(64);
+        let a = l.join_stage("a", tx1, 0, None, Stage::Taman).unwrap();
+        let b = l.join_stage("b", tx2, 0, None, Stage::Perumahan).unwrap();
+        let c = l.join_stage("c", tx3, 0, None, Stage::Taman).unwrap();
+        assert_ne!(l.player_room[&a], l.player_room[&b], "map berbeda = room berbeda");
+        assert_eq!(l.player_room[&a], l.player_room[&c]);
+        assert_eq!(l.rooms[&l.player_room[&b]].world.stage, Stage::Perumahan);
     }
 
     #[test]

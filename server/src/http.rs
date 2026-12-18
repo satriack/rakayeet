@@ -40,6 +40,7 @@ pub fn router(client_dir: &Path, state: AppState) -> Router {
 
     Router::new()
         .route("/ws", get(ws::ws_handler))
+        .route("/api/room/{code}", get(room_info))
         .with_state(state)
         .merge(statics)
 }
@@ -76,6 +77,26 @@ pub fn cache_control(path: &str) -> &'static str {
 pub fn is_public_path(path: &str) -> bool {
     let rel = path.trim_start_matches('/');
     rel.is_empty() || PUBLIC_FILES.contains(&rel)
+}
+
+/// Info room untuk "Join with code": map, masih menunggu atau tidak, jumlah pemain. 404 = tidak ada.
+async fn room_info(
+    axum::extract::State(st): axum::extract::State<AppState>,
+    axum::extract::Path(code): axum::extract::Path<String>,
+) -> axum::response::Response {
+    use axum::{http::StatusCode, response::IntoResponse, Json};
+    let code = code.trim().to_ascii_uppercase();
+    if code.len() != crate::lobby::CODE_LEN || !code.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        return (StatusCode::NOT_FOUND, Json(serde_json::json!({ "error": "room_not_found" }))).into_response();
+    }
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    if st.game_tx.send(crate::lobby::Cmd::RoomInfo { code, reply: tx }).await.is_err() {
+        return (StatusCode::SERVICE_UNAVAILABLE, Json(serde_json::json!({ "error": "server" }))).into_response();
+    }
+    match rx.await {
+        Ok(Some(r)) => Json(serde_json::json!({ "stage": r.stage.id(), "waiting": r.waiting, "players": r.players, "size": r.size })).into_response(),
+        _ => (StatusCode::NOT_FOUND, Json(serde_json::json!({ "error": "room_not_found" }))).into_response(),
+    }
 }
 
 #[cfg(test)]
@@ -117,3 +138,4 @@ mod tests {
         assert_eq!(cache_control("/model.js"), "public, max-age=86400");
     }
 }
+

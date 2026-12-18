@@ -696,7 +696,7 @@ async fn audit(State(st): State<AdminState>) -> Response {
 pub async fn load_tuning(db: &PgPool) {
     let row = sqlx::query("SELECT id, data::text FROM game_config ORDER BY id DESC LIMIT 1").fetch_optional(db).await;
     match row {
-        Ok(Some(r)) => match serde_json::from_str::<Tuning>(&r.get::<String, _>(1)) {
+        Ok(Some(r)) => match serde_json::from_str::<serde_json::Value>(&r.get::<String, _>(1)).and_then(Tuning::from_json) {
             Ok(t) if t.validate().is_ok() => {
                 tracing::info!(version = r.get::<i64, _>(0), "config gameplay dimuat");
                 tuning::set(t);
@@ -759,7 +759,7 @@ async fn store_tuning(st: &AdminState, admin: i64, t: Tuning, note: &str, action
 
 /// Simpan versi baru (field yang tidak dikirim memakai nilai default) lalu langsung aktif.
 async fn tuning_save(State(st): State<AdminState>, axum::Extension(a): axum::Extension<Admin>, Json(b): Json<TuningReq>) -> Response {
-    match serde_json::from_value::<Tuning>(b.data) {
+    match Tuning::from_json(b.data) {
         Ok(t) => store_tuning(&st, a.id, t, &b.note, "tuning_save").await,
         Err(e) => reply(StatusCode::BAD_REQUEST, json!({ "error": "invalid", "errors": [e.to_string()] })),
     }
@@ -769,7 +769,7 @@ async fn tuning_save(State(st): State<AdminState>, axum::Extension(a): axum::Ext
 async fn tuning_activate(State(st): State<AdminState>, axum::Extension(a): axum::Extension<Admin>, Path(id): Path<i64>) -> Response {
     let row = sqlx::query("SELECT data::text FROM game_config WHERE id=$1").bind(id).fetch_optional(&st.db).await;
     match row {
-        Ok(Some(r)) => match serde_json::from_str::<Tuning>(&r.get::<String, _>(0)) {
+        Ok(Some(r)) => match serde_json::from_str::<serde_json::Value>(&r.get::<String, _>(0)).and_then(Tuning::from_json) {
             Ok(t) => store_tuning(&st, a.id, t, &format!("rollback ke versi {id}"), "tuning_rollback").await,
             Err(_) => fail(StatusCode::BAD_REQUEST, "invalid"),
         },

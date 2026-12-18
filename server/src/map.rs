@@ -74,6 +74,27 @@ struct RawMap {
     box_spots: Vec<Point>,
     bases: Vec<Point>,
     boss: Point,
+    #[serde(default = "default_spawn")]
+    spawn: Point,
+    #[serde(default = "default_center")]
+    center: Area,
+}
+
+/// Area kemunculan musuh "tengah": x = cx + (acak−0,5)·w, z = cz − acak·h.
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub struct Area {
+    pub x: f32,
+    pub z: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+fn default_spawn() -> Point {
+    Point { x: 0.0, z: 64.0 }
+}
+
+fn default_center() -> Area {
+    Area { x: 0.0, z: 34.0, w: 24.0, h: 50.0 }
 }
 
 pub struct MapData {
@@ -84,6 +105,9 @@ pub struct MapData {
     pub box_spots: Vec<Point>,
     pub bases: Vec<Point>,
     pub boss: Point,
+    /// Titik mulai pemain & area musuh tengah.
+    pub spawn: Point,
+    pub center: Area,
     /// 1 = sel navigasi terhalang.
     blocked: Vec<u8>,
     /// Tembok kastil & sarang ratu: serangan tidak boleh menembusnya.
@@ -140,6 +164,8 @@ impl MapData {
             box_spots: raw.box_spots,
             bases: raw.bases,
             boss: raw.boss,
+            spawn: raw.spawn,
+            center: raw.center,
             blocked: Vec::new(),
             hash,
         };
@@ -430,15 +456,37 @@ fn map_hash(json: &str) -> Result<u32, serde_json::Error> {
 }
 
 static MAP: OnceLock<MapData> = OnceLock::new();
+static MAP_LA: OnceLock<MapData> = OnceLock::new();
 
-/// Map bawaan (server/map.json, ditanam saat build).
+/// Map Taman (server/map.json, ditanam saat build).
 pub fn map() -> &'static MapData {
     MAP.get_or_init(|| MapData::parse(include_str!("../map.json")).expect("map.json tidak valid"))
+}
+
+/// Map untuk stage: Taman = map.json, Perumahan = map_perumahan.json (keduanya dari tools/extract-map.mjs).
+pub fn map_for(stage: crate::tuning::Stage) -> &'static MapData {
+    match stage {
+        crate::tuning::Stage::Taman => map(),
+        crate::tuning::Stage::Perumahan => MAP_LA.get_or_init(|| MapData::parse(include_str!("../map_perumahan.json")).expect("map_perumahan.json tidak valid")),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn perumahan_map_loads() {
+        let m = map_for(crate::tuning::Stage::Perumahan);
+        assert_eq!(m.bases.len(), 4, "4 spot");
+        assert_eq!((m.spawn.x, m.spawn.z), (-6.0, 96.0));
+        assert!(m.box_spots.len() >= 100 && m.boxes.len() == 15);
+        assert!(!m.col_hit(m.spawn.x, m.spawn.z, 0.75), "titik mulai bebas");
+        for b in &m.bases {
+            assert!(!m.col_hit(b.x, b.z, 0.75), "titik spot bebas");
+        }
+        assert_ne!(m.hash, map().hash);
+    }
 
     #[test]
     fn bundled_map_loads() {

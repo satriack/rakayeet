@@ -422,6 +422,8 @@ const MIGRATIONS: &[(i32, &str)] = &[
     (7, include_str!("../migrations/0007_stats.sql")),
     (8, include_str!("../migrations/0008_starter.sql")),
     (9, include_str!("../migrations/0009_anticheat.sql")),
+    (10, include_str!("../migrations/0010_stage_unlock.sql")),
+    (11, include_str!("../migrations/0011_weapon_def.sql")),
 ];
 
 async fn migrate(db: &PgPool) -> anyhow::Result<()> {
@@ -673,6 +675,17 @@ impl Accounts {
                             tracing::warn!(uid, n, c, "gagal menyimpan EXP/coin");
                         }
                     }
+                    Reward::Unlock(uid, stage) => {
+                        let Some(db) = me.pg() else { continue };
+                        if let Err(e) = sqlx::query("UPDATE users SET stage_unlocked = GREATEST(stage_unlocked, $2) WHERE id=$1")
+                            .bind(uid)
+                            .bind(stage as i16)
+                            .execute(db)
+                            .await
+                        {
+                            tracing::warn!(uid, stage, error = %e, "gagal membuka map");
+                        }
+                    }
                     Reward::Item(uid, kind, sub, lvl) => {
                         let Some(db) = me.pg() else { continue };
                         let max = crate::tuning::get().inv_cap(kind);
@@ -823,6 +836,10 @@ async fn me(State(st): State<ApiState>, h: HeaderMap) -> Response {
                 Some(db) => crate::stats::load(db, u.id).await.unwrap_or_default(),
                 None => Default::default(),
             };
+            let unlocked = match st.accounts.pg() {
+                Some(db) => stage_unlocked(db, u.id).await,
+                None => 0,
+            };
             let t = crate::tuning::get();
             let lv = level_for(u.exp);
             let stat_free = crate::stats::earned(&t, lv).saturating_sub(stats.used());
@@ -833,7 +850,7 @@ async fn me(State(st): State<ApiState>, h: HeaderMap) -> Response {
                     "username": u.username, "banned": u.banned(), "ban_reason": u.ban_reason,
                     "reset_pending": pending, "exp": u.exp, "coins": u.coins, "level": level_for(u.exp),
                     "level_exp": exp_floor(level_for(u.exp)), "next_exp": exp_floor(level_for(u.exp)) + exp_to_next(level_for(u.exp)),
-                    "level_max": level_max(), "dash_cd": crate::coop::dash_cd_for(level_for(u.exp)), "max_hp": max_hp.round() as u32, "stats": stats, "stat_free": stat_free,
+                    "level_max": level_max(), "stage_unlocked": unlocked, "stages": crate::tuning::Stage::ALL.iter().map(|s| json!({ "id": s.id(), "name": s.name(), "playable": s.playable(), "unlocked": s.id() <= unlocked })).collect::<Vec<_>>(), "dash_cd": crate::coop::dash_cd_for(level_for(u.exp)), "max_hp": max_hp.round() as u32, "stats": stats, "stat_free": stat_free,
                     "stat_cfg": { "hp": t.st_hp, "dmg": t.st_dmg, "flat_ref": t.flat_ref_s, "def": t.st_def, "spd": t.st_spd, "aspd": t.st_aspd, "min_dmg": t.min_dmg_taken, "per_level": t.stat_per_level },
                 }),
             )
@@ -912,6 +929,16 @@ async fn reset_cancel(State(st): State<ApiState>, h: HeaderMap) -> Response {
         Ok(()) => reply(StatusCode::OK, json!({})),
         Err(e) => fail(e),
     }
+}
+
+/// Map tertinggi yang sudah terbuka untuk akun (0 = Taman).
+pub async fn stage_unlocked(db: &sqlx::PgPool, uid: i64) -> u8 {
+    sqlx::query_scalar::<_, i16>("SELECT stage_unlocked FROM users WHERE id=$1")
+        .bind(uid)
+        .fetch_one(db)
+        .await
+        .map(|v| v.clamp(0, u8::MAX as i16) as u8)
+        .unwrap_or(0)
 }
 
 #[cfg(test)]

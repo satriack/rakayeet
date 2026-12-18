@@ -23,6 +23,125 @@ impl Default for EnemyTuning {
     }
 }
 
+/// Angka musuh & hadiah satu map. Map baru = tambah satu set (lihat `Stage`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StageTuning {
+    pub sol: EnemyTuning,
+    pub cap: EnemyTuning,
+    pub boss: EnemyTuning,
+    pub sol_per_base: u32,
+    pub sol_center: u32,
+    pub boss_escort: u32,
+    pub max_alive: u32,
+    pub cap_giveup: f32,
+    pub cap_leash: f32,
+    /// EXP & coin per kill; angka berkoma dibulatkan ke atas tiap kill.
+    pub exp_sol: f32,
+    pub exp_cap: f32,
+    pub exp_boss: f32,
+    pub coin_sol: f32,
+    pub coin_cap: f32,
+    pub coin_boss: f32,
+    /// Ratu: pengurang damage jurus (%).
+    pub boss_musou_res: f32,
+    /// Tahan knockback (%): musuh kecil & kapten/ratu (40% = terpental 60%).
+    pub kb_res_sol: f32,
+    pub kb_res_big: f32,
+    /// Semua damage dari pemain berkurang segini (%).
+    pub dmg_res: f32,
+    /// Jumlah markas/spot yang harus diamankan sebelum ratu muncul (ditentukan layout map).
+    pub bases: u32,
+}
+
+impl Default for StageTuning {
+    /// Stage Taman (semut).
+    fn default() -> Self {
+        Self {
+            sol: EnemyTuning::default(),
+            cap: EnemyTuning { hp: 340.0, dmg: 30.0, spd: 5.0, rng: 2.8, aggro: 30.0 },
+            boss: EnemyTuning { hp: 2600.0, dmg: 48.0, spd: 5.5, rng: 4.2, aggro: 999.0 },
+            sol_per_base: 44,
+            sol_center: 60,
+            boss_escort: 60,
+            max_alive: 340,
+            cap_giveup: 34.0,
+            cap_leash: 70.0,
+            exp_sol: 1.0,
+            exp_cap: 2.0,
+            exp_boss: 3.0,
+            coin_sol: 10.0,
+            coin_cap: 30.0,
+            coin_boss: 250.0,
+            boss_musou_res: 15.0,
+            kb_res_sol: 0.0,
+            kb_res_big: 40.0,
+            dmg_res: 0.0,
+            bases: 3,
+        }
+    }
+}
+
+impl StageTuning {
+    /// Stage Perumahan Los Angeles (kecoa), diturunkan dari Taman (keputusan user 18 Des 2026):
+    /// HP & damage kecil +11%, kapten +17%, ratu +37%; gerak +2%; tahan knockback +3 poin;
+    /// damage diterima −3%; coin +7% & EXP +5% dibulatkan ke atas (19 Des); jumlah musuh +7%; 4 spot sebelum ratu muncul.
+    pub fn perumahan() -> Self {
+        let t = Self::default();
+        let up = |e: EnemyTuning, k: f32| EnemyTuning { hp: e.hp * k, dmg: e.dmg * k, spd: e.spd * 1.02, ..e };
+        let n = |v: u32| (v as f32 * 1.07).round() as u32;
+        Self {
+            sol: up(t.sol, 1.11),
+            cap: up(t.cap, 1.17),
+            boss: up(t.boss, 1.37),
+            sol_per_base: n(t.sol_per_base),
+            sol_center: n(t.sol_center),
+            boss_escort: n(t.boss_escort),
+            max_alive: n(t.max_alive),
+            exp_sol: (t.exp_sol * 1.05).ceil(),
+            exp_cap: (t.exp_cap * 1.05).ceil(),
+            exp_boss: (t.exp_boss * 1.05).ceil(),
+            coin_sol: (t.coin_sol * 1.07).ceil(),
+            coin_cap: (t.coin_cap * 1.07).ceil(),
+            coin_boss: (t.coin_boss * 1.07).ceil(),
+            kb_res_sol: t.kb_res_sol + 3.0,
+            kb_res_big: t.kb_res_big + 3.0,
+            dmg_res: 3.0,
+            bases: 4,
+            ..t
+        }
+    }
+}
+
+/// Map yang bisa dimainkan; urutan = urutan unlock.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Stage {
+    #[default]
+    Taman,
+    Perumahan,
+}
+
+impl Stage {
+    pub const ALL: [Stage; 2] = [Stage::Taman, Stage::Perumahan];
+    pub fn id(self) -> u8 {
+        self as u8
+    }
+    pub fn from_id(i: u8) -> Option<Stage> {
+        Self::ALL.get(i as usize).copied()
+    }
+    /// Sudah ada layout map-nya (bisa dimainkan).
+    pub fn playable(self) -> bool {
+        matches!(self, Stage::Taman | Stage::Perumahan)
+    }
+    pub fn name(self) -> &'static str {
+        match self {
+            Stage::Taman => "Park",
+            Stage::Perumahan => "Suburbs",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Tuning {
@@ -34,6 +153,7 @@ pub struct Tuning {
     pub st_dmg: f32,
     /// Poin Damage dihitung per detik: serangan yang lebih sering dari ini (dtk) mendapat flat × (jeda ÷ ini).
     pub flat_ref_s: f32,
+    /// Poin Defense: +% defense senjata per poin.
     pub st_def: f32,
     /// Persen per poin.
     pub st_spd: f32,
@@ -47,8 +167,6 @@ pub struct Tuning {
     pub dash_grace: f32,
     pub dash_stun_boss: f32,
     pub musou_dmg: f32,
-    /// Ratu: pengurang damage jurus (%).
-    pub boss_musou_res: f32,
     /// Durasi jurus dasar & jeda antar pukulan jurus (detik).
     pub musou_t: f32,
     pub musou_tick: f32,
@@ -113,7 +231,15 @@ pub struct Tuning {
     pub orb_violet_bow_pct: [f32; 8],
     pub orb_violet_gun_pct: [f32; 8],
     pub orb_solaris: [f32; 8],
+    /// Verdant: +% defense senjata per level orb (+0..+7).
     pub orb_verdant: [f32; 8],
+    /// Defense dasar senjata (diundi bilangan bulat saat didapat): [min, maks] per tier, jarak dekat & jauh.
+    pub def_melee: [[f32; 2]; 6],
+    pub def_ranged: [[f32; 2]; 6],
+    /// Defense = % potongan damage langsung, dibatasi segini.
+    pub def_cap: f32,
+    /// Buff pertahanan (kotak): potong damage langsung segini %.
+    pub buff_def_pct: f32,
     pub orb_azure: [f32; 8],
     pub orb_indigo: [f32; 8],
     /// Jeda serangan tidak boleh di bawah % ini dari aslinya.
@@ -140,14 +266,8 @@ pub struct Tuning {
     pub lv_dash_cd: f32,
     pub lv_dash_stun: f32,
     pub lv_spd: f32,
-    pub exp_sol: u32,
-    pub exp_cap: u32,
-    pub exp_boss: u32,
     pub exp_win: u32,
     pub exp_lose: u32,
-    pub coin_sol: u32,
-    pub coin_cap: u32,
-    pub coin_boss: u32,
     /// Kurva EXP: ke level 2 = `exp_lv2`, lalu + `exp_easy_step` per level sampai `exp_easy_until`
     /// (fase mudah). Ke level `exp_easy_until + 1` = `exp_hard_first`, lalu naik `exp_hard_pct` % per level.
     pub exp_lv2: u32,
@@ -155,16 +275,11 @@ pub struct Tuning {
     pub exp_easy_until: u8,
     pub exp_hard_first: u32,
     pub exp_hard_pct: f32,
-    // ---- musuh
-    pub sol: EnemyTuning,
-    pub cap: EnemyTuning,
-    pub boss: EnemyTuning,
-    pub sol_per_base: u32,
-    pub sol_center: u32,
-    pub boss_escort: u32,
-    pub max_alive: u32,
-    pub cap_giveup: f32,
-    pub cap_leash: f32,
+    /// Indigo: tambahan durasi slow (detik) per level orb +0..+7; dua orb dijumlahkan.
+    pub orb_indigo_t: [f32; 8],
+    // ---- musuh & hadiah per map (stage)
+    pub taman: StageTuning,
+    pub perumahan: StageTuning,
 }
 
 impl Default for Tuning {
@@ -175,7 +290,7 @@ impl Default for Tuning {
             st_hp: 100.0,
             st_dmg: 2.0,
             flat_ref_s: 0.6,
-            st_def: 2.0,
+            st_def: 1.0,
             st_spd: 0.2,
             st_aspd: 0.2,
             min_dmg_taken: 2.0,
@@ -185,7 +300,6 @@ impl Default for Tuning {
             dash_grace: 0.15,
             dash_stun_boss: 0.2,
             musou_dmg: 45.0,
-            boss_musou_res: 15.0,
             musou_t: 2.0,
             musou_tick: 0.1,
             musou_orb_t: 0.1,
@@ -238,7 +352,11 @@ impl Default for Tuning {
             orb_violet_bow_pct: [1.5, 3.0, 4.5, 6.0, 8.25, 10.5, 12.75, 15.0],
             orb_violet_gun_pct: [1.5, 3.0, 4.5, 6.0, 8.25, 10.5, 12.75, 15.0],
             orb_solaris: [1.0, 3.0, 5.0, 7.0, 9.0, 11.0, 13.0, 15.0],
-            orb_verdant: [1.0, 2.5, 4.0, 5.5, 7.0, 8.5, 10.0, 11.5],
+            orb_verdant: [3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0],
+            def_melee: [[3.0, 6.0], [7.0, 11.0], [12.0, 17.0], [18.0, 24.0], [25.0, 32.0], [33.0, 41.0]],
+            def_ranged: [[2.0, 3.0], [4.0, 5.0], [6.0, 8.0], [9.0, 12.0], [13.0, 16.0], [17.0, 20.0]],
+            def_cap: 75.0,
+            buff_def_pct: 10.0,
             orb_azure: [3.0, 8.0, 13.0, 18.0, 23.0, 28.0, 33.0, 38.0],
             orb_indigo: [1.0, 2.5, 4.0, 5.5, 7.0, 8.5, 10.0, 11.5],
             orb_min_delay_pct: 40.0,
@@ -258,33 +376,62 @@ impl Default for Tuning {
             lv_dash_cd: 0.025,
             lv_dash_stun: 0.10,
             lv_spd: 0.0015,
-            exp_sol: 1,
-            exp_cap: 2,
-            exp_boss: 3,
             exp_win: 3,
             exp_lose: 0,
-            coin_sol: 10,
-            coin_cap: 30,
-            coin_boss: 250,
             exp_lv2: 500,
             exp_easy_step: 331,
             exp_easy_until: 10,
             exp_hard_first: 10_000,
             exp_hard_pct: 17.0,
-            sol: EnemyTuning::default(),
-            cap: EnemyTuning { hp: 340.0, dmg: 30.0, spd: 5.0, rng: 2.8, aggro: 30.0 },
-            boss: EnemyTuning { hp: 2600.0, dmg: 48.0, spd: 5.5, rng: 4.2, aggro: 999.0 },
-            sol_per_base: 44,
-            sol_center: 60,
-            boss_escort: 60,
-            max_alive: 340,
-            cap_giveup: 34.0,
-            cap_leash: 70.0,
+            orb_indigo_t: [0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08],
+            taman: StageTuning::default(),
+            perumahan: StageTuning::perumahan(),
         }
     }
 }
 
 impl Tuning {
+    pub fn stage(&self, s: Stage) -> &StageTuning {
+        match s {
+            Stage::Taman => &self.taman,
+            Stage::Perumahan => &self.perumahan,
+        }
+    }
+
+    /// Baca config tersimpan. Config lama (sebelum ada stage) menyimpan angka musuh di atas;
+    /// angka itu dipindah ke `taman` supaya tidak hilang.
+    pub fn from_json(v: serde_json::Value) -> Result<Tuning, serde_json::Error> {
+        let mut v = v;
+        if let Some(o) = v.as_object_mut() {
+            if !o.contains_key("taman") {
+                const OLD: [&str; 16] = ["sol", "cap", "boss", "sol_per_base", "sol_center", "boss_escort", "max_alive", "cap_giveup", "cap_leash",
+                    "exp_sol", "exp_cap", "exp_boss", "coin_sol", "coin_cap", "coin_boss", "boss_musou_res"];
+                let mut t = serde_json::Map::new();
+                for k in OLD {
+                    if let Some(x) = o.remove(k) {
+                        t.insert(k.into(), x);
+                    }
+                }
+                if !t.is_empty() {
+                    o.insert("taman".into(), serde_json::Value::Object(t));
+                }
+            }
+        }
+        serde_json::from_value(v)
+    }
+
+    /// Rentang defense dasar senjata `ci` (0..3 dekat, 4..5 jauh) tier `ti`.
+    pub fn def_range(&self, ci: u8, ti: u8) -> [f32; 2] {
+        let r = if ci < 4 { &self.def_melee } else { &self.def_ranged };
+        r[(ti as usize).min(5)]
+    }
+
+    /// Undi defense dasar (bilangan bulat dalam rentang) dengan `r` ∈ [0, 1).
+    pub fn roll_def(&self, ci: u8, ti: u8, r: f32) -> f32 {
+        let [lo, hi] = self.def_range(ci, ti);
+        (lo + (r * (hi - lo + 1.0)).floor()).min(hi)
+    }
+
     /// Kapasitas tas untuk jenis barang `kind` (0 senjata, 1 orb).
     pub fn inv_cap(&self, kind: i16) -> u32 {
         if kind == 0 { self.inv_max_weapon } else { self.inv_max_orb }
@@ -305,7 +452,6 @@ impl Tuning {
         chk("dash_stun", self.dash_stun, 0.0, 10.0);
         chk("dash_stun_boss", self.dash_stun_boss, 0.0, 10.0);
         chk("musou_dmg", self.musou_dmg, 0.0, 100000.0);
-        chk("boss_musou_res", self.boss_musou_res, 0.0, 95.0);
         chk("musou_t", self.musou_t, 0.5, 10.0);
         chk("musou_tick", self.musou_tick, 0.03, 1.0);
         chk("musou_orb_t", self.musou_orb_t, 0.0, 1.0);
@@ -368,7 +514,7 @@ impl Tuning {
             ("orb_violet_bow_pct", &self.orb_violet_bow_pct, 90.0),
             ("orb_violet_gun_pct", &self.orb_violet_gun_pct, 90.0),
             ("orb_solaris", &self.orb_solaris, 300.0),
-            ("orb_verdant", &self.orb_verdant, 45.0),
+            ("orb_verdant", &self.orb_verdant, 500.0),
             ("orb_azure", &self.orb_azure, 1000.0),
             ("orb_indigo", &self.orb_indigo, 100.0),
         ] {
@@ -399,7 +545,15 @@ impl Tuning {
         chk("st_hp", self.st_hp, 0.0, 10000.0);
         chk("st_dmg", self.st_dmg, 0.0, 1000.0);
         chk("flat_ref_s", self.flat_ref_s, 0.05, 10.0);
-        chk("st_def", self.st_def, 0.0, 1000.0);
+        chk("st_def", self.st_def, 0.0, 100.0);
+        chk("def_cap", self.def_cap, 0.0, 95.0);
+        chk("buff_def_pct", self.buff_def_pct, 0.0, 90.0);
+        for (n, r) in [("def_melee", &self.def_melee), ("def_ranged", &self.def_ranged)] {
+            for (i, [lo, hi]) in r.iter().enumerate() {
+                chk(&format!("{n}[{i}].min"), *lo, 0.0, 1000.0);
+                chk(&format!("{n}[{i}].max"), *hi, *lo, 1000.0);
+            }
+        }
         chk("st_spd", self.st_spd, 0.0, 10.0);
         chk("st_aspd", self.st_aspd, 0.0, 10.0);
         chk("min_dmg_taken", self.min_dmg_taken, 0.0, 1000.0);
@@ -420,19 +574,32 @@ impl Tuning {
         chk("exp_easy_until", self.exp_easy_until as f32, 2.0, 200.0);
         chk("exp_hard_first", self.exp_hard_first as f32, 1.0, 1e9);
         chk("exp_hard_pct", self.exp_hard_pct, 0.0, 100.0);
-        for (n, t) in [("sol", &self.sol), ("cap", &self.cap), ("boss", &self.boss)] {
-            chk(&format!("{n}.hp"), t.hp, 1.0, 1e7);
-            chk(&format!("{n}.dmg"), t.dmg, 0.0, 100000.0);
-            chk(&format!("{n}.spd"), t.spd, 0.0, 30.0);
-            chk(&format!("{n}.rng"), t.rng, 0.5, 20.0);
-            chk(&format!("{n}.aggro"), t.aggro, 1.0, 999.0);
+        for (i, v) in self.orb_indigo_t.iter().enumerate() {
+            chk(&format!("orb_indigo_t[{i}]"), *v, 0.0, 10.0);
         }
-        chk("sol_per_base", self.sol_per_base as f32, 0.0, 200.0);
-        chk("sol_center", self.sol_center as f32, 0.0, 300.0);
-        chk("boss_escort", self.boss_escort as f32, 0.0, 300.0);
-        chk("max_alive", self.max_alive as f32, 10.0, 600.0);
-        chk("cap_giveup", self.cap_giveup, 5.0, 46.0);
-        chk("cap_leash", self.cap_leash, 5.0, 300.0);
+        for (sn, st) in [("taman", &self.taman), ("perumahan", &self.perumahan)] {
+            for (n, t) in [("sol", &st.sol), ("cap", &st.cap), ("boss", &st.boss)] {
+                chk(&format!("{sn}.{n}.hp"), t.hp, 1.0, 1e7);
+                chk(&format!("{sn}.{n}.dmg"), t.dmg, 0.0, 100000.0);
+                chk(&format!("{sn}.{n}.spd"), t.spd, 0.0, 30.0);
+                chk(&format!("{sn}.{n}.rng"), t.rng, 0.5, 20.0);
+                chk(&format!("{sn}.{n}.aggro"), t.aggro, 1.0, 999.0);
+            }
+            chk(&format!("{sn}.sol_per_base"), st.sol_per_base as f32, 0.0, 200.0);
+            chk(&format!("{sn}.sol_center"), st.sol_center as f32, 0.0, 300.0);
+            chk(&format!("{sn}.boss_escort"), st.boss_escort as f32, 0.0, 300.0);
+            chk(&format!("{sn}.max_alive"), st.max_alive as f32, 10.0, 600.0);
+            chk(&format!("{sn}.cap_giveup"), st.cap_giveup, 5.0, 46.0);
+            chk(&format!("{sn}.cap_leash"), st.cap_leash, 5.0, 300.0);
+            chk(&format!("{sn}.boss_musou_res"), st.boss_musou_res, 0.0, 95.0);
+            chk(&format!("{sn}.kb_res_sol"), st.kb_res_sol, 0.0, 95.0);
+            chk(&format!("{sn}.kb_res_big"), st.kb_res_big, 0.0, 95.0);
+            chk(&format!("{sn}.dmg_res"), st.dmg_res, 0.0, 95.0);
+            chk(&format!("{sn}.bases"), st.bases as f32, 1.0, 12.0);
+            for (n, v) in [("exp_sol", st.exp_sol), ("exp_cap", st.exp_cap), ("exp_boss", st.exp_boss), ("coin_sol", st.coin_sol), ("coin_cap", st.coin_cap), ("coin_boss", st.coin_boss)] {
+                chk(&format!("{sn}.{n}"), v, 0.0, 1e6);
+            }
+        }
         e.append(&mut x);
         if e.is_empty() {
             Ok(())
@@ -487,11 +654,45 @@ mod tests {
     }
 
     #[test]
+    fn weapon_defense_rolls_in_range() {
+        let t = Tuning::default();
+        assert_eq!(t.roll_def(0, 0, 0.0), 3.0);
+        assert_eq!(t.roll_def(0, 0, 0.999), 6.0);
+        assert_eq!(t.roll_def(3, 5, 0.5), 37.0);
+        assert_eq!(t.roll_def(4, 5, 0.999), 20.0);
+        assert_eq!(t.roll_def(5, 0, 0.0), 2.0);
+        for ti in 0..6u8 {
+            for ci in 0..6u8 {
+                let [lo, hi] = t.def_range(ci, ti);
+                for k in 0..50 {
+                    let v = t.roll_def(ci, ti, k as f32 / 50.0);
+                    assert!(v >= lo && v <= hi && v.fract() == 0.0);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn perumahan_is_derived_from_taman() {
+        let (a, b) = (StageTuning::default(), StageTuning::perumahan());
+        assert!((b.sol.hp / a.sol.hp - 1.11).abs() < 1e-4 && (b.sol.dmg / a.sol.dmg - 1.11).abs() < 1e-4);
+        assert!((b.cap.hp / a.cap.hp - 1.17).abs() < 1e-4 && (b.boss.dmg / a.boss.dmg - 1.37).abs() < 1e-4);
+        assert!((b.boss.spd / a.boss.spd - 1.02).abs() < 1e-4);
+        assert_eq!((b.kb_res_big, b.dmg_res, b.bases), (43.0, 3.0, 4));
+        assert_eq!(b.sol_per_base, 47);
+        assert_eq!((b.coin_sol, b.coin_cap, b.coin_boss), (11.0, 33.0, 268.0));
+        assert_eq!((b.exp_sol, b.exp_cap, b.exp_boss), (2.0, 3.0, 4.0));
+    }
+
+    #[test]
     fn partial_json_keeps_defaults_and_bad_values_are_listed() {
-        let t: Tuning = serde_json::from_str(r#"{"dash_cd": 3, "sol": {"hp": 80}}"#).unwrap();
+        // config lama (sebelum ada stage): angka musuh dipindah ke Taman
+        let t = Tuning::from_json(serde_json::json!({"dash_cd": 3, "sol": {"hp": 80}, "coin_boss": 999})).unwrap();
         assert_eq!(t.dash_cd, 3.0);
-        assert_eq!(t.sol.hp, 80.0);
-        assert_eq!(t.sol.dmg, 6.0);
+        assert_eq!(t.taman.sol.hp, 80.0);
+        assert_eq!(t.taman.sol.dmg, 6.0);
+        assert_eq!(t.taman.coin_boss, 999.0);
+        assert_eq!(t.perumahan, StageTuning::perumahan(), "perumahan memakai default");
         assert_eq!(t.musou_per_dmg, 0.045);
         let bad = Tuning { dash_cd: -1.0, musou_radius: f32::NAN, ..Tuning::default() };
         let errs = bad.validate().unwrap_err();
