@@ -59,8 +59,8 @@ impl Default for StageTuning {
     fn default() -> Self {
         Self {
             sol: EnemyTuning::default(),
-            cap: EnemyTuning { hp: 340.0, dmg: 30.0, spd: 5.0, rng: 2.8, aggro: 30.0 },
-            boss: EnemyTuning { hp: 2600.0, dmg: 48.0, spd: 5.5, rng: 4.2, aggro: 999.0 },
+            cap: EnemyTuning { hp: 200.0, dmg: 30.0, spd: 5.0, rng: 2.8, aggro: 30.0 },
+            boss: EnemyTuning { hp: 1400.0, dmg: 48.0, spd: 5.5, rng: 4.2, aggro: 999.0 },
             sol_per_base: 44,
             sol_center: 60,
             boss_escort: 60,
@@ -90,10 +90,15 @@ impl StageTuning {
         let t = Self::default();
         let up = |e: EnemyTuning, k: f32| EnemyTuning { hp: e.hp * k, dmg: e.dmg * k, spd: e.spd * 1.02, ..e };
         let n = |v: u32| (v as f32 * 1.07).round() as u32;
+        // HP: kapten 5× tentara, ratu 7× kapten (23 Des); damage & kecepatan tetap ikut pengali.
+        // HP kecoa +17% dari semut (23 Des); damage tentara tetap ×1,11.
+        let sol = EnemyTuning { hp: t.sol.hp * 1.17, ..up(t.sol, 1.11) };
+        let cap = EnemyTuning { hp: sol.hp * 5.0, ..up(t.cap, 1.17) };
+        let boss = EnemyTuning { hp: cap.hp * 7.0, ..up(t.boss, 1.37) };
         Self {
-            sol: up(t.sol, 1.11),
-            cap: up(t.cap, 1.17),
-            boss: up(t.boss, 1.37),
+            sol,
+            cap,
+            boss,
             sol_per_base: n(t.sol_per_base),
             sol_center: n(t.sol_center),
             boss_escort: n(t.boss_escort),
@@ -771,8 +776,9 @@ mod tests {
     #[test]
     fn perumahan_is_derived_from_taman() {
         let (a, b) = (StageTuning::default(), StageTuning::perumahan());
-        assert!((b.sol.hp / a.sol.hp - 1.11).abs() < 1e-4 && (b.sol.dmg / a.sol.dmg - 1.11).abs() < 1e-4);
-        assert!((b.cap.hp / a.cap.hp - 1.17).abs() < 1e-4 && (b.boss.dmg / a.boss.dmg - 1.37).abs() < 1e-4);
+        assert!((b.sol.hp / a.sol.hp - 1.17).abs() < 1e-4 && (b.sol.dmg / a.sol.dmg - 1.11).abs() < 1e-4);
+        assert!((b.cap.hp / b.sol.hp - 5.0).abs() < 1e-4 && (b.boss.hp / b.cap.hp - 7.0).abs() < 1e-4 && (b.boss.dmg / a.boss.dmg - 1.37).abs() < 1e-4);
+        assert!((a.cap.hp / a.sol.hp - 5.0).abs() < 1e-4 && (a.boss.hp / a.cap.hp - 7.0).abs() < 1e-4);
         assert!((b.boss.spd / a.boss.spd - 1.02).abs() < 1e-4);
         assert_eq!((b.kb_res_big, b.dmg_res, b.bases), (43.0, 3.0, 4));
         assert_eq!(b.sol_per_base, 47);
