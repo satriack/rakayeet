@@ -1901,7 +1901,8 @@ impl Sim {
         let boss_hp = self
             .boss_id
             .and_then(|id| self.enemies.iter().find(|e| e.id == id))
-            .map_or(0, |e| e.hp.max(0.0).round() as u16);
+            // persen HP boss (0..65535), dibulatkan ke atas supaya boss yang masih hidup tidak terbaca 0
+            .map_or(0, |e| (e.hp.max(0.0) / stats(e.kind, self.stage).hp * 65535.0).ceil().min(65535.0) as u16);
         b.put_u16(boss_hp);
         b.put_u8(self.heroes.len() as u8);
         for (&id, h) in &self.heroes {
@@ -3037,6 +3038,21 @@ mod tests {
         s.strike(&mut h, &c);
         s.heroes.insert(1, h);
         assert!(s.enemies[0].hp < 1000.0, "Lethal menambah jangkauan");
+    }
+
+    #[test]
+    fn boss_hp_is_sent_as_fraction_of_stage_max() {
+        let (mut s, _) = sim_with(1);
+        s.enemies.clear();
+        let id = s.spawn(Kind::Boss, 100.0, 103.0, (100.0, 103.0));
+        s.boss_id = Some(id);
+        let max = stats(Kind::Boss, s.stage).hp;
+        let read = |s: &Sim| { let b = s.world_prefix(); u16::from_be_bytes([b[8], b[9]]) };
+        assert_eq!(read(&s), 65535);
+        s.enemy_mut(id).hp = max / 2.0;
+        assert!((read(&s) as i32 - 32768).abs() <= 1);
+        s.enemy_mut(id).hp = 0.001;
+        assert_eq!(read(&s), 1, "boss hidup tidak boleh terbaca 0");
     }
 
     #[test]

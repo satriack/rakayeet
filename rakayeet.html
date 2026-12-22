@@ -592,7 +592,7 @@ function sfx(k){if(!AC)return;const t=AC.currentTime;
  else if(k=='ouch'){if(Math.random()<.15&&vox('bite')){lastOuch=t;return}tone(t,240,90,.18,.18,'square')}
  else if(k=='ko')tone(t,520,880,.12,.15,'triangle')}
 // ---- state
-const TYPES={hero:{sc:1.12,rad:.6},sol:{hp:40,dmg:6,spd:4.6,sc:1,rad:.6,rng:1.9,ag:26},cap:{hp:340,dmg:30,spd:5,sc:1.7,rad:.95,rng:2.8,ag:30},boss:{hp:2600,dmg:48,spd:5.5,sc:3.2,rad:1.7,rng:4.2,ag:999}};
+const TYPES={hero:{sc:1.12,rad:.6},sol:{hp:7,dmg:6,spd:4.6,sc:1,rad:.6,rng:1.9,ag:26},cap:{hp:35,dmg:30,spd:5,sc:1.7,rad:.95,rng:2.8,ag:30},boss:{hp:245,dmg:48,spd:5.5,sc:3.2,rad:1.7,rng:4.2,ag:999}};
 let P,E,ko,musou,time,run=false,over=false,bossE=null,shake=0,hits=0,hitsT=0;
 function reset(){P={type:'hero',t:TYPES.hero,x:SPAWN.x,z:SPAWN.z,y:0,fx:0,fz:-1,yaw:Math.PI,hp:1000,max:1000,combo:-1,atkT:0,hitDone:true,queued:false,dashT:0,dashCd:0,musT:0,musTick:0,hitT:0,walk:0,mv:0,dmgT:0,defT:0,shCd:0,gunT:0,fireT:0,shotN:0};P.b=body('hero',P.t.sc);setWeapon(WI,TI);
  E=[];ko=0;musou=0;time=0;obj()}
@@ -1135,7 +1135,7 @@ function applyMe(x,z,hp,mus,buffs,seq){
  P.max=Math.max(ME&&ME.max_hp||1000,hp);P.hp=hp;musou=mus;
  if(buffs&1){if(P.dmgT<=0)P.dmgT=INV?INV.cfg.buff_atk_t:45}else P.dmgT=0;if(buffs&2){if(P.defT<=0)P.defT=INV?INV.cfg.buff_def_t:45}else P.defT=0;
  if(hp<=0&&!P.dead){P.dead=true;P.combo=-1;P.fireT=0;P.dashT=0;shake=.6;sfx('heavy');toast('Thanks for trying the demo version!',3)}}
-function onWorld(v){NET.tick=v.getUint32(1);srvClock(NET.tick);let o=5;ko=v.getUint16(o);o+=2;const fl=v.getUint8(o++);const bhp=v.getUint16(o);o+=2;if(bossE)bossE.hp=bhp;
+function onWorld(v){NET.tick=v.getUint32(1);srvClock(NET.tick);let o=5;ko=v.getUint16(o);o+=2;const fl=v.getUint8(o++);const bhp=v.getUint16(o);o+=2;if(bossE)bossE.hp=bhp/65535*bossE.t.hp;
  BASES.forEach((b,i)=>{if(fl>>i&1&&!b.taken){b.taken=true;setFlag(b,'red');obj()}});
  if(fl&8)$('boss').style.display='block';
  const np=v.getUint8(o++),seen=new Set();

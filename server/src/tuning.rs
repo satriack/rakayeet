@@ -61,10 +61,10 @@ impl Default for StageTuning {
             sol: EnemyTuning::default(),
             cap: EnemyTuning { hp: 35.0, dmg: 30.0, spd: 5.0, rng: 2.8, aggro: 30.0 },
             boss: EnemyTuning { hp: 245.0, dmg: 48.0, spd: 5.5, rng: 4.2, aggro: 999.0 },
-            sol_per_base: 44,
-            sol_center: 60,
-            boss_escort: 60,
-            max_alive: 340,
+            sol_per_base: 23,
+            sol_center: 13,
+            boss_escort: 29,
+            max_alive: 400,
             cap_giveup: 34.0,
             cap_leash: 70.0,
             exp_sol: 1.0,
@@ -85,11 +85,11 @@ impl Default for StageTuning {
 impl StageTuning {
     /// Stage Perumahan Los Angeles (kecoa), diturunkan dari Taman (keputusan user 18 Des 2026):
     /// HP & damage kecil +11%, kapten +17%, ratu +37%; gerak +2%; tahan knockback +3 poin;
-    /// damage diterima −3%; coin +7% & EXP +5% dibulatkan ke atas (19 Des); jumlah musuh +7%; 4 spot sebelum ratu muncul.
+    /// damage diterima −3%; coin +7% & EXP +5% dibulatkan ke atas (19 Des); jumlah semut tentara +5 per posisi (23 Des), batas hidup bersamaan tetap 400; 4 spot sebelum ratu muncul.
     pub fn perumahan() -> Self {
         let t = Self::default();
         let up = |e: EnemyTuning, k: f32| EnemyTuning { hp: e.hp * k, dmg: e.dmg * k, spd: e.spd * 1.02, ..e };
-        let n = |v: u32| (v as f32 * 1.07).round() as u32;
+        let n = |v: u32| v + 5;
         // HP: kapten 5× tentara, ratu 7× kapten (23 Des); damage & kecepatan tetap ikut pengali.
         // HP kecoa +17% dari semut (23 Des); damage tentara tetap ×1,11.
         let sol = EnemyTuning { hp: t.sol.hp * 1.17, ..up(t.sol, 1.11) };
@@ -102,7 +102,6 @@ impl StageTuning {
             sol_per_base: n(t.sol_per_base),
             sol_center: n(t.sol_center),
             boss_escort: n(t.boss_escort),
-            max_alive: n(t.max_alive),
             exp_sol: (t.exp_sol * 1.05).ceil(),
             exp_cap: (t.exp_cap * 1.05).ceil(),
             exp_boss: (t.exp_boss * 1.05).ceil(),
@@ -781,7 +780,7 @@ mod tests {
         assert!((a.cap.hp / a.sol.hp - 5.0).abs() < 1e-4 && (a.boss.hp / a.cap.hp - 7.0).abs() < 1e-4);
         assert!((b.boss.spd / a.boss.spd - 1.02).abs() < 1e-4);
         assert_eq!((b.kb_res_big, b.dmg_res, b.bases), (43.0, 3.0, 4));
-        assert_eq!(b.sol_per_base, 47);
+        assert_eq!((b.sol_per_base, b.sol_center, b.boss_escort, b.max_alive), (28, 18, 34, 400));
         assert_eq!((b.coin_sol, b.coin_cap, b.coin_boss), (11.0, 33.0, 268.0));
         assert_eq!((b.exp_sol, b.exp_cap, b.exp_boss), (2.0, 3.0, 4.0));
     }

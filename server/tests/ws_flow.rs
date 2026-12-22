@@ -113,7 +113,7 @@ async fn player_joins_and_receives_snapshots() {
     );
     let mini = recv_kind(&mut ws, s2c::MINIMAP).await;
     let all = u16::from_be_bytes([mini[1], mini[2]]);
-    assert_eq!(all, 3 * 44 + 3 + 60, "MINIMAP berisi semua semut + kapten");
+    assert_eq!(all, 3 * 23 + 3 + 13, "MINIMAP berisi semua semut + kapten");
 }
 
 #[tokio::test]
