@@ -155,7 +155,7 @@ async fn second_player_sees_first_players_weapon_and_movement() {
     assert!(seen.is_some(), "B melihat senjata & posisi baru A");
 }
 
-const PLAYER_BYTES: usize = 19;
+const PLAYER_BYTES: usize = 21;
 
 fn id_of(info: &[u8]) -> u16 {
     u16::from_be_bytes([info[1], info[2]])

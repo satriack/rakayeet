@@ -142,6 +142,14 @@ impl Stage {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TalentCfg {
+    pub amt: f32,
+    pub max: u32,
+    pub base: f32,
+    pub g: f32,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Tuning {
@@ -150,10 +158,13 @@ pub struct Tuning {
     /// Poin status per naik level & efek tiap poin.
     pub stat_per_level: u32,
     pub st_hp: f32,
-    pub st_dmg: f32,
+    /// Poin Damage (Info Karakter): +% damage per poin (pengali semua serangan, termasuk talent Combat).
+    pub st_dmg_pct: f32,
     /// Poin Damage dihitung per detik: serangan yang lebih sering dari ini (dtk) mendapat flat × (jeda ÷ ini).
     pub flat_ref_s: f32,
-    /// Poin Defense: +% defense senjata per poin.
+    /// Defense dasar karakter (senjata tidak lagi memberi defense).
+    pub hero_def: f32,
+    /// Poin Defense: +% defense karakter per poin.
     pub st_def: f32,
     /// Persen per poin.
     pub st_spd: f32,
@@ -162,6 +173,38 @@ pub struct Tuning {
     pub min_dmg_taken: f32,
     pub dash_cd: f32,
     pub dash_dmg: f32,
+    // ---- talent (beli pakai coin). Urutan: Combat, Nimble, Fortify, Aegis, Fleet, Lethal.
+    /// Besar efek per poin: damage flat, −% jeda, +HP, +defense, +m/dtk jalan, +% area serang.
+    pub tl_cmb_amt: f32,
+    pub tl_nim_amt: f32,
+    pub tl_fort_amt: f32,
+    pub tl_aeg_amt: f32,
+    pub tl_fleet_amt: f32,
+    pub tl_leth_amt: f32,
+    pub tl_cmb_max: u32,
+    pub tl_nim_max: u32,
+    pub tl_fort_max: u32,
+    pub tl_aeg_max: u32,
+    pub tl_fleet_max: u32,
+    pub tl_leth_max: u32,
+    /// Biaya poin ke-n (n dari 1) = base × (1 + g%)^(n−1).
+    pub tl_cmb_base: f32,
+    pub tl_nim_base: f32,
+    pub tl_fort_base: f32,
+    pub tl_aeg_base: f32,
+    pub tl_fleet_base: f32,
+    pub tl_leth_base: f32,
+    pub tl_cmb_g: f32,
+    pub tl_nim_g: f32,
+    pub tl_fort_g: f32,
+    pub tl_aeg_g: f32,
+    pub tl_fleet_g: f32,
+    pub tl_leth_g: f32,
+    /// Selisih maksimal antar talent (dinormalisasi ke skala 100 poin, mis. maks 10 → ×10).
+    pub tl_gap: u32,
+    pub tl_reset_cost: u32,
+    /// Reset mengembalikan % ini dari coin yang sudah dipakai untuk talent.
+    pub tl_refund_pct: f32,
     pub dash_stun: f32,
     /// Kebal tambahan sesudah dash selesai (detik).
     pub dash_grace: f32,
@@ -286,9 +329,10 @@ impl Default for Tuning {
     fn default() -> Self {
         Self {
             hero_max_hp: 1000.0,
-            stat_per_level: 5,
+            stat_per_level: 2,
             st_hp: 100.0,
-            st_dmg: 2.0,
+            st_dmg_pct: 3.0,
+            hero_def: 5.0,
             flat_ref_s: 0.6,
             st_def: 1.0,
             st_spd: 0.2,
@@ -296,10 +340,37 @@ impl Default for Tuning {
             min_dmg_taken: 2.0,
             dash_cd: 5.0,
             dash_dmg: 10.0,
+            tl_cmb_amt: 0.25,
+            tl_nim_amt: 0.15,
+            tl_fort_amt: 100.0,
+            tl_aeg_amt: 0.2,
+            tl_fleet_amt: 0.2,
+            tl_leth_amt: 2.0,
+            tl_cmb_max: 100,
+            tl_nim_max: 100,
+            tl_fort_max: 100,
+            tl_aeg_max: 100,
+            tl_fleet_max: 10,
+            tl_leth_max: 10,
+            tl_cmb_base: 10000.0,
+            tl_nim_base: 10000.0,
+            tl_fort_base: 7500.0,
+            tl_aeg_base: 12500.0,
+            tl_fleet_base: 12500.0,
+            tl_leth_base: 10000.0,
+            tl_cmb_g: 2.5,
+            tl_nim_g: 2.5,
+            tl_fort_g: 2.5,
+            tl_aeg_g: 2.5,
+            tl_fleet_g: 35.0,
+            tl_leth_g: 35.0,
+            tl_gap: 20,
+            tl_reset_cost: 1_000_000,
+            tl_refund_pct: 20.0,
             dash_stun: 0.2,
             dash_grace: 0.15,
             dash_stun_boss: 0.2,
-            musou_dmg: 45.0,
+            musou_dmg: 30.0,
             musou_t: 2.0,
             musou_tick: 0.1,
             musou_orb_t: 0.1,
@@ -421,6 +492,19 @@ impl Tuning {
     }
 
     /// Rentang defense dasar senjata `ci` (0..3 dekat, 4..5 jauh) tier `ti`.
+    /// Angka talent ke-`i` (lihat `talents::KEYS`).
+    pub fn talent(&self, i: usize) -> TalentCfg {
+        let (amt, max, base, g) = match i {
+            0 => (self.tl_cmb_amt, self.tl_cmb_max, self.tl_cmb_base, self.tl_cmb_g),
+            1 => (self.tl_nim_amt, self.tl_nim_max, self.tl_nim_base, self.tl_nim_g),
+            2 => (self.tl_fort_amt, self.tl_fort_max, self.tl_fort_base, self.tl_fort_g),
+            3 => (self.tl_aeg_amt, self.tl_aeg_max, self.tl_aeg_base, self.tl_aeg_g),
+            4 => (self.tl_fleet_amt, self.tl_fleet_max, self.tl_fleet_base, self.tl_fleet_g),
+            _ => (self.tl_leth_amt, self.tl_leth_max, self.tl_leth_base, self.tl_leth_g),
+        };
+        TalentCfg { amt, max, base, g }
+    }
+
     pub fn def_range(&self, ci: u8, ti: u8) -> [f32; 2] {
         let r = if ci < 4 { &self.def_melee } else { &self.def_ranged };
         r[(ti as usize).min(5)]
@@ -543,7 +627,19 @@ impl Tuning {
         chk("dash_grace", self.dash_grace, 0.0, 2.0);
         chk("stat_per_level", self.stat_per_level as f32, 0.0, 100.0);
         chk("st_hp", self.st_hp, 0.0, 10000.0);
-        chk("st_dmg", self.st_dmg, 0.0, 1000.0);
+        chk("st_dmg_pct", self.st_dmg_pct, 0.0, 100.0);
+        chk("hero_def", self.hero_def, 0.0, 95.0);
+        for i in 0..crate::talents::N {
+            let c = self.talent(i);
+            let n = crate::talents::KEYS[i];
+            chk(&format!("tl_{n}_amt"), c.amt, 0.0, 100000.0);
+            chk(&format!("tl_{n}_max"), c.max as f32, 1.0, 1000.0);
+            chk(&format!("tl_{n}_base"), c.base, 0.0, 1e9);
+            chk(&format!("tl_{n}_g"), c.g, 0.0, 100.0);
+        }
+        chk("tl_gap", self.tl_gap as f32, 0.0, 1000.0);
+        chk("tl_reset_cost", self.tl_reset_cost as f32, 0.0, 2e9);
+        chk("tl_refund_pct", self.tl_refund_pct, 0.0, 100.0);
         chk("flat_ref_s", self.flat_ref_s, 0.05, 10.0);
         chk("st_def", self.st_def, 0.0, 100.0);
         chk("def_cap", self.def_cap, 0.0, 95.0);

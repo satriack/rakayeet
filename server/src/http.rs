@@ -20,6 +20,8 @@ use crate::ws::{self, AppState};
 const PUBLIC_FILES: &[&str] = &[
     "rakayeet.html",
     "model.js",
+    "fx_bolt.png",
+    "fx_wind.glb",
     "bite.mp3",
     "hit1.mp3",
     "hit2.mp3",
@@ -105,7 +107,7 @@ mod tests {
 
     #[test]
     fn game_assets_are_public() {
-        for p in ["/", "/rakayeet.html", "/model.js", "/hit1.mp3", "/win.mp3"] {
+        for p in ["/", "/rakayeet.html", "/model.js", "/fx_bolt.png", "/fx_wind.glb", "/hit1.mp3", "/win.mp3"] {
             assert!(is_public_path(p), "{p}");
         }
     }

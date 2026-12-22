@@ -345,12 +345,14 @@ struct Hero {
     orb: OrbFx,
     /// Σ (level + 1) orb di senjata yang dipakai (untuk durasi jurus).
     orb_lv: f32,
+    /// Orb untuk efek visual senjata: jenis<<4 | level per slot, 0xFF = kosong.
+    orb_vis: [u8; 2],
     /// Pengali flat poin Damage untuk serangan yang sedang diproses (1 = penuh).
     flat_k: f32,
-    /// Poin status akun.
+    /// Pengali damage serangan yang sedang diproses (level, Crimson, buff), ikut mengali talent Combat.
+    flat_mul: f32,
+    /// Poin status akun + talent.
     stats: crate::stats::Stats,
-    /// Defense dasar senjata yang dipakai (% potongan damage sebelum orb & poin).
-    def_base: f32,
 }
 
 impl Hero {
@@ -383,18 +385,29 @@ impl Hero {
     }
 
     fn max_hp(&self) -> f32 {
-        max_hp_for(self.level) + self.stats.hp as f32 * tun().st_hp
+        let t = tun();
+        max_hp_for(self.level) + self.stats.hp as f32 * t.st_hp + self.tal(2) * t.tl_fort_amt
+    }
+
+    /// Level talent ke-`i` (Combat, Nimble, Fortify, Aegis, Fleet, Lethal).
+    fn tal(&self, i: usize) -> f32 {
+        self.stats.tal[i] as f32
+    }
+
+    /// Pengali jangkauan/area serangan senjata dari talent Lethal (musou tidak ikut).
+    fn reach(&self) -> f32 {
+        1.0 + self.tal(5) * tun().tl_leth_amt / 100.0
     }
 
     /// Jeda serangan: dipotong orb (ms) lalu poin kecepatan serang (%), tidak di bawah batas minimal.
-    /// Defense total (= % potongan damage, sebelum batas): senjata × (1 + % Verdant + poin × st_def %).
+    /// Defense total (= % potongan damage, sebelum batas): (dasar karakter + talent Aegis) × (1 + % Verdant + poin × st_def %).
     fn def_total(&self, t: &Tuning) -> f32 {
-        self.def_base * (1.0 + self.orb.def / 100.0 + self.stats.def as f32 * t.st_def / 100.0)
+        (t.hero_def + self.tal(3) * t.tl_aeg_amt) * (1.0 + self.orb.def / 100.0 + self.stats.def as f32 * t.st_def / 100.0)
     }
 
     fn delay(&self, base: f32) -> f32 {
         let t = tun();
-        let a = 1.0 - self.stats.aspd as f32 * t.st_aspd / 100.0;
+        let a = 1.0 - self.stats.aspd as f32 * t.st_aspd / 100.0 - self.tal(1) * t.tl_nim_amt / 100.0;
         (inventory::faster(&t, base, self.orb.delay) * a).max(base * t.orb_min_delay_pct / 100.0)
     }
 
@@ -765,9 +778,10 @@ impl Sim {
                 inv_n: [0, 0],
                 orb: OrbFx::default(),
                 orb_lv: 0.0,
+                orb_vis: [0xFF; 2],
                 flat_k: 1.0,
                 stats: Default::default(),
-                def_base: { let [lo, hi] = tun().def_range(0, 0); ((lo + hi) / 2.0).floor() },
+                flat_mul: 1.0,
             },
         );
     }
@@ -929,9 +943,12 @@ impl Sim {
         }
         h.ci = w.ci.min(5);
         h.ti = w.ti.min(5);
-        h.def_base = w.def;
         h.orb = inventory::fx(&tun(), w.ci, &w.orbs);
         h.orb_lv = w.orbs.iter().map(|&(_, lv)| lv as f32 + 1.0).sum();
+        h.orb_vis = [0xFF; 2];
+        for (v, &(t, lv)) in h.orb_vis.iter_mut().zip(&w.orbs) {
+            *v = t.min(15) << 4 | lv.min(15);
+        }
     }
 
     pub fn leave(&mut self, id: u16) {
@@ -970,8 +987,7 @@ impl Sim {
             h.ci = ci;
             h.ti = ti;
             h.combo = -1;
-            let [lo, hi] = tun().def_range(ci, ti);
-            h.def_base = ((lo + hi) / 2.0).floor();
+            h.orb_vis = [0xFF; 2];
         }
     }
 
@@ -1084,7 +1100,7 @@ impl Sim {
         h.sh_cd -= dt * h.spd_mul();
         h.rec_t -= dt * h.spd_mul();
 
-        let mut sp = 9.0;
+        let mut sp = 9.0 + h.tal(4) * tun().tl_fleet_amt;
         h.moving = false;
         if h.dash_t > 0.0 {
             h.dash_t -= dt;
@@ -1161,6 +1177,7 @@ impl Sim {
                 h.mus_tick += h.delay(tun().musou_tick);
                 h.mus_tick = h.mus_tick.max(0.0);
                 h.flat_k = flat_k(tun().musou_tick);
+                h.flat_mul = h.mus_mul();
                 for i in 0..self.enemies.len() {
                     let e = &self.enemies[i];
                     let (dx, dz) = (e.x - h.x, e.z - h.z);
@@ -1179,6 +1196,7 @@ impl Sim {
                     }
                 }
                 h.flat_k = 1.0;
+                h.flat_mul = 1.0;
                 for b in 0..self.prizes.len() {
                     let p = self.boxes[b];
                     if (p.x - h.x).hypot(p.z - h.z) < tun().musou_radius {
@@ -1203,10 +1221,12 @@ impl Sim {
         let (cx, cz) = (h.x + h.fx * c.off, h.z + h.fz * c.off);
         let circle = c.a <= -0.99;
         let (fx, fz) = (h.fx, h.fz);
+        let cr = c.r * h.reach();
+        h.flat_mul = h.dmg_mul();
         let inside = |x: f32, z: f32, rad: f32| {
             let (dx, dz) = (x - cx, z - cz);
             let d = nz(dx.hypot(dz));
-            d < c.r + rad && (circle || d < 1.3 || (dx * fx + dz * fz) / d > sp)
+            d < cr + rad && (circle || d < 1.3 || (dx * fx + dz * fz) / d > sp)
         };
         let (hx, hz) = (h.x, h.z);
         for i in 0..self.enemies.len() {
@@ -1218,6 +1238,7 @@ impl Sim {
             let d = nz(dx.hypot(dz));
             self.hurt(i, h, c.dmg * h.dmg_mul(), dx / d, dz / d, c.kb, c.up, false);
         }
+        h.flat_mul = 1.0;
         for b in 0..self.prizes.len() {
             let p = self.boxes[b];
             if !self.prizes[b].open && inside(p.x, p.z, 0.9) && !self.map.wall_between(hx, hz, p.x, p.z) {
@@ -1234,7 +1255,7 @@ impl Sim {
                 tun().bow_range[ti]
             } else {
                 tun().gun_range[ti] + tun().gun_spread[ti]
-            };
+            } * h.reach();
             let nearest = self
                 .enemies
                 .iter()
@@ -1280,6 +1301,9 @@ impl Sim {
     /// Port `areaHit()` + `inArea()`: persegi panjang di depan pemain (+ lingkaran ujung).
     fn area_hit(&mut self, h: &mut Hero, dmg: f32, len: f32, wid: f32, rr: f32, kb: f32) {
         let (px, pz, fx, fz) = (h.x, h.z, h.fx, h.fz);
+        let k = h.reach();
+        let (len, wid, rr) = (len * k, wid * k, rr * k);
+        h.flat_mul = h.dmg_mul();
         let in_area = |x: f32, z: f32, rad: f32| {
             let (dx, dz) = (x - px, z - pz);
             let al = dx * fx + dz * fz;
@@ -1296,6 +1320,7 @@ impl Sim {
                 self.hurt(i, h, dmg, fx, fz, kb, 0.0, true);
             }
         }
+        h.flat_mul = 1.0;
         for b in 0..self.prizes.len() {
             let p = self.boxes[b];
             if !self.prizes[b].open && in_area(p.x, p.z, 0.9) && !self.map.wall_between(px, pz, p.x, p.z) {
@@ -1324,7 +1349,11 @@ impl Sim {
         // Hanya damage yang benar-benar masuk (tanpa sisa melebihi HP) yang mengisi musou.
         // Poin Damage: tambahan flat tiap serangan.
         // Resisten damage stage (mis. kecoa −3%) berlaku untuk semua damage, termasuk poin Damage.
-        let dmg = (dmg + by.stats.dmg as f32 * tun().st_dmg * by.flat_k) * (1.0 - tun().stage(self.stage).dmg_res / 100.0);
+        // Talent Combat: flat per serangan (dikecilkan untuk serangan cepat, ikut pengali level/Crimson/buff).
+        // Poin Damage (Info Karakter): +% dari semuanya. Resisten stage paling akhir.
+        let t = tun();
+        let flat = by.tal(0) * t.tl_cmb_amt * by.flat_k * by.flat_mul;
+        let dmg = (dmg + flat) * (1.0 + by.stats.dmg as f32 * t.st_dmg_pct / 100.0) * (1.0 - t.stage(self.stage).dmg_res / 100.0);
         let applied = dmg.min(e.hp.max(0.0));
         e.hp -= dmg;
         e.hit_t = 0.12;
@@ -1852,7 +1881,7 @@ impl Sim {
 
     /// Bagian WORLD yang sama untuk semua pemain: header + semua pemain.
     fn world_prefix(&self) -> BytesMut {
-        let mut b = BytesMut::with_capacity(16 + self.heroes.len() * 19 + 64 * ENEMY_BYTES);
+        let mut b = BytesMut::with_capacity(16 + self.heroes.len() * 21 + 64 * ENEMY_BYTES);
         b.put_u8(protocol::s2c::WORLD);
         b.put_u32(self.tick);
         b.put_u16(self.ko.min(u16::MAX as u32) as u16);
@@ -1899,6 +1928,8 @@ impl Sim {
             b.put_u8(if h.combo >= 0 { h.combo as u8 } else { 0xFF });
             b.put_u8(h.shots);
             b.put_u8(h.strikes);
+            b.put_u8(h.orb_vis[0]);
+            b.put_u8(h.orb_vis[1]);
         }
         b
     }
@@ -2111,7 +2142,7 @@ mod tests {
             .rev()
             .find(|m| m[0] == s2c::WORLD)
             .expect("WORLD");
-        let o = 11 + w[10] as usize * 19;
+        let o = 11 + w[10] as usize * 21;
         let n = u16::from_be_bytes([w[o], w[o + 1]]) as usize;
         (0..n)
             .map(|i| u16::from_be_bytes([w[o + 2 + i * 11], w[o + 3 + i * 11]]))
@@ -2551,9 +2582,9 @@ mod tests {
 
     #[test]
     fn musou_damage_scales_with_tier_same_for_every_weapon() {
-        assert!((musou_pulse(0, 1) - 45.0 * 1.1).abs() < 0.01, "Kayu = 49,5");
-        assert!((musou_pulse(0, 5) - 85.5).abs() < 0.01, "Kristal = 45 × 1,9");
-        assert!((musou_pulse(0, 0) - 45.0).abs() < 0.01, "Plastik = 45");
+        assert!((musou_pulse(0, 1) - 30.0 * 1.1).abs() < 0.01, "Kayu = 33");
+        assert!((musou_pulse(0, 5) - 57.0).abs() < 0.01, "Kristal = 30 × 1,9");
+        assert!((musou_pulse(0, 0) - 30.0).abs() < 0.01, "Plastik = 30");
         for ci in 1..6 {
             assert!(
                 (musou_pulse(ci, 3) - musou_pulse(0, 3)).abs() < 0.01,
@@ -2583,9 +2614,8 @@ mod tests {
         assert!((s.heroes[&1].mus_mul() - 1.04).abs() < 1e-5);
         assert!((s.heroes[&1].dash_mul() - 1.04).abs() < 1e-5);
         assert!((s.heroes[&1].dash_stun_mul() - 1.2).abs() < 1e-5);
-        s.heroes.get_mut(&1).unwrap().def_base = 0.0;
         s.hurt_hero(1, 100.0, Kind::Sol);
-        assert!((s.heroes[&1].hp - 940.0).abs() < 1e-3, "level tidak mengurangi damage");
+        assert!((s.heroes[&1].hp - 945.0).abs() < 1e-3, "level tidak mengurangi damage, hanya def dasar 5%");
     }
 
     #[test]
@@ -2641,6 +2671,29 @@ mod tests {
         let h = &s.heroes[&1];
         assert_eq!((h.ci, h.ti), (4, 1));
         assert_eq!(h.orb.slow, 11.5);
+    }
+
+    #[test]
+    fn orb_visual_follows_selected_weapon() {
+        use crate::inventory::*;
+        let (mut s, _) = sim_with(1);
+        s.set_account(1, 7, 0);
+        s.set_loadout(
+            1,
+            vec![
+                WeaponLoad { id: 10, ci: 1, ti: 0, orbs: vec![(VIOLET_MELEE, 3), (SOLARIS, 7)], def: 5.0 },
+                WeaponLoad { id: 11, ci: 4, ti: 1, orbs: vec![(INDIGO, 0)], def: 4.0 },
+                WeaponLoad { id: 12, ci: 0, ti: 0, orbs: vec![], def: 4.0 },
+            ],
+            [3, 3],
+        );
+        assert_eq!(s.heroes[&1].orb_vis, [VIOLET_MELEE << 4 | 3, SOLARIS << 4 | 7]);
+        s.select_weapon(1, 11);
+        assert_eq!(s.heroes[&1].orb_vis, [INDIGO << 4, 0xFF], "slot kosong = 0xFF");
+        s.select_weapon(1, 12);
+        assert_eq!(s.heroes[&1].orb_vis, [0xFF; 2]);
+        let snap = s.world_prefix();
+        assert_eq!(&snap[snap.len() - 2..], &[0xFF, 0xFF], "2 byte orb di akhir entri pemain");
     }
 
     #[test]
@@ -2889,7 +2942,7 @@ mod tests {
         (h.x, h.z, h.musou) = (100.0, 100.0, 100.0);
         s.control(1, 1, 0, 0, false, press::MUSOU);
         s.step();
-        assert!((1e6 - s.enemies[0].hp - 45.0 * 0.85).abs() < 0.01);
+        assert!((1e6 - s.enemies[0].hp - 30.0 * 0.85).abs() < 0.01);
         // jeda 0,1 dtk: ±20 denyut dalam 2 dtk
         let hits = (2.0 / tun().musou_tick).round();
         assert_eq!(hits, 20.0);
@@ -2900,13 +2953,13 @@ mod tests {
         use crate::stats::Stats;
         let (mut s, _) = sim_with(1);
         let hp0 = s.heroes[&1].max_hp();
-        s.set_stats(1, Stats { hp: 3, dmg: 5, def: 4, spd: 10, aspd: 50 });
+        // Aegis 75 × 0,2 + dasar 5 = defense karakter 20
+        s.set_stats(1, Stats { hp: 3, dmg: 5, def: 4, spd: 10, aspd: 50, tal: [0, 0, 0, 75, 0, 0] });
         let h = &s.heroes[&1];
         assert_eq!(h.max_hp(), hp0 + 300.0, "HP +100/poin");
         assert_eq!(h.hp, h.max_hp(), "HP penuh ikut naik");
         assert!((h.delay(1.0) - 0.9).abs() < 1e-5, "50 poin × 0,2% = jeda −10%");
-        // defense senjata 20, 4 poin (+1%/poin) → 20,8% potongan: kapten 30 → 23,76; semut 6 → 4,752
-        s.heroes.get_mut(&1).unwrap().def_base = 20.0;
+        // defense karakter 20, 4 poin (+1%/poin) → 20,8% potongan: kapten 30 → 23,76; semut 6 → 4,752
         let hp = s.heroes[&1].hp;
         s.hurt_hero(1, 30.0, Kind::Cap);
         assert!((hp - s.heroes[&1].hp - 23.76).abs() < 1e-3);
@@ -2923,20 +2976,67 @@ mod tests {
         s.hurt_hero(1, 30.0, Kind::Cap);
         assert!((hp - s.heroes[&1].hp - 30.0 * 0.9 * 0.752).abs() < 1e-3);
         // batas 75%: defense 200 → kapten 30 × 0,9 × 0,25
-        s.heroes.get_mut(&1).unwrap().def_base = 200.0;
+        s.heroes.get_mut(&1).unwrap().stats.tal[3] = 975;
         let hp = s.heroes[&1].hp;
         s.hurt_hero(1, 30.0, Kind::Cap);
         assert!((hp - s.heroes[&1].hp - 30.0 * 0.9 * 0.25).abs() < 1e-3);
         s.heroes.get_mut(&1).unwrap().def_t = 0.0;
         s.heroes.get_mut(&1).unwrap().orb = Default::default();
-        // damage 5 poin = +10 per pukulan
+        // damage 5 poin = +15% (3%/poin)
         s.enemies.clear();
         s.spawn(Kind::Sol, 0.0, 0.0, (0.0, 0.0));
         s.enemies[0].hp = 1000.0;
         let mut by = s.heroes.remove(&1).unwrap();
         s.hurt(0, &mut by, 20.0, 1.0, 0.0, 0.0, 0.0, false);
         s.heroes.insert(1, by);
-        assert!((1000.0 - s.enemies[0].hp - 30.0).abs() < 1e-4);
+        assert!((1000.0 - s.enemies[0].hp - 23.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn talents_apply() {
+        use crate::stats::Stats;
+        let t = Tuning::default();
+        let (mut s, _) = sim_with(1);
+        let hp0 = s.heroes[&1].max_hp();
+        s.set_stats(1, Stats { tal: [0, 100, 10, 0, 10, 10], ..Default::default() });
+        let h = &s.heroes[&1];
+        assert_eq!(h.max_hp(), hp0 + 1000.0, "Fortify +100 HP/poin");
+        assert!((h.delay(1.0) - 0.85).abs() < 1e-5, "Nimble 100 × 0,15% = jeda −15%");
+        assert!((h.delay(0.25) - 0.25 * 0.85).abs() < 1e-5);
+        assert!((h.reach() - 1.2).abs() < 1e-5, "Lethal 10 × 2%");
+        // Fleet 10 × 0,2 → jalan 11 m/dtk, dibanding 9 tanpa talent
+        let walk = |fleet: u32| {
+            let (mut s, _) = sim_with(1);
+            s.enemies.clear();
+            s.set_stats(1, Stats { tal: [0, 0, 0, 0, fleet, 0], ..Default::default() });
+            let h = s.heroes.get_mut(&1).unwrap();
+            (h.x, h.z) = (100.0, 100.0);
+            s.control(1, 1, 127, 0, false, 0);
+            s.step();
+            let h = &s.heroes[&1];
+            (h.x - 100.0).hypot(h.z - 100.0)
+        };
+        let r = walk(10) / walk(0);
+        assert!((r - (9.0 + 10.0 * t.tl_fleet_amt) / 9.0).abs() < 1e-3, "rasio {r}");
+    }
+
+    #[test]
+    fn lethal_extends_melee_reach_not_musou() {
+        let (mut s, _) = sim_with(1);
+        s.enemies.clear();
+        s.set_weapon(1, 0, 0);
+        // tombak tebasan 1: jangkauan 4,0 × 0,9 (Plastik) = 3,6 + radius semut 0,6 → 4,2; dengan Lethal 10 → 3,6 × 1,2 = 4,32 + 0,6
+        s.spawn(Kind::Sol, 0.0, 104.6, (0.0, 104.6));
+        s.enemies[0].hp = 1000.0;
+        let c = combo_move(0, 0, 0);
+        let mut h = s.heroes.remove(&1).unwrap();
+        (h.x, h.z, h.fx, h.fz) = (0.0, 100.0, 0.0, 1.0);
+        s.strike(&mut h, &c);
+        assert_eq!(s.enemies[0].hp, 1000.0, "tanpa Lethal tidak sampai");
+        h.stats.tal[5] = 10;
+        s.strike(&mut h, &c);
+        s.heroes.insert(1, h);
+        assert!(s.enemies[0].hp < 1000.0, "Lethal menambah jangkauan");
     }
 
     #[test]
@@ -2984,9 +3084,9 @@ mod tests {
         assert_eq!(flat_k(t.bow_cd[0]), 1.0, "panah plastik 0,7 dtk > acuan 0,6 dtk: flat penuh");
         assert!((flat_k(t.bow_cd[5]) - 0.4 / 0.6).abs() < 1e-5);
         assert!((flat_k(t.musou_tick) - 0.1 / 0.6).abs() < 1e-5);
-        // lewat tembakan sungguhan: 5 poin Damage = +10 flat, gatling hanya ×k per peluru
+        // lewat tembakan sungguhan: Combat 40 = +10 flat (gatling hanya ×k per peluru), lalu Damage 5 poin = +15%
         let (mut s, _) = sim_with(1);
-        s.set_stats(1, Stats { hp: 0, dmg: 5, def: 0, spd: 0, aspd: 0 });
+        s.set_stats(1, Stats { dmg: 5, tal: [40, 0, 0, 0, 0, 0], ..Default::default() });
         s.set_weapon(1, GUN, 0);
         s.enemies.clear();
         s.spawn(Kind::Sol, 0.0, 3.0, (0.0, 0.0));
@@ -3003,7 +3103,7 @@ mod tests {
         s.area_hit(&mut by, tun().gun_dmg[0], tun().gun_range[0], GUN_W[0], tun().gun_spread[0], 1.5);
         s.heroes.insert(1, by);
         let lost = 1000.0 - s.enemies[0].hp;
-        let want = tun().gun_dmg[0] + 10.0 * flat_k(1.0 / tun().gun_rate);
+        let want = (tun().gun_dmg[0] + 10.0 * flat_k(1.0 / tun().gun_rate)) * 1.15;
         assert!((lost - want).abs() < 1e-3, "{lost} vs {want}");
     }
 

@@ -24,6 +24,9 @@ pub struct Stats {
     pub def: u32,
     pub spd: u32,
     pub aspd: u32,
+    /// Level talent (dibeli pakai coin), lihat `talents::KEYS`.
+    #[serde(skip)]
+    pub tal: crate::talents::Talents,
 }
 
 impl Stats {
@@ -43,7 +46,8 @@ pub async fn load(db: &PgPool, uid: i64) -> Result<Stats, sqlx::Error> {
         .fetch_one(db)
         .await?;
     let g = |i: usize| r.get::<i32, _>(i).max(0) as u32;
-    Ok(Stats { hp: g(0), dmg: g(1), def: g(2), spd: g(3), aspd: g(4) })
+    let (tal, _) = crate::talents::load(db, uid).await?;
+    Ok(Stats { hp: g(0), dmg: g(1), def: g(2), spd: g(3), aspd: g(4), tal })
 }
 
 pub fn router(state: ApiState) -> Router {
@@ -128,11 +132,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn five_points_per_level() {
+    fn two_points_per_level() {
         let t = Tuning::default();
         assert_eq!(earned(&t, 1), 0);
-        assert_eq!(earned(&t, 2), 5);
-        assert_eq!(earned(&t, 11), 50);
-        assert_eq!(Stats { hp: 1, dmg: 2, def: 3, spd: 4, aspd: 5 }.used(), 15);
+        assert_eq!(earned(&t, 2), 2);
+        assert_eq!(earned(&t, 11), 20);
+        assert_eq!(Stats { hp: 1, dmg: 2, def: 3, spd: 4, aspd: 5, tal: [9; 6] }.used(), 15);
     }
 }

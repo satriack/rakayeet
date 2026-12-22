@@ -424,6 +424,7 @@ const MIGRATIONS: &[(i32, &str)] = &[
     (9, include_str!("../migrations/0009_anticheat.sql")),
     (10, include_str!("../migrations/0010_stage_unlock.sql")),
     (11, include_str!("../migrations/0011_weapon_def.sql")),
+    (12, include_str!("../migrations/0012_talents.sql")),
 ];
 
 async fn migrate(db: &PgPool) -> anyhow::Result<()> {
@@ -843,7 +844,11 @@ async fn me(State(st): State<ApiState>, h: HeaderMap) -> Response {
             let t = crate::tuning::get();
             let lv = level_for(u.exp);
             let stat_free = crate::stats::earned(&t, lv).saturating_sub(stats.used());
-            let max_hp = max_hp_for(lv) + stats.hp as f32 * t.st_hp;
+            let max_hp = max_hp_for(lv) + stats.hp as f32 * t.st_hp + stats.tal[2] as f32 * t.tl_fort_amt;
+            let talents = match st.accounts.pg() {
+                Some(db) => crate::talents::load(db, u.id).await.ok().map(|(tal, spent)| crate::talents::view(&t, &tal, spent)),
+                None => None,
+            };
             reply(
                 StatusCode::OK,
                 json!({
@@ -851,7 +856,7 @@ async fn me(State(st): State<ApiState>, h: HeaderMap) -> Response {
                     "reset_pending": pending, "exp": u.exp, "coins": u.coins, "level": level_for(u.exp),
                     "level_exp": exp_floor(level_for(u.exp)), "next_exp": exp_floor(level_for(u.exp)) + exp_to_next(level_for(u.exp)),
                     "level_max": level_max(), "stage_unlocked": unlocked, "stages": crate::tuning::Stage::ALL.iter().map(|s| json!({ "id": s.id(), "name": s.name(), "playable": s.playable(), "unlocked": s.id() <= unlocked })).collect::<Vec<_>>(), "dash_cd": crate::coop::dash_cd_for(level_for(u.exp)), "max_hp": max_hp.round() as u32, "stats": stats, "stat_free": stat_free,
-                    "stat_cfg": { "hp": t.st_hp, "dmg": t.st_dmg, "flat_ref": t.flat_ref_s, "def": t.st_def, "spd": t.st_spd, "aspd": t.st_aspd, "min_dmg": t.min_dmg_taken, "per_level": t.stat_per_level },
+                    "talents": talents, "stat_cfg": { "hp": t.st_hp, "dmg": t.st_dmg_pct, "flat_ref": t.flat_ref_s, "hero_def": t.hero_def, "def": t.st_def, "spd": t.st_spd, "aspd": t.st_aspd, "min_dmg": t.min_dmg_taken, "per_level": t.stat_per_level },
                 }),
             )
         }

@@ -85,6 +85,10 @@ button.go:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .orb .oi{width:18px;height:18px;display:inline-block}.orb .oi svg{width:100%;height:100%;display:block}
 @media (orientation:landscape) and (max-height:520px){#bagC{max-width:96vw;width:96vw;max-height:94vh;padding:10px 12px}#bagC h2{font-size:18px;margin:0}
  .bbody .det{max-height:74vh}.fbox,.fgo{min-height:70px}.fbox .ci svg{width:34px;height:34px}.grid{grid-template-columns:repeat(auto-fill,minmax(43px,1fr))}.cell .ci{font-size:18px}.cell .ci svg{width:24px;height:24px}.cell .oi{width:23px;height:23px}}
+.tweb{display:block;width:100%;max-width:560px;margin:4px auto;user-select:none}.tring{fill:none;stroke:#ffffff1c;stroke-width:1.5}.tspoke{stroke:#ffffff26;stroke-width:1.5}.tfill{fill:#ffd24a22;stroke:#ffd24a99;stroke-width:2}.thub{fill:#ffd24a}
+.tnode{cursor:pointer;outline:none}.tnode .tbg{fill:#2a211b;stroke:#ffffff2a;stroke-width:2}.tnode .tpr{fill:none;stroke-width:5;stroke-linecap:round}.tnode.sel .tbg{stroke:#fff;stroke-width:3}.tnode:hover .tbg,.tnode:focus .tbg{fill:#3a2e25}.tnode.locked .tic{opacity:.55}.tnode.maxed .tbg{fill:#3b3214}
+.tic{font-size:28px;text-anchor:middle}.tlb{fill:#fff;font:700 13px Rubik,sans-serif;text-anchor:middle}.tlv{fill:#ffd24a;font:700 12px Rubik,sans-serif;text-anchor:middle}
+.tdet{background:#ffffff0d;border-radius:10px;padding:10px 12px;margin-top:6px}.tdet h3{margin:0 0 6px}.tfoot{display:flex;align-items:center;gap:12px;margin-top:10px;flex-wrap:wrap}
 #bagC.wide{max-width:min(980px,96vw);width:min(980px,96vw)}
 .bbody{display:grid;grid-template-columns:1fr minmax(260px,40%);gap:14px;align-items:start}.bbody .det{margin-top:0;position:sticky;top:0;max-height:76vh;overflow:auto;display:flex;flex-direction:column}
 .forge{display:grid;grid-template-columns:1fr 92px 1fr;gap:8px;align-items:stretch}
@@ -653,11 +657,11 @@ function goFull(){if(!MOBILE)return;const d=document.documentElement,f=d.request
 const COMBO=[{d:.27,r:3.4,a:.3,dmg:22,kb:6,hs:.055},{d:.27,r:3.4,a:.3,dmg:22,kb:6,hs:.055},{d:.3,r:4,a:.75,dmg:30,kb:9,hs:.07},{d:.5,r:4.4,a:-1,dmg:48,kb:13,up:9,hs:.12}];
 // ---- senjata: 6 jenis x 5 tingkat
 // tingkat 0 = Plastik, 1..5 = Kayu..Kristal (berlaku untuk all weapons)
-const WT=['Plastic','Wood','Iron','Silver','Gold','Crystal'],TMC=[0x5ec8ff,0xa0703c,0x9aa4ad,0xe6edf3,0xffc93c,0x8ff3ff],THC=[0xffd23f,0x6b4423,0x3e2f25,0x2f4f7f,0x7a1f2b,0x5b2a86],TMUL=[1,1.1,1.22,1.45,1.71,1.9];
+const WT=['Plastic','Wood','Iron','Silver','Gold','Crystal'],TMC=[0x5ec8ff,0xa0703c,0x9aa4ad,0xe6edf3,0xffc93c,0x7aaeb6]/* kristal digelapkan ±15% di layar (dari 0x8ff3ff + emissive 0x1a6f7a; warna lama mentok 255 di kanal hijau/biru) */,THC=[0xffd23f,0x6b4423,0x3e2f25,0x2f4f7f,0x7a1f2b,0x5b2a86],TMUL=[1,1.1,1.22,1.45,1.71,1.9];
 const WCLS=[{k:'spear',n:'Spear',m:1,rb:.6,a:.55,dm:1,sp:1,kb:1},{k:'sword',n:'Sword',m:1,rb:-.3,a:.15,dm:.9,sp:.8,kb:.8},{k:'mace',n:'Mace',m:1,rb:-.4,a:.3,dm:1.25,sp:1.2,kb:1.5},{k:'axe',n:'Axe',m:1,rb:0,a:-.1,dm:1.4,sp:1.3,kb:1.2},{k:'bow',n:'Bow',m:0},{k:'gun',n:'Gatling',m:0}];
 const BOW={dmg:[7,8.22,10.5,15.5,19.53,24.4],L:[10.925,12.65,14.375,16.1,17.825,19.55],W:[.6,.72,.78,.84,.9,.96],cd:[.7,.6,.55,.5,.45,.4]};
 const GUN={dmg:[2,2.6,3.8,5.5,7.8,11],L:[6,7,8,9,10,11],W:[.63,.7,.7,.77,.77,.84],R:[1.19,1.4,1.61,1.82,2.03,2.24],tk:1/6};
-function wMesh(ci,T){const t=Math.max(0,T-1),g=new THREE.Group(),mt=new THREE.MeshLambertMaterial({color:TMC[T],emissive:T==5?0x1a6f7a:0}),hd=new THREE.MeshLambertMaterial({color:THC[T]}),acc=new THREE.MeshLambertMaterial({color:t>=3?0xff4d6d:0xd8b04a}),gem=new THREE.MeshLambertMaterial({color:0x7fdcff,emissive:0x2277aa});
+function wMesh(ci,T){const t=Math.max(0,T-1),g=new THREE.Group(),mt=new THREE.MeshLambertMaterial({color:TMC[T],emissive:T==5?0x0e3a40:0}),hd=new THREE.MeshLambertMaterial({color:THC[T]}),acc=new THREE.MeshLambertMaterial({color:t>=3?0xff4d6d:0xd8b04a}),gem=new THREE.MeshLambertMaterial({color:0x7fdcff,emissive:0x2277aa});
  if(T==0)for(const m of [mt,hd,acc,gem]){m.color.set(0xffffff);m.emissive.set(0x222222);m.transparent=true;m.opacity=.35;m.depthWrite=false}/* plastik: putih bening */
  const A=(geo,m,x,y,z)=>{const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);g.add(o);return o};const k=1+t*.08,cz=(r1,r2,l,s=6)=>new THREE.CylinderGeometry(r1,r2,l,s).rotateX(Math.PI/2),cone=(r,h,s=4)=>new THREE.ConeGeometry(r,h,s).rotateX(Math.PI/2);
  switch(WCLS[ci].k){
@@ -665,19 +669,19 @@ function wMesh(ci,T){const t=Math.max(0,T-1),g=new THREE.Group(),mt=new THREE.Me
   if(t>=2)[-1,1].forEach(s=>A(cone(.05,.3),mt,s*.2*k,0,tip+.1));if(t>=3)A(new THREE.ConeGeometry(.1,.28,6).rotateX(-Math.PI/2),acc,0,0,tip-.16);if(t>=4){A(new THREE.ConeGeometry(.07,.35,4).rotateX(-Math.PI/2),mt,0,0,.55-l/2-.15);A(new THREE.OctahedronGeometry(.07),gem,0,0,tip)}break}
  case 'sword':{const l=1.1+t*.12,w=.18*k;A(cz(.04,.04,.45),hd,0,0,0);A(new THREE.BoxGeometry(.5*k,.08,.1),acc,0,0,.25);A(new THREE.BoxGeometry(w,.05,l),mt,0,0,.3+l/2);A(cone(w*.72,.28).scale(1,.35,1),mt,0,0,.3+l+.13);
   if(t>=2)A(new THREE.SphereGeometry(.07,6,4),acc,0,0,-.25);if(t>=3)A(new THREE.OctahedronGeometry(.08),gem,0,.06,.25);if(t>=4)A(new THREE.BoxGeometry(w*.35,.07,l*.8),gem,0,0,.3+l/2);break}
- case 'mace':{const l=1+t*.08,r=.26+t*.04,hz=l-.25+r*.7;A(cz(.045,.05,l),hd,0,0,l/2-.25);A(new THREE.IcosahedronGeometry(r,t>=3?1:0),mt,0,0,hz);
+ case 'mace':{const l=1+t*.08,r=(.26+t*.04)*.64,hz=l-.25+r*.7;/* bola diperkecil 2x20% (x.64); duri terlihat 2x20% lebih panjang (tonjolan .19→.228→.274) */A(cz(.045,.05,l),hd,0,0,l/2-.25);A(new THREE.IcosahedronGeometry(r,t>=3?1:0),mt,0,0,hz);
   const D=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[.7,.7,0],[-.7,-.7,0],[.7,-.7,0],[-.7,.7,0],[0,.7,.7],[0,-.7,.7],[.7,0,.7]];
-  D.slice(0,4+t*2).forEach(d=>{const v=new THREE.Vector3(...d).normalize(),o=new THREE.Mesh(new THREE.ConeGeometry(.07,.24,4),t>=3?acc:mt);o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),v);o.position.set(v.x*(r+.07),v.y*(r+.07),hz+v.z*(r+.07));g.add(o)});
+  D.slice(0,4+t*2).forEach(d=>{const v=new THREE.Vector3(...d).normalize(),o=new THREE.Mesh(new THREE.ConeGeometry(.07,.324,4),t>=3?acc:mt);o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),v);o.position.set(v.x*(r+.112),v.y*(r+.112),hz+v.z*(r+.112));g.add(o)});
   if(t>=4)A(new THREE.SphereGeometry(.09,8,6),gem,0,0,-.3);break}
  case 'axe':{const l=1.3+t*.1,hz=l-.45,bs=.42+t*.05;A(cz(.045,.05,l),hd,0,0,l/2-.3);A(new THREE.CylinderGeometry(bs,bs,.06,10,1,false,Math.PI/6,Math.PI*2/3),mt,-.08,0,hz);
   if(t>=2)A(new THREE.CylinderGeometry(bs*.8,bs*.8,.06,10,1,false,Math.PI*7/6,Math.PI*2/3),mt,.08,0,hz);A(new THREE.BoxGeometry(.16,.12,.24),acc,0,0,hz);if(t>=3)A(cone(.05,.25),mt,0,0,hz+.22);if(t>=4)A(new THREE.OctahedronGeometry(.08),gem,0,.08,hz);break}
  case 'bow':{const r=.62+t*.05,e=r*Math.sin(Math.PI*.55);A(new THREE.TorusGeometry(r,.045+t*.006,5,14,Math.PI*1.1).rotateZ(Math.PI*.45).rotateY(Math.PI/2).translate(0,0,-r),mt,0,0,0);
   A(new THREE.BoxGeometry(.012,2*e,.012),L(0xffffff),0,0,-r-r*Math.cos(Math.PI*.45));A(new THREE.CylinderGeometry(.06,.06,.22,6),t>=3?acc:hd,0,0,0);
-  if(t>=2)[-1,1].forEach(s=>A(new THREE.ConeGeometry(.05,.16,4).rotateX(s>0?0:Math.PI),acc,0,s*e,-r*1.15));if(t>=4)A(new THREE.OctahedronGeometry(.08),gem,0,0,.08);g.userData.half=e+.1;break}
+  if(t>=2)[-1,1].forEach(s=>A(new THREE.ConeGeometry(.05,.16,4).rotateX(s>0?0:Math.PI),acc,0,s*e,-r*1.15));if(t>=4)A(new THREE.OctahedronGeometry(.08),gem,0,0,.08);g.userData.half=e+.1;g.userData.bowR=r;break}
  case 'gun':{const sp=new THREE.Group(),n=t>=3?8:6,rr=.09+t*.01,l=.9+t*.08;for(let i=0;i<n;i++){const a=i/n*Math.PI*2,o=new THREE.Mesh(cz(.03,.03,l,5),mt);o.position.set(Math.cos(a)*rr,Math.sin(a)*rr,0);sp.add(o)}
   const ring=new THREE.Mesh(cz(rr+.05,rr+.05,.08,8),acc);ring.position.z=l*.3;sp.add(ring);sp.position.z=l/2+.25;g.add(sp);g.userData.spin=sp;g.userData.muzzle=l/2;
   A(new THREE.BoxGeometry(.28,.28,.45),hd,0,0,.05);A(new THREE.CylinderGeometry(.04,.04,.3,5),hd,0,-.22,-.05);if(t>=2)A(new THREE.BoxGeometry(.06,.18,.3),acc,0,.22,0);if(t>=4)A(new THREE.SphereGeometry(.07,8,6),gem,.17,0,.05);break}}
- if(T>=3){const col=[0,0,0,0xffffff,0xffc93c,0x6ff6ff][T],am=new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.3,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.BackSide});
+ if(T>=3){const col=[0,0,0,0xffffff,0xffc93c,0x5ed1d9][T],am=new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.3,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.BackSide});
   /* aura = cangkang tipis: tiap mesh digembungkan tebal tetap d sepanjang normal halus (rata-rata normal di posisi yang sama, supaya sudut kotak tidak retak), ditempel sebagai anak mesh itu */
   const d=[0,0,0,.025,.035,.045][T],ms=[],sz=new THREE.Vector3();g.traverse(o=>{if(o.isMesh)ms.push(o)});
   for(const o of ms){const geo=o.geometry.clone();geo.computeBoundingBox();geo.boundingBox.getSize(sz);if(Math.min(sz.x,sz.y,sz.z)<.02)continue;if(!geo.attributes.normal)geo.computeVertexNormals();
@@ -718,8 +722,224 @@ const GAP=[.25,.2,.16,.12,.08,.05];
 let WI=+(localStorage.wpnC||0)%6,TI=Math.min(5,+(localStorage.wpnT2??1)),W=WCLS[0],CB=COMBO;
 /* senjata: melee di kepalan kanan; bow & gatling dipegang dua tangan, diletakkan ulang tiap frame di antara kepalan */
 const RV1=new THREE.Vector3(),RV2=new THREE.Vector3();var CAMK=1;
-function mountWeapon(b,ci,ti){if(b.w&&b.w.parent)b.w.parent.remove(b.w);b.w=wMesh(ci,ti);b.ranged=ci>=4?ci:0;
- if(b.ranged){b.fistL=b.fistL||b.h.getObjectByName('FistL');b.w.scale.setScalar(ci==4?BOWSC:GUNSC);b.h.add(b.w)}else{b.w.scale.setScalar(WSC);b.w.rotation.set(...WROT);b.fist.add(b.w)}}
+/* aura tier (Silver/Gold/Crystal) hanya tampil kalau senjata memakai minimal 1 orb */
+function tierAura(b){const a=b.w&&b.w.userData.aura;if(a)a.m.visible=(b.ov||[]).some(v=>v!=null&&v!==255)}
+function mountWeapon(b,ci,ti){if(b.w&&b.w.parent)b.w.parent.remove(b.w);b.w=wMesh(ci,ti);b.ranged=ci>=4?ci:0;tierAura(b);
+ if(b.ranged){b.fistL=b.fistL||b.h.getObjectByName('FistL');b.w.scale.setScalar(ci==4?BOWSC:GUNSC);b.h.add(b.w)}else{b.w.scale.setScalar(WSC);b.w.rotation.set(...WROT);b.fist.add(b.w)}if(b.ov)weaponFx(b,b.ov)}
+/* efek orb di senjata (warna = warna orb, 2 orb ditumpuk, tiap orb digambar sendiri).
+   Lapisan per grade: g pendaran, s1/s2 asap tipis/pekat, e1/e2 listrik tipis/tebal, w1/w2 angin tipis/kencang.
+   Jejak saat bergerak: +6 percikan listrik, +7 percikan + bayangan senjata */
+const FXL=[[],['g'],['g','s1'],['g','s2'],['g','s1','e1'],['g','s2','e1'],['g','w1','e2'],['g','w2','e2']];
+const FXB=new Set(),SMK=[],WSP=[],FV=new THREE.Vector3(),FV2=new THREE.Vector3(),FV3=new THREE.Vector3(),WHITE=new THREE.Color(1,1,1);let SMKT=null;
+/* tekstur asap: tipis = pinggir lembut; pekat = inti padat yang lebih lebar */
+function smokeTex(dense){SMKT=SMKT||[];if(SMKT[+dense])return SMKT[+dense];const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d'),q=g.createRadialGradient(32,32,0,32,32,32);
+ if(dense){q.addColorStop(0,'rgba(255,255,255,1)');q.addColorStop(.55,'rgba(255,255,255,.85)');q.addColorStop(1,'rgba(255,255,255,0)')}
+ else{q.addColorStop(0,'rgba(255,255,255,.85)');q.addColorStop(.45,'rgba(255,255,255,.35)');q.addColorStop(1,'rgba(255,255,255,0)')}
+ g.fillStyle=q;g.fillRect(0,0,64,64);return SMKT[+dense]=new THREE.CanvasTexture(c)}
+const addM=(col,o)=>new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:o,blending:THREE.AdditiveBlending,depthWrite:false});
+const addS=col=>{const s=new THREE.Sprite(new THREE.SpriteMaterial({map:smokeTex(false),color:col,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));S.add(s);return s};
+/* titik acak di dalam salah satu mesh senjata (koordinat dunia) */
+function fxPoint(b,out){const m=b.fxm[Math.random()*b.fxm.length|0],g=m.geometry;if(!g.boundingBox)g.computeBoundingBox();const bb=g.boundingBox;
+ out.set(bb.min.x+Math.random()*(bb.max.x-bb.min.x),bb.min.y+Math.random()*(bb.max.y-bb.min.y),bb.min.z+Math.random()*(bb.max.z-bb.min.z));return m.localToWorld(out)}
+/* sumbu panjang senjata di ruang lokal b.w: pusat, arah sumbu (x/y/z), panjang, tebal */
+function weaponAxis(b){b.w.updateMatrixWorld(true);const inv=new THREE.Matrix4().copy(b.w.matrixWorld).invert(),M=new THREE.Matrix4(),box=new THREE.Box3(),bb=new THREE.Box3();
+ for(const m of b.fxm){const g=m.geometry;if(!g.boundingBox)g.computeBoundingBox();bb.copy(g.boundingBox).applyMatrix4(M.multiplyMatrices(inv,m.matrixWorld));box.union(bb)}
+ const sz=box.getSize(new THREE.Vector3()),ctr=box.getCenter(new THREE.Vector3()),ax=sz.x>=sz.y&&sz.x>=sz.z?'x':sz.y>=sz.z?'y':'z',o=['x','y','z'].filter(k=>k!==ax);
+ return{ctr,ax,o,L:sz[ax],minor:Math.max(sz[o[0]],sz[o[1]])}}
+/* pendaran: kulit tipis di luar senjata dengan jarak tetap (didorong sepanjang normal yang dihaluskan),
+   jadi mengikuti bentuk senjata, bukan kotak hasil diperbesar. 2 lapis (dekat terang, luar pudar). */
+const GLWG=new WeakMap(),GLWV='attribute vec3 sn;uniform float th;void main(){vec4 mv=modelViewMatrix*vec4(position,1.);mv.xyz+=normalize(normalMatrix*sn)*th;gl_Position=projectionMatrix*mv;}',
+ GLWF='uniform vec3 col;uniform float op;void main(){gl_FragColor=vec4(col*op,1.);}';
+function glowGeo(g){let o=GLWG.get(g);if(o)return o;const P=g.attributes.position,N=g.attributes.normal,acc=new Map(),sn=new Float32Array(P.count*3),key=i=>P.getX(i).toFixed(4)+','+P.getY(i).toFixed(4)+','+P.getZ(i).toFixed(4);
+ for(let i=0;i<P.count;i++){const k=key(i),a=acc.get(k)||[0,0,0];a[0]+=N.getX(i);a[1]+=N.getY(i);a[2]+=N.getZ(i);acc.set(k,a)}
+ for(let i=0;i<P.count;i++){const a=acc.get(key(i)),l=Math.hypot(a[0],a[1],a[2])||1;sn[i*3]=a[0]/l;sn[i*3+1]=a[1]/l;sn[i*3+2]=a[2]/l}
+ o=new THREE.BufferGeometry();o.setAttribute('position',P);o.setAttribute('sn',new THREE.BufferAttribute(sn,3));if(g.index)o.setIndex(g.index);GLWG.set(g,o);return o}
+const glowMat=(col,th)=>new THREE.ShaderMaterial({uniforms:{col:{value:col.clone()},op:{value:.4},th:{value:th}},vertexShader:GLWV,fragmentShader:GLWF,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.BackSide});
+function setOv(b,ov){const k=ov[0]<<8|ov[1];if(b.ovk===k)return;b.ovk=k;weaponFx(b,ov)}
+function fxClear(b){for(const m of b.glow||[])m.parent&&m.parent.remove(m);
+ for(const f of b.fxo||[]){for(const a of f.arcs||[]){a.outer.parent&&a.outer.parent.remove(a.outer);a.geo&&a.geo.dispose();for(const m of a.mats||[a.mat])m.dispose()}
+  for(const gm of f.gm||[])gm.dispose();
+  for(const st of f.strands||[]){S.remove(st.m);st.geo.dispose();st.mat.dispose();const i=SMK.indexOf(st.m);if(i>=0)SMK.splice(i,1)}
+  if(f.wind){f.wind.mixer&&f.wind.mixer.stopAllAction();f.wind.outer.parent&&f.wind.outer.parent.remove(f.wind.outer);for(const m of f.wind.mats||[f.wind.mat])m.dispose();for(const g of f.wind.geos||[])g.dispose()}}
+ if(b.gh){for(const g of b.gh.pool){S.remove(g.o);g.mat.dispose()}b.gh=null}
+ b.glow=[];b.fxo=[];FXB.delete(b)}
+function weaponFx(b,ov){fxClear(b);b.ov=ov;b.fxm=[];if(!b.w)return;tierAura(b);b.w.traverse(m=>{if(m.isMesh&&!m.userData.fx)b.fxm.push(m)});if(!b.fxm.length)return;b.fxa=weaponAxis(b);b.fxpr=null;b.lw=b.fxa.L*b.w.getWorldScale(FV).x;b.fxp=null;const ghc=[];
+ for(const v of ov||[]){if(v==null||v===255)continue;const t=v>>4,lv=Math.min(7,v&15),L=FXL[lv];if(!L.length||!ORBC[t])continue;const col=new THREE.Color(ORBC[t]),f={col,lv,acc:0,wacc:0,ph:Math.random()*6,at:0};
+  const lw=b.fxa.L*b.w.getWorldScale(FV).x;f.gm=[glowMat(col,lw*.016),glowMat(col,lw*.038)];for(const m of b.fxm)for(const gm of f.gm){const g=new THREE.Mesh(glowGeo(m.geometry),gm);g.userData.fx=1;g.frustumCulled=false;m.add(g);b.glow.push(g)}
+  f.smoke=L.includes('s2')?2:L.includes('s1')?1:0;if(f.smoke){const k=f.smoke>1?(MOBILE?6:12):(MOBILE?3:6);f.strands=Array.from({length:k},()=>strandMk(b,f,f.smoke>1))}
+  f.elec=L.includes('e2')?2:L.includes('e1')?1:0;if(f.elec){f.arcs=Array.from({length:f.elec>1?(lv>=7?(MOBILE?4:6):2):1},()=>b.w.userData.bowR?bowArcMk(b,col,f.elec>1):arcMk(b,col,f.elec>1));for(const a of f.arcs)a.sp=lv>=7?1.4:1}/* untaian: +4/+5 = 1, +6 = 2, +7 = 6 (HP 4); +7 meluncur 40% lebih cepat dari +6 */
+  f.windK=L.includes('w2')?2:L.includes('w1')?1:0;if(f.windK&&WINDG)f.wind=b.w.userData.bowR?bowWindMk(b,col,f.windK>1):windMk(b,col,f.windK>1);
+  f.spk=lv>=6;f.sacc=0;if(lv>=7)ghc.push(col);
+  b.fxo.push(f)}
+ if(ghc.length)b.gh=ghostMk(b,ghc);
+ if(b.fxo.length)FXB.add(b)}
+/* listrik: tekstur petir fx_bolt.png (dari gambar petir pemberian user, latar kotak-kotak dibuang, jadi putih transparan).
+   Sambaran MELINTANG senjata: tiap sambaran = pita petir tegak lurus sumbu senjata, menghadap kamera, diletakkan tepat di depan permukaan
+   senjata dan sedikit menonjol keluar di kedua sisi. Panjangnya mengikuti lebar senjata di titik itu (profil jari-jari per potongan),
+   jadi pendek di gagang & panjang di kepala gada / mata kapak. Pita meluncur acak naik-turun sepanjang senjata (memantul di ujung).
+   Tiap 50–80 ms potongan petir, cermin, panjang & terang diacak; arah/laju luncur kadang berubah, kadang pita melompat ke posisi lain. */
+let BOLT=null,BOLTW=null;const boltTex=()=>BOLT||(BOLT=new THREE.TextureLoader().load('fx_bolt.png'));
+/* versi garis tebal untuk sambaran melintang: gambar yang sama digambar berulang dengan geser ±4 px (x) & ±2 px (y) */
+function boltTexW(){if(BOLTW)return BOLTW;const c=document.createElement('canvas');c.width=128;c.height=512;BOLTW=new THREE.CanvasTexture(c);const im=new Image();
+ im.onload=()=>{const g=c.getContext('2d');for(let dx=-4;dx<=4;dx++)for(let dy=-2;dy<=2;dy++)g.drawImage(im,dx,dy,128,512);BOLTW.needsUpdate=true};im.src='fx_bolt.png';return BOLTW}
+const AXV={x:new THREE.Vector3(1,0,0),y:new THREE.Vector3(0,1,0),z:new THREE.Vector3(0,0,1)},AV1=new THREE.Vector3(),AV2=new THREE.Vector3(),AV3=new THREE.Vector3();
+/* garis petir di gambar cuma 1–3 px dari 128 px: dipakai versi tebal (boltTexW); pita kecil memakai sebagian lebar gambar (zx ≥ .45, diperbesar,
+   jendela sedikit ke kanan karena batang petir ada di x≈.4–.8) supaya garis tidak terlalu tipis, lalu 3 sampel ke samping (jarak dk).
+   Sampel ditulis satu-satu: versi loop for() tidak tampil sama sekali (tanpa error) di Chrome. */
+const XV='varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+ XF='uniform sampler2D map;uniform vec3 col;uniform float op,v0,span,fl,dk,zx,xo;varying vec2 vUv;void main(){float x=.5+((fl>.5?1.-vUv.x:vUv.x)-.5)*zx+xo,V=v0+vUv.y*span;float t=texture2D(map,vec2(x,V)).a;t=max(t,max(texture2D(map,vec2(x-dk,V)).a,texture2D(map,vec2(x+dk,V)).a)*.9);t*=smoothstep(0.,.12,vUv.y)*smoothstep(1.,.88,vUv.y)*smoothstep(0.,.15,vUv.x)*smoothstep(1.,.85,vUv.x);t=max(0.,t-.06)/.94;gl_FragColor=vec4(col,min(1.,t*1.4)*op);}';
+/* matriks mesh relatif ke root (b.w) dari susunan objek, tidak bergantung matrixWorld yang mungkin belum diperbarui */
+function relMat(m,root,out){out.identity();for(let o=m;o&&o!==root;o=o.parent){o.updateMatrix();out.premultiply(o.matrix)}return out}
+/* profil jari-jari senjata sepanjang sumbu (24 potong, ruang lokal b.w); mesh aura transparan tidak dihitung.
+   Sampel diambil di sepanjang sisi tiap segitiga (bukan cuma titik sudut), karena gagang silinder hanya punya titik di kedua ujung. */
+function weaponProfile(b){const A=b.fxa,ax=AXV[A.ax],o0=AXV[A.o[0]],o1=AXV[A.o[1]],N=24,r=new Float32Array(N),M=new THREE.Matrix4(),p=[new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3()],v=new THREE.Vector3();
+ for(const m of b.fxm){if(m.material&&m.material.transparent)continue;relMat(m,b.w,M);const g=m.geometry,P=g.attributes.position,I=g.index,nt=(I?I.count:P.count)/3|0;
+  for(let t=0;t<nt;t++){for(let j=0;j<3;j++){const i=I?I.getX(t*3+j):t*3+j;p[j].set(P.getX(i),P.getY(i),P.getZ(i)).applyMatrix4(M).sub(A.ctr)}
+   for(let j=0;j<3;j++)for(let q=0;q<=8;q++){v.lerpVectors(p[j],p[(j+1)%3],q/8);const k=Math.min(N-1,Math.max(0,(v.dot(ax)/A.L+.5)*N|0));r[k]=Math.max(r[k],Math.hypot(v.dot(o0),v.dot(o1)))}}}
+ return r.map((x,k)=>Math.max(x,r[k-1]||0,r[k+1]||0))}
+/* sambaran dipotong persis mengikuti siluet senjata: mesh senjata menandai pikselnya di stencil (nomor unik per senjata),
+   pita petir hanya digambar di piksel bernomor sama. Material senjata disalin dulu supaya tidak mengubah senjata lain. */
+let STREF=0;
+function wStencil(b){const w=b.w;if(w.userData.st)return w.userData.st;const ref=STREF=STREF%254+1;
+ for(const m of b.fxm){if(!m.material||Array.isArray(m.material)||m.material.transparent)continue;m.material=m.material.clone();Object.assign(m.material,{stencilWrite:true,stencilRef:ref,stencilFunc:THREE.AlwaysStencilFunc,stencilZPass:THREE.ReplaceStencilOp})}
+ return w.userData.st=ref}
+function arcMk(b,col,thick){if(!b.fxpr)b.fxpr=weaponProfile(b);const st=wStencil(b);const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(12),3));geo.setAttribute('uv',new THREE.Float32BufferAttribute([0,0,1,0,0,1,1,1],2));geo.setIndex([0,1,2,1,3,2]);
+ const U={map:{value:boltTexW()},col:{value:col.clone().lerp(WHITE,.05)},op:{value:1},v0:{value:0},span:{value:.8},fl:{value:0},dk:{value:.005},zx:{value:1},xo:{value:0}};
+ const mat=new THREE.ShaderMaterial({uniforms:U,vertexShader:XV,fragmentShader:XF,transparent:true,depthWrite:false,side:THREE.DoubleSide,stencilWrite:true,stencilWriteMask:0,stencilRef:st,stencilFunc:THREE.EqualStencilFunc}),outer=new THREE.Mesh(geo,mat);/* warna orb murni + 5% putih, digambar biasa (bukan additive) */
+ outer.userData.fx=1;outer.frustumCulled=false;b.w.add(outer);return{outer,geo,mats:[mat],U,thick,c:.1+Math.random()*.8,cv:(Math.random()<.5?-1:1)*(.3+Math.random()*.5),k:1}}
+function arcGen(a){const U=a.U;U.span.value=.45+Math.random()*.3;U.v0.value=Math.random()*(1-U.span.value);U.fl.value=Math.random()<.5?1:0;U.op.value=(a.thick?.75:.85)+Math.random()*.15;a.k=.85+Math.random()*.3;a.xr=Math.random()-.5;
+ const r=Math.random();if(r<.03)a.c=.08+Math.random()*.84;else if(r<.2)a.cv=(Math.random()<.5?-1:1)*(.3+Math.random()*.5)}
+/* luncur naik-turun pelan .3–.8 panjang senjata per detik (lompat posisi jarang, 3%), memantul di ujung; lalu pasang pita di depan permukaan, menghadap kamera */
+function arcSlide(a,b,dt){a.c+=a.cv*(a.sp||1)*dt;if(a.c<.04){a.c=.04;a.cv=Math.abs(a.cv)}else if(a.c>.96){a.c=.96;a.cv=-Math.abs(a.cv)}
+ const A=b.fxa,ax=AXV[A.ax],pr=b.fxpr,r=pr[Math.min(pr.length-1,a.c*pr.length|0)],P=AV1.copy(A.ctr).addScaledVector(ax,(a.c-.5)*A.L);
+ const vw=b.w.worldToLocal(AV2.copy(cam.position)).sub(P).normalize(),sd=AV3.copy(ax).cross(vw);if(sd.lengthSq()<1e-8)sd.copy(AXV[A.o[0]]);sd.normalize();
+ /* didorong ke depan permukaan tepat sepanjang garis pandang, jadi posisinya di layar tidak bergeser */
+ P.addScaledVector(vw,r*1.05);
+ /* tebal garis target (satuan lokal) → lebar pita minimal & pembesaran gambar zx; xo = geser jendela gambar acak.
+    +6/+7 (thick): zoom gambar sama dengan +4/+5 tapi pita 1.3x lebih lebar → garis petir tepat 1.3x lebih tebal */
+ const ln=.03,hl=(r*1.35+A.L*.02)*a.k,hw0=Math.max(hl*.22,ln*2.5),zx=Math.min(1,Math.max(.45,.06*2*hw0/ln)),hw=hw0*(a.thick?1.3:1),pos=a.geo.attributes.position.array;let q=0;a.U.zx.value=zx;a.U.xo.value=.08+(a.xr||0)*(1-zx)*.3;
+ for(const [s1,s2] of [[-1,-1],[-1,1],[1,-1],[1,1]]){pos[q++]=P.x+sd.x*hl*s1+ax.x*hw*s2;pos[q++]=P.y+sd.y*hl*s1+ax.y*hw*s2;pos[q++]=P.z+sd.z*hl*s1+ax.z*hw*s2}
+ a.geo.attributes.position.needsUpdate=true}
+/* listrik busur: tekstur petir yang sama, dipasang pada pita melengkung mengikuti busur (2 pita bersilang),
+   dua belahan dari pegangan (tengah) ke ujung atas & bawah; tiap sambaran menjalar dari tengah ke ujung dalam 0.09 s */
+const BOWV='varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+ BOWF='uniform sampler2D map;uniform vec3 col;uniform float op,grow,v0,span,fl;varying vec2 vUv;void main(){if(vUv.y>grow)discard;float u=fl>.5?1.-vUv.x:vUv.x;u=clamp((u-.5)*1.5+.5,0.,1.);float a=min(1.,texture2D(map,vec2(u,v0+vUv.y*span)).a*1.3)*smoothstep(1.,.8,vUv.y)*smoothstep(grow,grow-.12,vUv.y)*smoothstep(0.,.25,vUv.x)*smoothstep(1.,.75,vUv.x);gl_FragColor=vec4(col,a*op);}';
+function bowArcMk(b,col,thick){const r=b.w.userData.bowR,w=r*(thick?.442:.34),N=18,pos=[],uv=[],idx=[],dr=r*(.05+Math.random()*.06);
+ for(const dir of [-1,1])for(const strip of [0,1]){const base=pos.length/3;
+  for(let i=0;i<=N;i++){const sv=i/N,th=Math.PI+dir*sv*Math.PI*.55,R=r+dr,px=0,py=R*Math.sin(th),pz=-R*Math.cos(th)-r,
+    ox=strip?w/2:0,oy=strip?0:Math.sin(th)*w/2,oz=strip?0:-Math.cos(th)*w/2;
+   pos.push(px-ox,py-oy,pz-oz,px+ox,py+oy,pz+oz);uv.push(0,sv,1,sv);if(i<N){const q=base+i*2;idx.push(q,q+1,q+2,q+1,q+3,q+2)}}}
+ const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setIndex(idx);
+ const mat=new THREE.ShaderMaterial({uniforms:{map:{value:boltTex()},col:{value:col.clone().lerp(WHITE,.05)},op:{value:1},grow:{value:0},v0:{value:0},span:{value:.8},fl:{value:0}},vertexShader:BOWV,fragmentShader:BOWF,transparent:true,depthWrite:false,side:THREE.DoubleSide});
+ const outer=new THREE.Mesh(geo,mat);outer.userData.fx=1;outer.frustumCulled=false;b.w.add(outer);return{outer,geo,mat,thick,bow:1,g:0}}
+function bowArcGen(a){const U=a.mat.uniforms;U.span.value=.6+Math.random()*.3;U.v0.value=Math.random()*(1-U.span.value);U.fl.value=Math.random()<.5?1:0;U.op.value=.75+Math.random()*.25;a.g=0;U.grow.value=0}
+/* angin: fx_wind.glb (garis angin melesat sejajar bilah, beranimasi) ditempel di sumbu senjata; warna mengikuti orb */
+let WINDG=null;new THREE.GLTFLoader().load('fx_wind.glb',g=>{WINDG=g;for(const b of [...FXB])weaponFx(b,b.ov)},undefined,e=>console.error(e));
+function windMk(b,col,strong){const {ctr,ax,L,minor}=b.fxa,outer=new THREE.Group(),m=WINDG.scene.clone(true);let map=null;WINDG.scene.traverse(o=>{if(o.isMesh&&!map)map=o.material.map});
+ /* dilukis biasa (bukan additive) dengan warna orb murni supaya orb gelap (Indigo) tetap terlihat ungu */
+ const mat=new THREE.MeshBasicMaterial({map,color:col,transparent:true,opacity:strong?.95:.7,depthWrite:false,side:THREE.DoubleSide});
+ m.traverse(o=>{o.userData.fx=1;if(o.isMesh)o.material=mat});outer.add(m);outer.userData.fx=1;outer.position.copy(ctr);
+ if(ax==='x')outer.rotation.z=-Math.PI/2;else if(ax==='z')outer.rotation.x=Math.PI/2;const r=(minor*.5+L*.03)/.1;outer.scale.set(r,L,r);b.w.add(outer);
+ const mixer=new THREE.AnimationMixer(m);mixer.clipAction(WINDG.animations[0]).play();mixer.timeScale=strong?1:.6;return{outer,mat,mixer}}
+/* angin busur: goresan (tekstur angin dari fx_wind.glb) melengkung mengikuti busur, melesat dari pegangan ke ujung atas & bawah.
+   Tiap goresan = pita melengkung di lingkaran busur, digerakkan dengan memutar poros di pusat lingkaran busur. */
+let BWT=null;/* tekstur goresan busur: kepala terang di v=1, ekor meruncing ke v=0, pinggir lembut */
+function bowWindTex(){if(BWT)return BWT;const c=document.createElement('canvas');c.width=16;c.height=128;const g=c.getContext('2d'),im=g.createImageData(16,128);
+ for(let y=0;y<128;y++)for(let x=0;x<16;x++){const v=1-y/127,a=Math.min(1,(1-v)/.08)*Math.pow(v,.9)*Math.pow(Math.max(0,1-Math.abs(x-7.5)/7.5),1.2),i=(y*16+x)*4;im.data[i]=im.data[i+1]=im.data[i+2]=255;im.data[i+3]=Math.round(255*Math.min(1,a*1.6))}
+ g.putImageData(im,0,0);return BWT=new THREE.CanvasTexture(c)}
+function bowWindMk(b,col,strong){const r=b.w.userData.bowR,SP=Math.PI*.55,outer=new THREE.Group(),mats=[],streaks=[],n=strong?10:6,map=bowWindTex();
+ for(let i=0;i<n;i++){const sg=i%2?1:-1,R=r*(Math.random()<.6?1.09+Math.random()*.12:.8+Math.random()*.1),dl=.3+Math.random()*.15,w=r*(.04+Math.random()*.02),N=8,pos=[],uv=[],idx=[];
+  for(const strip of [0,1]){const base=pos.length/3;for(let k=0;k<=N;k++){const v=k/N,a=sg*(v-1)*dl,y=-R*Math.sin(a),z=R*Math.cos(a),ny=-Math.sin(a),nz=Math.cos(a);
+    if(strip)pos.push(-w/2,y,z,w/2,y,z);else pos.push(0,y-ny*w/2,z-nz*w/2,0,y+ny*w/2,z+nz*w/2);uv.push(0,v,1,v);/* kepala goresan (bagian terang tekstur) di v=1 */if(k<N){const q=base+k*2;idx.push(q,q+1,q+2,q+1,q+3,q+2)}}}
+  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setIndex(idx);
+  const mat=new THREE.MeshBasicMaterial({map,color:col,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide}),m=new THREE.Mesh(geo,mat),pv=new THREE.Group();
+  m.userData.fx=1;m.frustumCulled=false;pv.position.set((Math.random()-.5)*r*.3,0,-r);pv.add(m);outer.add(pv);mats.push(mat);streaks.push({pv,mat,sg,ph:Math.random(),D:(strong?.25:.42)*(.85+Math.random()*.3)})}
+ outer.userData.fx=1;b.w.add(outer);return{outer,mats,streaks,bow:1,SP,op:strong?.95:.7,geos:streaks.map(s=>s.pv.children[0].geometry)}}
+function bowWindStep(w,dt){const t=performance.now()/1000;for(const s of w.streaks){const u=(t/s.D+s.ph)%1;s.pv.rotation.x=s.sg*u*w.SP;s.mat.opacity=Math.min(1,w.op*1.6*Math.pow(Math.sin(Math.PI*u),.5))}}
+/* garis aliran angin kencang: titik terang kecil yang diam di tempat (tertinggal di belakang saat bergerak) */
+function wisp(b,col){let s=WSP.find(x=>!x.visible);if(!s){if(WSP.length>200)return;s=addS(col);WSP.push(s)}fxPoint(b,FV);s.visible=true;s.material.color.copy(col);s.position.copy(FV);s.userData={l:.3,L:.3,s:.09+Math.random()*.06}}
+/* asap: untaian tipis yang mengalir naik & meliuk (pita menghadap kamera, serat halus), keluar dari titik tetap di sepanjang bilah.
+   Titik-titik untaian disimpan relatif ke badan (x,z) supaya ikut bergerak; makin tinggi makin lebar & pudar. */
+const SMKL=.2,SMKN=42;let WISPT=null;
+function wispTex(){if(WISPT)return WISPT;const W=64,H=256,c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');
+ g.filter='blur(5px)';g.fillStyle='rgba(255,255,255,.35)';g.fillRect(W*.3,-10,W*.4,H+20);g.filter='blur(1.2px)';
+ for(let k=0;k<8;k++){const x0=W*(.3+Math.random()*.4),am=W*(.05+Math.random()*.12),f=1+(Math.random()*3|0),ph=Math.random()*6;
+  g.strokeStyle=`rgba(255,255,255,${.55+Math.random()*.45})`;g.lineWidth=1.2+Math.random()*3;g.beginPath();
+  for(let y=-4;y<=H+4;y+=4){const x=x0+Math.sin(y/H*Math.PI*2*f+ph)*am;y<0?g.moveTo(x,y):g.lineTo(x,y)}g.stroke()}
+ const t=new THREE.CanvasTexture(c);t.wrapT=THREE.RepeatWrapping;return WISPT=t}
+const SMKV='attribute float aA;varying float vA;varying vec2 vUv;void main(){vA=aA;vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+ SMKF='uniform sampler2D map;uniform vec3 col;uniform float op;varying float vA;varying vec2 vUv;void main(){float e=sin(3.14159*vUv.x);gl_FragColor=vec4(col,texture2D(map,vUv).a*e*vA*op);}';
+function strandMk(b,f,thick,o={}){const n=SMKN,geo=new THREE.BufferGeometry(),idx=[];
+ geo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(n*6),3));geo.setAttribute('uv',new THREE.BufferAttribute(new Float32Array(n*4),2));geo.setAttribute('aA',new THREE.BufferAttribute(new Float32Array(n*2),1));
+ for(let i=0;i<n-1;i++){const a=i*2;idx.push(a,a+1,a+2,a+1,a+3,a+2)}geo.setIndex(idx);
+ const mat=new THREE.ShaderMaterial({uniforms:{map:{value:wispTex()},col:{value:o.col||f.col.clone().lerp(WHITE,.3)},op:{value:thick?1.32:.99}},vertexShader:SMKV,fragmentShader:SMKF,transparent:true,depthWrite:false,side:THREE.DoubleSide});
+ const m=new THREE.Mesh(geo,mat);m.frustumCulled=false;m.userData.fx=1;S.add(m);SMK.push(m);
+ /* titik muncul acak di dalam bilah (sepanjang sumbu + sedikit ke samping), lalu bergeser pelan; ukuran tiap untaian acak */
+ const A=b.fxa,src=A.ctr.clone();src[A.ax]+=(Math.random()-.5)*A.L*.9;src[A.o[0]]+=(Math.random()-.5)*A.minor*.6;src[A.o[1]]+=(Math.random()-.5)*A.minor*.6;
+ if(o.src)src.copy(o.src);
+ return{m,geo,mat,src,push:o.push||null,life:o.life||SMKL,ax:A.ax,dL:o.src?0:A.L*(.04+Math.random()*.08),dS:.3+Math.random()*.7,sz:.6+Math.random()*.8,pts:[],acc:Math.random()/30,ph:Math.random()*6,thick,u0:Math.random(),id:0}}
+function strandStep(s,b,dt,emit){const o=b.h.position;
+ if(emit){s.acc+=dt;while(s.acc>=1/60){s.acc-=1/60;FV.copy(s.src);FV[s.ax]+=Math.sin(performance.now()/1000*s.dS+s.ph)*s.dL;b.w.localToWorld(FV);let vx=0,vy=0,vz=0;if(s.push){FV3.copy(s.push).transformDirection(b.w.matrixWorld);const k=.9+Math.random()*.6;vx=FV3.x*k;vy=FV3.y*k;vz=FV3.z*k}s.pts.unshift({x:FV.x-o.x,y:FV.y,z:FV.z-o.z,a:0,vx,vy,vz,id:++s.id});if(s.pts.length>SMKN)s.pts.pop()}}
+ for(const p of s.pts){p.a+=dt;p.y+=dt*(.55+p.a*.4+(p.vy||0));p.vx+=Math.sin(p.a*3.1+s.ph+p.id*.17)*dt*.7;p.vz+=Math.cos(p.a*2.3+s.ph*1.7+p.id*.11)*dt*.7;p.x+=p.vx*dt;p.z+=p.vz*dt}
+ while(s.pts.length&&s.pts[s.pts.length-1].a>s.life)s.pts.pop();
+ const P=s.pts,n=P.length,pos=s.geo.attributes.position.array,uv=s.geo.attributes.uv.array,al=s.geo.attributes.aA.array;s.m.visible=n>1;if(n<2)return;
+ for(let i=0;i<SMKN;i++){const j=Math.min(i,n-1),p=P[j],q=P[Math.max(0,j-1)],r=P[Math.min(n-1,j+1)],x=p.x+o.x,z=p.z+o.z;
+  FV.set(r.x-q.x,r.y-q.y,r.z-q.z);FV2.set(cam.position.x-x,cam.position.y-p.y,cam.position.z-z);FV.cross(FV2).normalize();
+  const k=p.a/s.life,w=((s.thick?.024:.016)+k*(s.thick?.16:.096))*s.sz;
+  pos[i*6]=x-FV.x*w;pos[i*6+1]=p.y-FV.y*w;pos[i*6+2]=z-FV.z*w;pos[i*6+3]=x+FV.x*w;pos[i*6+4]=p.y+FV.y*w;pos[i*6+5]=z+FV.z*w;
+  const v=p.id*.015+s.u0;uv[i*4]=0;uv[i*4+1]=v;uv[i*4+2]=1;uv[i*4+3]=v;al[i*2]=al[i*2+1]=i>=n?0:Math.min(1,p.a/.1)*Math.pow(1-k,.9)}
+ s.geo.attributes.position.needsUpdate=s.geo.attributes.uv.needsUpdate=s.geo.attributes.aA.needsUpdate=true}
+/* percikan listrik (+6/+7): serpihan kecil warna orb lepas dari permukaan senjata saat senjata bergerak,
+   tertinggal di dunia, terpental lalu jatuh sambil berkedip, hilang dalam ±0.3 s.
+   Semua percikan = 1 mesh (tiap percikan pita pendek menghadap kamera, memanjang searah geraknya). */
+const ESPN=MOBILE?170:370,ESP=[];let ESPG=null;
+const ESPV='attribute vec4 c;varying vec4 vC;varying vec2 vUv;void main(){vC=c;vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+ ESPF='varying vec4 vC;varying vec2 vUv;void main(){float e=sqrt(1.-abs(vUv.x*2.-1.));gl_FragColor=vec4(vC.rgb,vC.a*e*(.35+.65*vUv.y));}';
+function espInit(){const g=new THREE.BufferGeometry(),idx=[],uv=new Float32Array(ESPN*8);
+ for(let i=0;i<ESPN;i++){const q=i*4;idx.push(q,q+1,q+2,q+1,q+3,q+2);uv.set([0,0,1,0,0,1,1,1],i*8);ESP.push({l:0,L:1,p:new THREE.Vector3(),v:new THREE.Vector3(),c:new THREE.Color(),w:0,g:0})}
+ g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(ESPN*12),3));g.setAttribute('uv',new THREE.BufferAttribute(uv,2));g.setAttribute('c',new THREE.BufferAttribute(new Float32Array(ESPN*16),4));g.setIndex(idx);
+ const m=new THREE.Mesh(g,new THREE.ShaderMaterial({vertexShader:ESPV,fragmentShader:ESPF,transparent:true,depthWrite:false,side:THREE.DoubleSide}));m.frustumCulled=false;S.add(m);ESPG=g}
+function espark(b,f){if(!ESPG)espInit();const s=ESP.find(x=>x.l<=0);if(!s)return;
+ /* titik muncul = verteks acak di permukaan senjata (bukan kotak pembatas), jadi ikut bentuk busur/kepala gada */
+ const m=b.fxm[Math.random()*b.fxm.length|0],P=m.geometry.attributes.position,i=Math.random()*P.count|0;s.p.set(P.getX(i),P.getY(i),P.getZ(i));m.localToWorld(s.p);
+ const lw=Math.min(b.lw,2.6),sp=lw*(.6+Math.random()*1.1);s.v.set(Math.random()-.5,Math.random()*.8+.1,Math.random()-.5).normalize().multiplyScalar(sp);
+ s.L=s.l=.25+Math.random()*.15;s.w=lw*(.011+Math.random()*.009);s.g=lw*5;s.c.copy(f.col).lerp(WHITE,.05)}
+function espStep(dt){if(!ESPG)return;const pos=ESPG.attributes.position.array,ca=ESPG.attributes.c.array;
+ for(let i=0;i<ESPN;i++){const s=ESP[i];if(s.l<=0){ca[i*16+3]=ca[i*16+7]=ca[i*16+11]=ca[i*16+15]=0;continue}
+  s.l-=dt;s.v.y-=s.g*dt;s.v.multiplyScalar(Math.max(0,1-3*dt));s.p.addScaledVector(s.v,dt);
+  /* ekor = posisi beberapa saat lalu; lebar tegak lurus arah gerak & arah kamera */
+  FV.copy(s.v).multiplyScalar(-.06);const tl=FV.length(),mn=s.w*5;if(tl<mn)FV.multiplyScalar(tl>1e-6?mn/tl:0);if(tl<1e-6)FV.set(0,-mn,0);
+  FV2.copy(cam.position).sub(s.p);FV3.copy(FV).cross(FV2).normalize().multiplyScalar(s.w);
+  const tx=s.p.x+FV.x,ty=s.p.y+FV.y,tz=s.p.z+FV.z;
+  pos.set([tx-FV3.x,ty-FV3.y,tz-FV3.z,tx+FV3.x,ty+FV3.y,tz+FV3.z,s.p.x-FV3.x,s.p.y-FV3.y,s.p.z-FV3.z,s.p.x+FV3.x,s.p.y+FV3.y,s.p.z+FV3.z],i*12);
+  const a=Math.max(0,Math.pow(s.l/s.L,.7))*(Math.random()<.3?.3:1);for(let k=0;k<4;k++)ca.set([s.c.r,s.c.g,s.c.b,a],i*16+k*4)}
+ ESPG.attributes.position.needsUpdate=ESPG.attributes.c.needsUpdate=true}
+/* bayangan senjata (+7): salinan senjata transparan (pinggir terang) warna orb, ditinggal tiap kali senjata bergeser cukup jauh,
+   memudar dalam 0.15 s. Kalau 2 orb +7 beda warna, bayangan bergantian warnanya. */
+const GHL=.15,GHV='varying vec3 vN,vV;void main(){vec4 mv=modelViewMatrix*vec4(position,1.);vN=normalize(normalMatrix*normal);vV=normalize(-mv.xyz);gl_Position=projectionMatrix*mv;}',
+ GHF='uniform vec3 col;uniform float op;varying vec3 vN,vV;void main(){float r=1.-abs(dot(normalize(vN),normalize(vV)));gl_FragColor=vec4(col,op*(.2+.8*r*r));}';
+function ghostMk(b,cols){const pool=[];
+ for(let i=0;i<(MOBILE?3:5);i++){const o=new THREE.Group(),mat=new THREE.ShaderMaterial({uniforms:{col:{value:cols[i%cols.length].clone().lerp(WHITE,.05)},op:{value:0}},vertexShader:GHV,fragmentShader:GHF,transparent:true,depthWrite:false});
+  for(const m of b.fxm){const g=new THREE.Mesh(m.geometry,mat);g.matrixAutoUpdate=false;relMat(m,b.w,g.matrix);g.frustumCulled=false;o.add(g)}
+  o.matrixAutoUpdate=false;o.visible=false;o.userData.fx=1;S.add(o);pool.push({o,mat,l:0})}
+ return{pool,last:null,t:0,k:0}}
+function ghostStep(b,dt,vis,wp){const G=b.gh;
+ for(const g of G.pool)if(g.l>0){g.l-=dt;g.o.visible=g.l>0;g.mat.uniforms.op.value=.6*Math.pow(Math.max(0,g.l/GHL),1.5)}
+ G.t-=dt;if(!vis){G.last=null;return}if(!G.last){G.last=wp.clone();return}const d=wp.distanceTo(G.last);
+ if(d>3){G.last.copy(wp);return}/* lompat jauh (respawn) = bukan gerakan */
+ if(d>.22&&G.t<=0){const g=G.pool[G.k++%G.pool.length];g.o.matrix.copy(b.w.matrixWorld);g.o.matrixWorldNeedsUpdate=true;g.l=GHL;g.o.visible=true;G.last.copy(wp);G.t=.03}}
+function fxStep(dt){const tt=performance.now()/1000,mk=MOBILE?.5:1;
+ for(const b of FXB){if(!b.w||!b.w.parent||!b.h.parent){fxClear(b);continue}const vis=b.h.visible,o=b.h.position;
+  /* laju pusat senjata (dunia): percikan & bayangan hanya keluar saat senjata bergerak (jalan / menyerang) */
+  const wp=b.w.localToWorld(FV.copy(b.fxa.ctr)).clone();let mv=0;if(b.fxp){const sp=wp.distanceTo(b.fxp)/Math.max(dt,1e-3);mv=sp>60?0:Math.min(1,Math.max(0,(sp-1.5)/6))}b.fxp=wp;
+  if(b.gh)ghostStep(b,dt,vis,wp);
+  for(const f of b.fxo){if(f.spk&&vis&&mv>0){f.sacc+=dt*(MOBILE?46:92)*mv;while(f.sacc>=1){f.sacc--;espark(b,f)}}{const k=.4+.2*Math.sin(tt*3+f.ph);f.gm[0].uniforms.op.value=k;f.gm[1].uniforms.op.value=k*.4}
+   if(f.strands)for(const st of f.strands)strandStep(st,b,dt,vis);
+   if(f.arcs){if((f.at-=dt)<=0){f.at=.05+Math.random()*.03;const on=f.elec>1||Math.random()<.35;for(const a of f.arcs){a.on=on&&vis;if(a.on)(a.bow?bowArcGen:arcGen)(a,b)}if(f.arcs[0].bow)f.at+=.09+Math.random()*.06}
+    for(const a of f.arcs){a.outer.visible=!!a.on;if(a.bow)a.mat.uniforms.grow.value=Math.min(1,a.g+=dt/.09);else if(a.on)arcSlide(a,b,dt)}}
+   if(f.wind){f.wind.outer.visible=vis;if(f.wind.bow)bowWindStep(f.wind,dt);else f.wind.mixer.update(dt)}if(f.windK>1&&vis){f.wacc+=dt*24*mk;while(f.wacc>=1){f.wacc--;wisp(b,f.col)}}}}
+ espStep(dt);
+ for(const s of WSP)if(s.visible){const u=s.userData;u.l-=dt;if(u.l<=0){s.visible=false;continue}const k=1-u.l/u.L;s.scale.set(u.s*(1-k*.5),u.s*(1-k*.5),1);s.material.opacity=1-k}}
 function holdRanged(b,firing,t){if(!b.ranged||!b.fistL)return;b.h.updateMatrixWorld(true);
  b.fist.getWorldPosition(RV1);b.fistL.getWorldPosition(RV2);b.h.worldToLocal(RV1);b.h.worldToLocal(RV2);const w=b.w;
  if(b.ranged===5){/* gatling: titik tetap di depan perut (sedikit ke kanan); tangan kanan di gagang, tangan kiri menopang sisi depan, keduanya lewat IK */
@@ -863,11 +1083,17 @@ function mini(){const W=236,sc=W/240,X=x=>(x+120)*sc;mc.fillStyle='#4f6a36';mc.f
 let last=performance.now();
 function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;
  if(run){step(dt);updFx(dt);updSparks(dt);updWeapons(dt);updAura(dt);netTick(dt);if(P.b.w.userData.spin)P.b.w.userData.spin.rotation.z+=dt*(P.fireT>0?35:2);if(toastT>0&&(toastT-=dt)<=0)$('toast').style.opacity=0}
- shake=Math.max(0,shake-dt*1.6);draw(dt);if(++mf%3==0)mini();R.render(S,cam);requestAnimationFrame(loop)}
+ shake=Math.max(0,shake-dt*1.6);draw(dt);fxStep(dt);if(++mf%3==0)mini();R.render(S,cam);requestAnimationFrame(loop)}
 let MREADY=false;
 /* datang dari tombol Play dengan map lain (?play=1): setelah model & akun siap, langsung ke ruang tunggu */
 function autoPlay(){if(!MREADY||!ME)return;const q=new URLSearchParams(location.search),jc=q.get('join');if(!q.has('play')&&!jc)return;history.replaceState(null,'',location.pathname+(STAGE?'?map='+STAGE:''));if(jc){$('start').hidden=true;lobbyJoin(jc)}else $('go').click()}
-loadModel(()=>{reset();requestAnimationFrame(loop);const g=$('go');g.disabled=false;g.textContent=sessionStorage.rkTok?'Continue Game':'Play!';MREADY=true;autoPlay()});
+/* ?fxtest=1 (lokal): baris senjata dengan orb +0..+3 dan contoh 2 orb, untuk menyetel efek */
+/* ?fxtest=<ci 0-5> : senjata itu +1..+7 (orb yang cocok, atau paksa &orb=<0-6>); ?fxtest=1 tanpa angka lain = pedang + sampel campuran; &move=1 = karakter maju-mundur */
+function fxTest(){const ci=Math.min(5,+(/[?&]fxtest=(\d)/.exec(location.search)||[0,1])[1]),OB=[0,5,3,4,2,6],qo=/[?&]orb=(\d)/.exec(location.search);if(qo)OB.fill(+qo[1]);const C=ci==1&&!qo?[[0x01],[0x02],[0x03],[0x04],[0x05],[0x06],[0x07],[0x17,0x56]]:[1,2,3,4,5,6,7].map(l=>[OB[ci]<<4|l]);
+ const B=C.map((ov,i)=>{const b=body('hero',TYPES.hero.sc);b.h.position.set(P.x+(i-3.5)*2.3,0,P.z-3);mountWeapon(b,ci,5);weaponFx(b,[ov[0],ov[1]??255]);return b});
+ /* &move=1 : semua karakter maju-mundur supaya jejak (asap, percikan, bayangan) terlihat */
+ if(/[?&]move=1/.test(location.search)){const z0=P.z-3,mv=()=>{const t=performance.now()/1000;for(const b of B)b.h.position.z=z0+Math.sin(t*3)*3;requestAnimationFrame(mv)};mv()}}
+loadModel(()=>{reset();requestAnimationFrame(loop);if(LOCAL&&/[?&]fxtest\b/.test(location.search))fxTest();const g=$('go');g.disabled=false;g.textContent=sessionStorage.rkTok?'Continue Game':'Play!';MREADY=true;autoPlay()});
 /* kompilasi shader semua efek di awal supaya serangan pertama tidak macet (browser baru menyiapkan shader saat objek pertama kali digambar, jadi gambar 1 frame dengan semua efek tampil) */
 function warmShaders(){const hid=[],fc=[];S.traverse(o=>{if(!o.visible){hid.push(o);o.visible=true}if(o.frustumCulled){fc.push(o);o.frustumCulled=false}});try{R.compile(S,cam);R.render(S,cam)}catch(e){}for(const o of hid)o.visible=false;for(const o of fc)o.frustumCulled=true}
 let RCOIN=0;function coinHud(){$('coinH').textContent=INV?'🪙 '+(INV.coins+RCOIN).toLocaleString("en-US"):''}
@@ -913,11 +1139,11 @@ function onWorld(v){NET.tick=v.getUint32(1);srvClock(NET.tick);let o=5;ko=v.getU
  BASES.forEach((b,i)=>{if(fl>>i&1&&!b.taken){b.taken=true;setFlag(b,'red');obj()}});
  if(fl&8)$('boss').style.display='block';
  const np=v.getUint8(o++),seen=new Set();
- for(let i=0;i<np;i++,o+=19){const id=v.getUint16(o),x=v.getInt16(o+2)/10,z=v.getInt16(o+4)/10,yaw=v.getUint16(o+6)/65536*Math.PI*2,hp=v.getUint16(o+8),
-   anim=v.getUint8(o+10),mus=v.getUint8(o+11),buffs=v.getUint8(o+12),seq=v.getUint16(o+13),wpn=v.getUint8(o+15),combo=v.getUint8(o+16);
-  if(id===NET.id){applyMe(x,z,hp,mus,buffs,seq);continue}
+ for(let i=0;i<np;i++,o+=21){const id=v.getUint16(o),x=v.getInt16(o+2)/10,z=v.getInt16(o+4)/10,yaw=v.getUint16(o+6)/65536*Math.PI*2,hp=v.getUint16(o+8),
+   anim=v.getUint8(o+10),mus=v.getUint8(o+11),buffs=v.getUint8(o+12),seq=v.getUint16(o+13),wpn=v.getUint8(o+15),combo=v.getUint8(o+16),ov=[v.getUint8(o+19),v.getUint8(o+20)];
+  if(id===NET.id){if(P&&P.b)setOv(P.b,ov);applyMe(x,z,hp,mus,buffs,seq);continue}
   const shots=v.getUint8(o+17),strikes=v.getUint8(o+18);
-  seen.add(id);const r=remoteOf(id);r.away=!!(buffs&4);r.tag.material.opacity=r.away?.35:1;setTarget(r,x,z);r.tyaw=yaw;r.anim=anim;r.combo=combo;remoteWeapon(r,wpn);
+  seen.add(id);const r=remoteOf(id);r.away=!!(buffs&4);r.tag.material.opacity=r.away?.35:1;setTarget(r,x,z);r.tyaw=yaw;r.anim=anim;r.combo=combo;remoteWeapon(r,wpn);setOv(r.b,ov);
   if(r.fresh){r.x=r.tx=x;r.z=r.tz=z;r.buf=[{t:(NET.tick||0)*TICK_MS,x,z}];r.yaw=yaw;r.fresh=false;r.shots=shots;r.strikes=strikes}else remoteFx(r,shots,strikes)}
  for(const id in REM)if(!seen.has(+id))dropRemote(+id);
  const ne=v.getUint16(o),seenE=new Set();o+=2;
@@ -1087,9 +1313,9 @@ function weaponSvg(ci,ti){if(ci===0)return spearSvg(ti);const h=SPH[ti],sh=SPS[t
  const knob=ti==0?h:sh;
  if(ci===1){/* pedang: bilah lurus, pelindung silang, gagang, pommel */
   b=glow(20,20,17)+P('M5 5 L13 7 L42 36 L36 42 L7 13 Z',m)+'<path d="M6 6 L39 39" stroke="#fff" stroke-opacity=".5" stroke-width="1.4"/>'+L(46,32,32,46,ti>0?h:sh,5)+L(42,42,53,53,sh,6)+C(56,56,5,knob)}
- else if(ci===2){/* gada: bola berduri di ujung gagang */
-  b=glow(20,20,18)+L(26,26,55,55,sh,6);const sp=[];for(let k=0;k<8;k++){const a=k*Math.PI/4,cx=20+Math.cos(a)*12,cy=20+Math.sin(a)*12,ex=20+Math.cos(a)*18,ey=20+Math.sin(a)*18,px=Math.cos(a+Math.PI/2)*3.2,py=Math.sin(a+Math.PI/2)*3.2;sp.push(P(`M${(cx+px).toFixed(1)} ${(cy+py).toFixed(1)} L${ex.toFixed(1)} ${ey.toFixed(1)} L${(cx-px).toFixed(1)} ${(cy-py).toFixed(1)} Z`,m))}
-  b+=sp.join('')+C(20,20,11,m)+'<circle cx="16.5" cy="16.5" r="3.5" fill="#fff" opacity=".45"/>'+C(56,56,4.5,knob)}
+ else if(ci===2){/* gada: bola berduri di ujung gagang (bola r 7, duri menonjol ±10 — sama dengan model 3D: bola x.64, duri x1.44) */
+  b=glow(20,20,18)+L(26,26,55,55,sh,6);const sp=[];for(let k=0;k<8;k++){const a=k*Math.PI/4,cx=20+Math.cos(a)*8,cy=20+Math.sin(a)*8,ex=20+Math.cos(a)*17.1,ey=20+Math.sin(a)*17.1,px=Math.cos(a+Math.PI/2)*3.2,py=Math.sin(a+Math.PI/2)*3.2;sp.push(P(`M${(cx+px).toFixed(1)} ${(cy+py).toFixed(1)} L${ex.toFixed(1)} ${ey.toFixed(1)} L${(cx-px).toFixed(1)} ${(cy-py).toFixed(1)} Z`,m))}
+  b+=sp.join('')+C(20,20,7,m)+'<circle cx="17.8" cy="17.8" r="2.2" fill="#fff" opacity=".45"/>'+C(56,56,4.5,knob)}
  else if(ci===3){/* kapak: gagang diagonal, bilah setengah bulan di satu sisi */
   b=glow(24,16,19)+L(14,14,55,55,sh,6)+P('M13 22 L24 5 Q48 0 50 26 Q38 26 31 36 Z',m)+'<path d="M26 5 Q46 3 48 23" stroke="#fff" stroke-opacity=".5" stroke-width="1.6" fill="none"/>'+C(56,56,4.5,knob)+(ti>0?L(18,18,22,22,h,4):'')}
  else if(ci===4){/* panah (busur): lengkung kayu, tali, pegangan logam */
@@ -1110,8 +1336,10 @@ function cell(icon,badge,col,on,tip){const c=el('button',{className:'cell',on:{c
 const n1=x=>(Math.round(x*10)/10).toLocaleString("en-US"),n2=x=>(Math.round(x*100)/100).toLocaleString("en-US"),n3=x=>(Math.round(x*1000)/1000).toLocaleString("en-US");
 function statRow(t,label,base,add){const d=el('div',{className:'sr'},el('span',{textContent:label+': '}),el('b',{textContent:base}));if(add)d.append(el('span',{className:'up',textContent:' '+add}));t.append(d)}
 /* defense = % potongan damage: defense senjata × (1 + % Verdant + poin × st_def %), dibatasi def_cap */
-function defRed(w,fx){const C=INV.cfg,pts=ME&&ME.stats?ME.stats.def:0;return Math.min(C.def_cap||75,(w.def||0)*(1+(fx?fx.def:0)/100+pts*(C.st_def||1)/100))}
-function defRow(t,w){if(w.def==null)return;const r=w.def_rng||[w.def,w.def];statRow(t,'Defense',n1(w.def)+' ('+r[0]+'–'+r[1]+')','→ −'+n1(defRed(w,w.fx))+'% damage taken')}
+/* defense = (dasar karakter + talent Aegis) × (1 + % Verdant + poin Defense × st_def %); senjata tidak memberi defense */
+function charDef(){const S=ME&&ME.stat_cfg,T=ME&&ME.talents;return ((S&&S.hero_def)||0)+(T?T.lv[3]*T.amt[3]:0)}
+function defRed(w,fx){const C=INV.cfg,pts=ME&&ME.stats?ME.stats.def:0;return Math.min(C.def_cap||75,charDef()*(1+(fx?fx.def:0)/100+pts*(C.st_def||1)/100))}
+function defRow(t,w){}
 function weaponStats(w){const C=INV.cfg,f=w.fx,t=el('div',{className:'st'}),ti=w.ti,pl=ti==0,dm=1+f.dmg/100;
  t.append(el('div',{className:'sh',textContent:WICO[w.ci]+' '+wName(w)}));
  if(w.ci<4){const mv=MOVES[WCLS[w.ci].k],dmg=C.weapon_dmg[w.ci].map(x=>x*C.tier_mul[ti]);
@@ -1289,7 +1517,7 @@ async function openChar(){if(!INV&&!(await loadInv()).ok)return;if(!ME)return;co
  c.append(el('div',{className:'sr'},el('b',{textContent:ME.username+' · Level '+lv+(lv>=ME.level_max?' (max)':'')})),bar,
   el('div',{className:'note',textContent:lv>=ME.level_max?'Max level':'EXP '+(ME.exp-ME.level_exp).toLocaleString("en-US")+' / '+(ME.next_exp-ME.level_exp).toLocaleString("en-US")+' to level '+(lv+1)}));
  /* poin status: pilih dulu (+/−), lalu Simpan — permanen */
- const SN=[['hp','HP',v=>'+'+n1(v)+' HP'],['dmg','Damage',v=>'+'+n1(v)+' per attack'],['def','Defense',v=>{const w=INV&&INV.weapons.find(x=>x.id==WID);return '+'+n1(v)+'% weapon defense'}],['spd','Move speed',v=>'+'+n2(v)+'%'],['aspd','Attack speed',v=>'+'+n2(v)+'% (shorter delays)']];
+ const SN=[['hp','HP',v=>'+'+n1(v)+' HP'],['dmg','Damage',v=>'+'+n1(v)+'% damage'],['def','Defense',v=>'+'+n1(v)+'% character defense'],['spd','Move speed',v=>'+'+n2(v)+'%'],['aspd','Attack speed',v=>'+'+n2(v)+'% (shorter delays)']];
  const pend=openChar.p||(openChar.p={}),left=ME.stat_free-SN.reduce((a,[k])=>a+(pend[k]||0),0);
  sec('Stat points · '+left+' points');const sg=el('div',{className:'stg'});
  for(const [k,name,fmt] of SN){const have=ME.stats[k],add=pend[k]||0,per=ME.stat_cfg[k];
@@ -1305,7 +1533,8 @@ async function openChar(){if(!INV&&!(await loadInv()).ok)return;if(!ME)return;co
  sec('Status');
  statRow(st,'Level',String(lv));
  statRow(st,'Max HP',n1(ME.max_hp));
- statRow(st,'Base Attack damage',n1(STP('dmg')));
+ statRow(st,'Damage bonus','+'+n1(STP('dmg'))+'%');
+ {const T=ME.talents;if(T&&T.lv[0])statRow(st,'Combat (talent)','+'+n2(T.lv[0]*T.amt[0])+' per attack')}
  statRow(st,'Base Skill damage',n1(C.musou_dmg*(1+C.lv_mus_dmg*n)));
  statRow(st,'Dash damage',n1(C.dash_dmg*(1+C.lv_dash_dmg*n)));
  statRow(st,'Dash stun',n2(C.dash_stun*(1+C.lv_dash_stun*n))+' s');
@@ -1313,19 +1542,66 @@ async function openChar(){if(!INV&&!(await loadInv()).ok)return;if(!ME)return;co
  statRow(st,'Attack speed','+'+n1(C.lv_spd*n*100+ME.stats.aspd*ME.stat_cfg.aspd)+'%');
  const w=INV.weapons.find(w=>w.id==WID);if(w){const f=w.fx;
   /* damage final = dasar × tier × level × orb Crimson + poin Damage; tanpa buff, tanpa resistensi musuh */
-  {const flat=STP('dmg'),am=(1+C.lv_dmg*n)*(1+f.dmg/100),FK=i=>Math.min(1,i/(C.flat_ref||.6)),fin=(x,k=1)=>x*am+flat*k;
+  {const T=ME.talents,flat=T?T.lv[0]*T.amt[0]:0,pm=1+STP('dmg')/100,am=(1+C.lv_dmg*n)*(1+f.dmg/100),FK=i=>Math.min(1,i/(C.flat_ref||.6)),fin=(x,k=1)=>(x+flat*k)*am*pm;
    const h=el('h3',{textContent:'Final damage · '+wName(w)+' '});for(const o of w.orbs){const ic=orbIcon(o.t);ic.style.cssText='display:inline-block;width:20px;height:20px;vertical-align:middle;margin:0 1px 0 6px';ic.firstChild&&(ic.firstChild.style.cssText='width:100%;height:100%;display:block');h.append(ic,el('span',{textContent:'+'+o.lv,style:'font-size:13px'}))}st.append(h);
    if(w.ci<4){const hits=C.weapon_dmg[w.ci].map(x=>x*C.tier_mul[w.ti]);
     statRow(st,'Normal hit (combo 1–4)',hits.map(x=>n1(fin(x))).join(' / '))}
    else{const bow=w.ci==4,d=bow?C.bow_dmg[w.ti]:C.gun_dmg[w.ti],k=FK(bow?C.bow_cd[w.ti]:1/C.gun_rate),vr=bow?C.bow_dmg_var:C.gun_dmg_var,lo=d*(1+vr[0]/100),hi=d*(1+vr[1]/100);statRow(st,'Normal hit',n1(fin(lo,k))+'–'+n1(fin(hi,k)))}
-   if(w.def!=null){const pts=ME.stats.def,cap=C.def_cap||75,raw=w.def*(1+f.def/100+pts*(C.st_def||1)/100),fd=Math.min(cap,raw);
-    const h2=h.cloneNode(true);h2.firstChild.textContent='Final defense · '+wName(w)+' ';st.append(h2);
+   {const pts=ME.stats.def,cap=C.def_cap||75,raw=charDef()*(1+f.def/100+pts*(C.st_def||1)/100),fd=Math.min(cap,raw);
+    const h2=h.cloneNode(true);h2.firstChild.textContent='Final defense (character) ';st.append(h2);
     statRow(st,'Defense',n1(fd)+' → −'+n1(fd)+'% damage taken'+(raw>=cap?' (max)':''))}
-   const mb=C.musou_dmg*C.tier_mul[w.ti],mm=(1+C.lv_mus_dmg*n)*(1+f.dmg/100),mk=FK(C.musou_tick),mf=mb*mm+flat*mk,hn=Math.round(musDur()/fast(C.musou_tick,f.delay));
+   const mb=C.musou_dmg*C.tier_mul[w.ti],mm=(1+C.lv_mus_dmg*n)*(1+f.dmg/100),mk=FK(C.musou_tick),mf=(mb+flat*mk)*mm*pm,hn=Math.round(musDur()/fast(C.musou_tick,f.delay));
    sec('Skill with '+wName(w));
    statRow(st,'Skill per hit',n1(mf));
    statRow(st,'Skill total',n1(mf*hn));statRow(st,'Duration',n1(musDur())+' s');statRow(st,'Range',n1(C.musou_radius)+' m')}}
  c.append(st,el('button',{className:'go',textContent:'Close',style:'margin-top:14px',on:{click:()=>{openChar.p={};$('bag').hidden=true;renderAcct()}}}))}
+/* Talent: jaring 6 simpul, beli poin pakai coin; selisih antar talent maks `gap` (maks 10 dihitung ×10) */
+const TAL=[{n:'Combat Mastery',ic:'⚔️',c:'#ff6b5e',fx:(v)=>'+'+n2(v)+' damage per attack',note:'Smaller on fast attacks (gatling, bow, skill hits).'},
+ {n:'Nimble Hands',ic:'⚡',c:'#ffb340',fx:(v)=>'−'+n2(v)+'% attack delay'},
+ {n:'Fortify',ic:'❤️',c:'#5fd17a',fx:(v)=>'+'+Math.round(v).toLocaleString('en-US')+' max HP'},
+ {n:'Aegis',ic:'🛡️',c:'#5ea8ff',fx:(v)=>'+'+n1(v)+' defense'},
+ {n:'Fleet Foot',ic:'👟',c:'#ffe066',fx:(v)=>'+'+n1(v)+' m/s move speed'},
+ {n:'Lethal Reach',ic:'🎯',c:'#c77dff',fx:(v)=>'+'+n1(v)+'% weapon range & hit area',note:'Skill range does not change.'}];
+let TSEL=0;
+async function openTal(){if(!ME)return;if(!ME.talents){await refreshMe();if(!ME||!ME.talents){toast('Talents need an account database');return}}
+ const T=ME.talents,c=$('bagC');c.textContent='';c.classList.add('wide');$('bag').hidden=false;
+ const coins=(INV?INV.coins:ME.coins)||0,NS='http://www.w3.org/2000/svg',sv=(t,a)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);return e};
+ c.append(el('h2',{textContent:'🕸️ Talents'}),el('div',{className:'note',textContent:'🪙 '+coins.toLocaleString('en-US')+' coins · No talent may fall more than '+T.gap+' points behind another (Fleet & Lethal count ×10).'}));
+ const W=540,H=500,cx=W/2,cy=H/2,R=162,pos=TAL.map((_,i)=>{const a=-Math.PI/2+i*Math.PI/3;return[cx+R*Math.cos(a),cy+R*Math.sin(a)]});
+ const g=sv('svg',{viewBox:`0 0 ${W} ${H}`,class:'tweb'});
+ /* jaring: lingkar segi enam + jari-jari */
+ for(const f of [.33,.66,1]){g.append(sv('polygon',{points:pos.map(([x,y])=>`${cx+(x-cx)*f},${cy+(y-cy)*f}`).join(' '),class:'tring'}))}
+ pos.forEach(([x,y])=>g.append(sv('line',{x1:cx,y1:cy,x2:x,y2:y,class:'tspoke'})));
+ /* isi kemajuan: bentuk dari level tiap talent (skala 0–100) */
+ const sc=i=>T.lv[i]/T.max[i];g.append(sv('polygon',{points:pos.map(([x,y],i)=>{const f=.08+.92*sc(i);return `${cx+(x-cx)*f},${cy+(y-cy)*f}`}).join(' '),class:'tfill'}));
+ g.append(sv('circle',{cx,cy,r:7,class:'thub'}));
+ TAL.forEach((t,i)=>{const [x,y]=pos[i],nd=sv('g',{class:'tnode'+(i===TSEL?' sel':'')+(T.cost[i]==null?' maxed':'')+(T.block[i]?' locked':''),tabindex:0});
+  const C2=2*Math.PI*34;nd.append(sv('circle',{cx:x,cy:y,r:34,class:'tbg'}));
+  const pr=sv('circle',{cx:x,cy:y,r:34,class:'tpr',stroke:t.c,'stroke-dasharray':`${C2*sc(i)} ${C2}`,transform:`rotate(-90 ${x} ${y})`});nd.append(pr);
+  const ic=sv('text',{x,y:y+9,class:'tic'});ic.textContent=t.ic;nd.append(ic);
+  const lb=sv('text',{x,y:y+(y<cy-20?-60:56),class:'tlb'});lb.textContent=t.n;nd.append(lb);
+  const lv=sv('text',{x,y:y+(y<cy-20?-44:72),class:'tlv'});lv.textContent='Lv '+T.lv[i]+'/'+T.max[i];nd.append(lv);
+  nd.addEventListener('click',()=>{TSEL=i;openTal()});nd.addEventListener('keydown',e=>{if(e.key==='Enter'){TSEL=i;openTal()}});g.append(nd)});
+ c.append(g);
+ /* panel simpul terpilih */
+ const i=TSEL,t=TAL[i],cur=T.lv[i]*T.amt[i],nxt=(T.lv[i]+1)*T.amt[i],cost=T.cost[i],p=el('div',{className:'tdet'});
+ p.append(el('h3',{textContent:t.ic+' '+t.n+' · Lv '+T.lv[i]+'/'+T.max[i]}),el('div',{className:'sr',textContent:'Now: '+(T.lv[i]?t.fx(cur):'—')}));
+ if(cost!=null)p.append(el('div',{className:'sr'},el('span',{textContent:'Next: '}),el('b',{textContent:t.fx(nxt)}),el('span',{className:'up',textContent:' (+'+t.fx(T.amt[i]).replace(/^[+−]/,'')+')'})));
+ if(t.note)p.append(el('div',{className:'note',textContent:t.note}));
+ const err=el('div',{className:'aerr'});
+ if(cost==null)p.append(el('div',{className:'note',textContent:'Maxed.'}));
+ else{let why='';if(T.block[i]==='gap'){const scl=k=>T.lv[k]*100/T.max[k],lo=Math.min(...TAL.map((_,k)=>T.lv[k]<T.max[k]?scl(k):1e9));why='Raise '+TAL.filter((_,k)=>T.lv[k]<T.max[k]&&scl(k)===lo).map(x=>x.n).join(', ')+' first.'}
+  else if(coins<cost)why='Not enough coins.';
+  p.append(el('button',{className:'go',textContent:'Upgrade · 🪙 '+cost.toLocaleString('en-US'),disabled:!!why,style:'margin-top:8px',on:{click:async e=>{e.target.disabled=true;const j=await api('/api/talents/buy',{t:i});
+   if(j.ok){if(INV)INV.coins=j.coins;sfx('ko');await refreshMe();openTal()}else{err.textContent={gap:'Raise your lowest talent first.',no_coins:'Not enough coins.',max:'Already maxed.'}[j.error]||'Failed ('+(j.error||j.status)+')';e.target.disabled=false}}}}));
+  if(why)p.append(el('div',{className:'note',textContent:why}))}
+ p.append(err);c.append(p);
+ const spent=T.spent||0,row=el('div',{className:'tfoot'});
+ row.append(el('button',{className:'ib',textContent:'Reset talents',disabled:!T.lv.some(x=>x>0),on:{click:async()=>{
+  if(!(await ask('Reset all talents?','Costs 🪙 '+T.reset_cost.toLocaleString('en-US')+'. You get back '+T.refund_pct+'% of coins spent ('+T.refund.toLocaleString('en-US')+' of '+spent.toLocaleString('en-US')+').','Reset')))return;
+  const j=await api('/api/talents/reset',{});if(j.ok){if(INV)INV.coins=j.coins;await refreshMe();openTal()}else err.textContent={no_coins:'Not enough coins to reset.',nothing:'Nothing to reset.'}[j.error]||'Failed ('+(j.error||j.status)+')'}}}),
+  el('span',{className:'note',textContent:'Spent: 🪙 '+spent.toLocaleString('en-US')}));
+ c.append(row,el('button',{className:'go',textContent:'Close',style:'margin-top:12px',on:{click:()=>{$('bag').hidden=true;renderAcct()}}}))}
 function openUpg(){return openBag()}
 /* map pilihan: hanya yang terbuka & sudah ada layout-nya */
 /* map pilihan (instan, disimpan di browser); halaman untuk map itu baru dimuat saat Play */
@@ -1350,7 +1626,7 @@ function renderAcct(){const a=$('acct');a.textContent='';$('stat').querySelector
  const lv=el('div');lv.append('Logged in as ',el('b',{textContent:ME.username}),' · Level '+ME.level+(ME.level>=ME.level_max?' (max)':''));a.append(lv);
  const pct=ME.level>=ME.level_max?100:Math.round((ME.exp-ME.level_exp)/(ME.next_exp-ME.level_exp)*100);
  const bar=el('div',{className:'xp'},el('i'));bar.firstChild.style.width=pct+'%';a.append(el('div',{className:'xprow'},bar,el('span',{className:'note',textContent:ME.level>=ME.level_max?'Max':pct+'%'})));
- a.append(el('div',{textContent:'🪙 '+((INV?INV.coins:ME.coins)||0).toLocaleString("en-US")+' coins'}),el('div',null,el('button',{className:'ib',textContent:'🎒 Bag',on:{click:openBag}}),el('button',{className:'ib',textContent:'📊 Info',on:{click:openChar}})),stagePicker(),joinBox());
+ a.append(el('div',{textContent:'🪙 '+((INV?INV.coins:ME.coins)||0).toLocaleString("en-US")+' coins'}),el('div',null,el('button',{className:'ib',textContent:'🎒 Bag',on:{click:openBag}}),el('button',{className:'ib',textContent:'📊 Info',on:{click:openChar}}),el('button',{className:'ib',textContent:'🕸️ Talents',on:{click:openTal}})),stagePicker(),joinBox());
  if(ME.banned)a.append(el('div',{className:'aerr',textContent:'Account banned'+(ME.ban_reason?': '+ME.ban_reason:'')}));
  if(ME.reset_pending)a.append(el('div',{className:'note',textContent:'A password reset request is waiting for admin.'}),el('button',{className:'lnk',textContent:'Cancel that request',on:{click:async()=>{await api('/api/reset-cancel',{});refreshMe()}}}));
  a.append(el('button',{className:'lnk logout',textContent:'Log out',on:{click:async()=>{await api('/api/logout',{});sessionStorage.removeItem('rkTok');refreshMe()}}}))}
@@ -1390,7 +1666,7 @@ $('guideBtn').onclick=()=>{const k=$('guideKeys'),o=k.hidden;k.hidden=!o;$('guid
 $('go').onclick=()=>{if(!ME)return showAuth('login');if(ME.banned)return;if(pickedStage()!==STAGE){$('go').disabled=true;$('go').textContent='Loading map...';location.search=(pickedStage()?'map='+pickedStage()+'&':'')+'play=1';return}if(INV&&INV.starter)return openStarter();goFull();audio();lobbyJoin()};
 /* untuk uji otomatis: buka dengan ?debug */
 if(DEBUG)window.RKset=o=>{if(o.cam)CAMK=o.cam;if(o.gp)GUNPOS=o.gp;if(o.gr)GUNROT=o.gr;if(o.ggr)GUNGR=o.ggr;if(o.ggl)GUNGL=o.ggl;if(o.bp)BOWPOS=o.bp;if(o.bw!=null)BOWWALK=o.bw;if(o.bf!=null)BOWFIRE=o.bf;if(o.bl!=null)BOWLIFT=o.bl;if(o.dl)DRAWL=o.dl;if(o.dr)DRAWR=o.dr};
-if(DEBUG)window.RK=()=>({S,cam,SPAWN,CENTER,ONLINE,E,P,REM,EM,BOX0,BOXES,ko,WI,TI,NET,BASES,BOSSP,COLG,TRC,ARW,mapHash,R,wMesh,boxPool});
+if(DEBUG)window.RK=()=>({S,cam,SPAWN,CENTER,ONLINE,E,P,REM,EM,BOX0,BOXES,ko,WI,TI,NET,BASES,BOSSP,COLG,TRC,ARW,mapHash,R,wMesh,boxPool,SMK,FXB,ESP});
 $('again').onclick=()=>{sessionStorage.removeItem('rkTok');location.reload()};
 document.addEventListener('visibilitychange',()=>{last=performance.now()});
 }

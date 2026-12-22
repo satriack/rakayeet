@@ -299,10 +299,19 @@ const ENEMY = [['hp', 'HP'], ['dmg', 'Damage serangan'], ['spd', 'Kecepatan lari
 const SECTIONS = [
   ['Karakter utama', [
     ['hero_max_hp', 'Max HP dasar'], ['dash_cd', 'Cooldown dash (dtk)'], ['dash_dmg', 'Damage dash'],
-    ['dash_stun', 'Stun dash ke semut/kapten (dtk)'], ['dash_stun_boss', 'Stun dash ke ratu (dtk)'], ['dash_grace', 'Kebal tambahan setelah dash (dtk)'], ['stat_per_level', 'Poin status per naik level', 1], ['flat_ref_s', 'Poin Damage per detik: jeda acuan (dtk), serangan lebih cepat dari ini dapat flat dikurangi'], ['st_hp', 'Poin HP: +HP per poin'], ['st_dmg', 'Poin Damage: +damage flat per poin'], ['st_def', 'Poin Defense: +% defense senjata per poin'], ['def_cap', 'Defense: potongan damage maksimal (%)'], ['buff_def_pct', 'Buff pertahanan (kotak): potong damage langsung (%)'], ['st_spd', 'Poin kecepatan gerak: +% per poin'], ['st_aspd', 'Poin kecepatan serang: −% jeda per poin'], ['min_dmg_taken', 'Damage minimal yang tetap masuk'],
+    ['dash_stun', 'Stun dash ke semut/kapten (dtk)'], ['dash_stun_boss', 'Stun dash ke ratu (dtk)'], ['dash_grace', 'Kebal tambahan setelah dash (dtk)'], ['stat_per_level', 'Poin status per naik level', 1], ['flat_ref_s', 'Talent Combat per detik: jeda acuan (dtk), serangan lebih cepat dari ini dapat flat dikurangi'], ['st_hp', 'Poin HP: +HP per poin'], ['st_dmg_pct', 'Poin Damage: +% damage per poin'], ['hero_def', 'Defense dasar karakter (senjata tidak memberi defense)'], ['st_def', 'Poin Defense: +% defense karakter per poin'], ['def_cap', 'Defense: potongan damage maksimal (%)'], ['buff_def_pct', 'Buff pertahanan (kotak): potong damage langsung (%)'], ['st_spd', 'Poin kecepatan gerak: +% per poin'], ['st_aspd', 'Poin kecepatan serang: −% jeda per poin'], ['min_dmg_taken', 'Damage minimal yang tetap masuk'],
     ['musou_per_dmg', 'Musou: isi per poin damage (setara Kayu)'], ['musou_hurt_sol', 'Musou: % damage diterima dari semut'], ['musou_hurt_big', 'Musou: % damage diterima dari kapten/ratu'], ['musou_dmg', 'Damage jurus per pukulan (karakter, sebelum pengali tier)'], ['boss_musou_res', 'Ratu: kebal jurus (%)'], ['musou_t', 'Durasi jurus dasar (dtk)'], ['musou_tick', 'Jeda antar pukulan jurus (dtk)'], ['musou_orb_t', 'Durasi jurus + per orb × (level orb + 1) (dtk)'],
     ['musou_radius', 'Radius musou (m)'], ['hit_stun', 'Stun pukulan ke semut/kapten (dtk)'], ['hit_stun_boss', 'Stun pukulan ke ratu (dtk)'],
     ['heal_box', 'Heal kotak hijau (0–1 = % max HP)'], ['heal_small', 'Heal hadiah kecil (0–1)'], ['ranged_slow_pct', 'Panah/peluru: slow musuh (%)'], ['ranged_slow_t', 'Panah/peluru: durasi slow (dtk)'], ['buff_atk_t', 'Durasi buff serangan (dtk)'], ['buff_def_t', 'Durasi buff pertahanan (dtk)'], ['gun_rate', 'Gatling: tembakan per detik'],
+  ]],
+  ['Talent', [
+    ['tl_cmb_amt', 'Combat: damage flat per poin'], ['tl_cmb_max', 'Combat: poin maksimal', 1], ['tl_cmb_base', 'Combat: biaya poin pertama (coin)'], ['tl_cmb_g', 'Combat: biaya naik % per poin'],
+    ['tl_nim_amt', 'Nimble: −% jeda serang per poin'], ['tl_nim_max', 'Nimble: poin maksimal', 1], ['tl_nim_base', 'Nimble: biaya poin pertama (coin)'], ['tl_nim_g', 'Nimble: biaya naik % per poin'],
+    ['tl_fort_amt', 'Fortify: +HP per poin'], ['tl_fort_max', 'Fortify: poin maksimal', 1], ['tl_fort_base', 'Fortify: biaya poin pertama (coin)'], ['tl_fort_g', 'Fortify: biaya naik % per poin'],
+    ['tl_aeg_amt', 'Aegis: +defense per poin'], ['tl_aeg_max', 'Aegis: poin maksimal', 1], ['tl_aeg_base', 'Aegis: biaya poin pertama (coin)'], ['tl_aeg_g', 'Aegis: biaya naik % per poin'],
+    ['tl_fleet_amt', 'Fleet: +m/dtk jalan per poin'], ['tl_fleet_max', 'Fleet: poin maksimal', 1], ['tl_fleet_base', 'Fleet: biaya poin pertama (coin)'], ['tl_fleet_g', 'Fleet: biaya naik % per poin'],
+    ['tl_leth_amt', 'Lethal: +% jangkauan & area serang per poin'], ['tl_leth_max', 'Lethal: poin maksimal', 1], ['tl_leth_base', 'Lethal: biaya poin pertama (coin)'], ['tl_leth_g', 'Lethal: biaya naik % per poin'],
+    ['tl_gap', 'Selisih maks antar talent (skala 100 poin)', 1], ['tl_reset_cost', 'Biaya reset talent (coin)', 1], ['tl_refund_pct', 'Reset: % coin talent dikembalikan'],
   ]],
   ['Level & EXP', [
     ['level_max', 'Level maksimal', 1], ['lv_hp', 'Max HP +/level (0,02 = 2%)'], ['lv_dmg', 'Damage serangan +/level'],
@@ -322,8 +331,9 @@ const SECTIONS = [
 /* grup akordeon Tuning; semua yang tentang semut masuk "Stage Taman" (nanti ada map lain) */
 const FIELDS = Object.fromEntries(SECTIONS.flatMap(s => s[1]).map(f => [f[0], f]));
 const GROUPS = [
-  ['hero', 'Karakter utama', ['hero_max_hp', 'dash_cd', 'dash_dmg', 'dash_grace', 'stat_per_level', 'flat_ref_s', 'st_hp', 'st_dmg', 'st_def', 'st_spd', 'st_aspd', 'min_dmg_taken',
+  ['hero', 'Karakter utama', ['hero_max_hp', 'dash_cd', 'dash_dmg', 'dash_grace', 'stat_per_level', 'flat_ref_s', 'st_hp', 'st_dmg_pct', 'hero_def', 'st_def', 'st_spd', 'st_aspd', 'min_dmg_taken',
     'musou_per_dmg', 'musou_dmg', 'musou_t', 'musou_tick', 'musou_orb_t', 'musou_radius', 'heal_box', 'heal_small', 'ranged_slow_pct', 'ranged_slow_t', 'buff_atk_t', 'buff_def_t', 'gun_rate']],
+  ['talent', 'Talent (beli pakai coin)', ['tl_cmb_amt', 'tl_cmb_max', 'tl_cmb_base', 'tl_cmb_g', 'tl_nim_amt', 'tl_nim_max', 'tl_nim_base', 'tl_nim_g', 'tl_fort_amt', 'tl_fort_max', 'tl_fort_base', 'tl_fort_g', 'tl_aeg_amt', 'tl_aeg_max', 'tl_aeg_base', 'tl_aeg_g', 'tl_fleet_amt', 'tl_fleet_max', 'tl_fleet_base', 'tl_fleet_g', 'tl_leth_amt', 'tl_leth_max', 'tl_leth_base', 'tl_leth_g', 'tl_gap', 'tl_reset_cost', 'tl_refund_pct']],
   ['level', 'Level & EXP', ['level_max', 'lv_hp', 'lv_dmg', 'lv_mus_dmg', 'lv_dash_dmg', 'lv_dash_stun', 'lv_dash_cd', 'lv_spd', 'exp_win', 'exp_lose', 'exp_lv2', 'exp_easy_step', 'exp_easy_until', 'exp_hard_first', 'exp_hard_pct']],
   ['weapon', 'Senjata', []],
   ['orb', 'Orb & upgrade', ['orb_min_delay_pct', 'wcomb_both_pct']],
@@ -407,7 +417,7 @@ function tuningView(root) {
       tt.append(el('tr', null, el('th', { textContent: label }), ...cur[k].map((v, c) => { const i = num(v, def[k][c], label.startsWith('Level orb') ? 1 : undefined); inputs.push([k, c, null, i]); return el('td', null, i); })));
     G.weapon.append(el('h3', { textContent: 'Per tier senjata' }), tt);
     const dt = el('table', { class: 'mt' }, el('tr', null, el('th'), ...TIERS.map(t => el('th', { textContent: t }))));
-    for (const [k, label] of [['def_melee', 'Defense jarak dekat'], ['def_ranged', 'Defense jarak jauh']])
+    for (const [k, label] of [['def_melee', 'Defense jarak dekat (tidak dipakai lagi)'], ['def_ranged', 'Defense jarak jauh (tidak dipakai lagi)']])
       for (const [j, sub] of [[0, 'min'], [1, 'maks']])
         dt.append(el('tr', null, el('th', { textContent: label + ' ' + sub }), ...cur[k].map((pair, c) => { const i = num(pair[j], def[k][c][j], 1); inputs.push([k, c, j, i]); return el('td', null, i); })));
     G.weapon.append(el('h3', { textContent: 'Defense senjata: rentang undian (bilangan bulat). Defense = % potongan damage; Verdant & poin menambah % dari nilai ini' }), dt);
