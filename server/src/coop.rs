@@ -2982,14 +2982,14 @@ mod tests {
         assert!((hp - s.heroes[&1].hp - 30.0 * 0.9 * 0.25).abs() < 1e-3);
         s.heroes.get_mut(&1).unwrap().def_t = 0.0;
         s.heroes.get_mut(&1).unwrap().orb = Default::default();
-        // damage 5 poin = +15% (3%/poin)
+        // damage 5 poin = +2,5% (0,5%/poin)
         s.enemies.clear();
         s.spawn(Kind::Sol, 0.0, 0.0, (0.0, 0.0));
         s.enemies[0].hp = 1000.0;
         let mut by = s.heroes.remove(&1).unwrap();
         s.hurt(0, &mut by, 20.0, 1.0, 0.0, 0.0, 0.0, false);
         s.heroes.insert(1, by);
-        assert!((1000.0 - s.enemies[0].hp - 23.0).abs() < 1e-4);
+        assert!((1000.0 - s.enemies[0].hp - 20.5).abs() < 1e-4);
     }
 
     #[test]
@@ -3103,7 +3103,7 @@ mod tests {
         s.area_hit(&mut by, tun().gun_dmg[0], tun().gun_range[0], GUN_W[0], tun().gun_spread[0], 1.5);
         s.heroes.insert(1, by);
         let lost = 1000.0 - s.enemies[0].hp;
-        let want = (tun().gun_dmg[0] + 10.0 * flat_k(1.0 / tun().gun_rate)) * 1.15;
+        let want = (tun().gun_dmg[0] + 10.0 * flat_k(1.0 / tun().gun_rate)) * (1.0 + 5.0 * tun().st_dmg_pct / 100.0);
         assert!((lost - want).abs() < 1e-3, "{lost} vs {want}");
     }
 

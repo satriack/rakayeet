@@ -19,7 +19,7 @@ pub struct EnemyTuning {
 
 impl Default for EnemyTuning {
     fn default() -> Self {
-        Self { hp: 40.0, dmg: 6.0, spd: 4.6, rng: 1.9, aggro: 26.0 }
+        Self { hp: 7.0, dmg: 6.0, spd: 4.6, rng: 1.9, aggro: 26.0 }
     }
 }
 
@@ -59,8 +59,8 @@ impl Default for StageTuning {
     fn default() -> Self {
         Self {
             sol: EnemyTuning::default(),
-            cap: EnemyTuning { hp: 200.0, dmg: 30.0, spd: 5.0, rng: 2.8, aggro: 30.0 },
-            boss: EnemyTuning { hp: 1400.0, dmg: 48.0, spd: 5.5, rng: 4.2, aggro: 999.0 },
+            cap: EnemyTuning { hp: 35.0, dmg: 30.0, spd: 5.0, rng: 2.8, aggro: 30.0 },
+            boss: EnemyTuning { hp: 245.0, dmg: 48.0, spd: 5.5, rng: 4.2, aggro: 999.0 },
             sol_per_base: 44,
             sol_center: 60,
             boss_escort: 60,
@@ -336,7 +336,7 @@ impl Default for Tuning {
             hero_max_hp: 1000.0,
             stat_per_level: 2,
             st_hp: 100.0,
-            st_dmg_pct: 3.0,
+            st_dmg_pct: 0.5,
             hero_def: 5.0,
             flat_ref_s: 0.6,
             st_def: 1.0,
