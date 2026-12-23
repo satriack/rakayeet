@@ -68,8 +68,8 @@ impl Default for StageTuning {
             cap_giveup: 34.0,
             cap_leash: 70.0,
             exp_sol: 1.0,
-            exp_cap: 2.0,
-            exp_boss: 3.0,
+            exp_cap: 3.0,
+            exp_boss: 11.0,
             coin_sol: 10.0,
             coin_cap: 30.0,
             coin_boss: 250.0,
@@ -85,7 +85,7 @@ impl Default for StageTuning {
 impl StageTuning {
     /// Stage Perumahan Los Angeles (kecoa), diturunkan dari Taman (keputusan user 18 Des 2026):
     /// HP & damage kecil +11%, kapten +17%, ratu +37%; gerak +2%; tahan knockback +3 poin;
-    /// damage diterima −3%; coin +7% & EXP +5% dibulatkan ke atas (19 Des); jumlah semut tentara +5 per posisi (23 Des), batas hidup bersamaan tetap 400; 4 spot sebelum ratu muncul.
+    /// damage diterima −3%; coin +7% & EXP +17% dibulatkan ke atas (19 Des; EXP 23 Des); jumlah semut tentara +5 per posisi (23 Des), batas hidup bersamaan tetap 400; 4 spot sebelum ratu muncul.
     pub fn perumahan() -> Self {
         let t = Self::default();
         let up = |e: EnemyTuning, k: f32| EnemyTuning { hp: e.hp * k, dmg: e.dmg * k, spd: e.spd * 1.02, ..e };
@@ -102,9 +102,9 @@ impl StageTuning {
             sol_per_base: n(t.sol_per_base),
             sol_center: n(t.sol_center),
             boss_escort: n(t.boss_escort),
-            exp_sol: (t.exp_sol * 1.05).ceil(),
-            exp_cap: (t.exp_cap * 1.05).ceil(),
-            exp_boss: (t.exp_boss * 1.05).ceil(),
+            exp_sol: (t.exp_sol * 1.17).ceil(),
+            exp_cap: (t.exp_cap * 1.17).ceil(),
+            exp_boss: (t.exp_boss * 1.17).ceil(),
             coin_sol: (t.coin_sol * 1.07).ceil(),
             coin_cap: (t.coin_cap * 1.07).ceil(),
             coin_boss: (t.coin_boss * 1.07).ceil(),
@@ -782,7 +782,7 @@ mod tests {
         assert_eq!((b.kb_res_big, b.dmg_res, b.bases), (43.0, 3.0, 4));
         assert_eq!((b.sol_per_base, b.sol_center, b.boss_escort, b.max_alive), (28, 18, 34, 400));
         assert_eq!((b.coin_sol, b.coin_cap, b.coin_boss), (11.0, 33.0, 268.0));
-        assert_eq!((b.exp_sol, b.exp_cap, b.exp_boss), (2.0, 3.0, 4.0));
+        assert_eq!((b.exp_sol, b.exp_cap, b.exp_boss), (2.0, 4.0, 13.0));
     }
 
     #[test]
