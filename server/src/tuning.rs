@@ -59,7 +59,7 @@ impl Default for StageTuning {
     fn default() -> Self {
         Self {
             sol: EnemyTuning::default(),
-            cap: EnemyTuning { hp: 35.0, dmg: 30.0, spd: 5.0, rng: 2.8, aggro: 30.0 },
+            cap: EnemyTuning { hp: 49.0, dmg: 30.0, spd: 5.0, rng: 2.8, aggro: 30.0 },
             boss: EnemyTuning { hp: 245.0, dmg: 48.0, spd: 5.5, rng: 4.2, aggro: 999.0 },
             sol_per_base: 23,
             sol_center: 13,
@@ -93,8 +93,8 @@ impl StageTuning {
         // HP: kapten 5× tentara, ratu 7× kapten (23 Des); damage & kecepatan tetap ikut pengali.
         // HP kecoa +17% dari semut (23 Des); damage tentara tetap ×1,11.
         let sol = EnemyTuning { hp: t.sol.hp * 1.17, ..up(t.sol, 1.11) };
-        let cap = EnemyTuning { hp: sol.hp * 5.0, ..up(t.cap, 1.17) };
-        let boss = EnemyTuning { hp: cap.hp * 7.0, ..up(t.boss, 1.37) };
+        let cap = EnemyTuning { hp: sol.hp * 7.0, ..up(t.cap, 1.17) };
+        let boss = EnemyTuning { hp: cap.hp * 5.0, ..up(t.boss, 1.37) };
         Self {
             sol,
             cap,
@@ -220,6 +220,8 @@ pub struct Tuning {
     /// Tambahan durasi jurus per orb di senjata: × (level orb + 1).
     pub musou_orb_t: f32,
     pub musou_radius: f32,
+    /// Dorongan musou ke musuh per denyut (dulu 9; −5% 24 Des supaya ratu tidak cepat terlempar keluar radius).
+    pub musou_kb: f32,
     pub hit_stun: f32,
     pub hit_stun_boss: f32,
     pub heal_box: f32,
@@ -381,6 +383,7 @@ impl Default for Tuning {
             musou_tick: 0.1,
             musou_orb_t: 0.1,
             musou_radius: 7.5,
+            musou_kb: 8.55,
             hit_stun: 0.225,
             hit_stun_boss: 0.225,
             heal_box: 0.2,
@@ -556,6 +559,7 @@ impl Tuning {
         chk("musou_t", self.musou_t, 0.5, 10.0);
         chk("musou_tick", self.musou_tick, 0.03, 1.0);
         chk("musou_orb_t", self.musou_orb_t, 0.0, 1.0);
+        chk("musou_kb", self.musou_kb, 0.0, 100.0);
         chk("musou_radius", self.musou_radius, 1.0, 40.0);
         chk("hit_stun", self.hit_stun, 0.0, 5.0);
         chk("hit_stun_boss", self.hit_stun_boss, 0.0, 5.0);
@@ -789,8 +793,8 @@ mod tests {
     fn perumahan_is_derived_from_taman() {
         let (a, b) = (StageTuning::default(), StageTuning::perumahan());
         assert!((b.sol.hp / a.sol.hp - 1.17).abs() < 1e-4 && (b.sol.dmg / a.sol.dmg - 1.11).abs() < 1e-4);
-        assert!((b.cap.hp / b.sol.hp - 5.0).abs() < 1e-4 && (b.boss.hp / b.cap.hp - 7.0).abs() < 1e-4 && (b.boss.dmg / a.boss.dmg - 1.37).abs() < 1e-4);
-        assert!((a.cap.hp / a.sol.hp - 5.0).abs() < 1e-4 && (a.boss.hp / a.cap.hp - 7.0).abs() < 1e-4);
+        assert!((b.cap.hp / b.sol.hp - 7.0).abs() < 1e-4 && (b.boss.hp / b.cap.hp - 5.0).abs() < 1e-4 && (b.boss.dmg / a.boss.dmg - 1.37).abs() < 1e-4);
+        assert!((a.cap.hp / a.sol.hp - 7.0).abs() < 1e-4 && (a.boss.hp / a.cap.hp - 5.0).abs() < 1e-4);
         assert!((b.boss.spd / a.boss.spd - 1.02).abs() < 1e-4);
         assert_eq!((b.kb_res_big, b.dmg_res, b.bases), (43.0, 3.0, 4));
         assert_eq!((b.sol_per_base, b.sol_center, b.boss_escort, b.max_alive), (28, 18, 34, 400));

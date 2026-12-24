@@ -1188,7 +1188,7 @@ impl Sim {
                         let tier = tun().tier_mul[(h.ti as usize).min(5)];
                         let res = if e.kind == Kind::Boss { 1.0 - tun().stage(self.stage).boss_musou_res / 100.0 } else { 1.0 };
                         let dmg = tun().musou_dmg * tier * h.mus_mul() * res;
-                        self.hurt(i, h, dmg, dx / d, dz / d, 9.0 * (1.0 + h.orb.kb / 100.0), 6.0, false);
+                        self.hurt(i, h, dmg, dx / d, dz / d, tun().musou_kb * (1.0 + h.orb.kb / 100.0), 6.0, false);
                         if h.orb.slow > 0.0 {
                             let e = &mut self.enemies[i];
                             e.slow_t = tun().ranged_slow_t + h.orb.slow_t;

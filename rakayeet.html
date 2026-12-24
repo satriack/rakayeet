@@ -592,22 +592,22 @@ function sfx(k){if(!AC)return;const t=AC.currentTime;
  else if(k=='ouch'){if(Math.random()<.15&&vox('bite')){lastOuch=t;return}tone(t,240,90,.18,.18,'square')}
  else if(k=='ko')tone(t,520,880,.12,.15,'triangle')}
 // ---- state
-const TYPES={hero:{sc:1.12,rad:.6},sol:{hp:7,dmg:6,spd:4.6,sc:1,rad:.6,rng:1.9,ag:26},cap:{hp:35,dmg:30,spd:5,sc:1.7,rad:.95,rng:2.8,ag:30},boss:{hp:245,dmg:48,spd:5.5,sc:3.2,rad:1.7,rng:4.2,ag:999}};
+const TYPES={hero:{sc:1.12,rad:.6},sol:{hp:7,dmg:6,spd:4.6,sc:1,rad:.6,rng:1.9,ag:26},cap:{hp:49,dmg:30,spd:5,sc:1.7,rad:.95,rng:2.8,ag:30},boss:{hp:245,dmg:48,spd:5.5,sc:3.2,rad:1.7,rng:4.2,ag:999}};
 let P,E,ko,musou,time,run=false,over=false,bossE=null,shake=0,hits=0,hitsT=0;
 function reset(){P={type:'hero',t:TYPES.hero,x:SPAWN.x,z:SPAWN.z,y:0,fx:0,fz:-1,yaw:Math.PI,hp:1000,max:1000,combo:-1,atkT:0,hitDone:true,queued:false,dashT:0,dashCd:0,musT:0,musTick:0,hitT:0,walk:0,mv:0,dmgT:0,defT:0,shCd:0,gunT:0,fireT:0,shotN:0};P.b=body('hero',P.t.sc);setWeapon(WI,TI);
  E=[];ko=0;musou=0;time=0;obj()}
 // ---- effects
 // slash: shader arc with a bright leading edge, glowing body, fading tail and twinkles
 const SLV='varying vec2 vP;void main(){vP=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}';
-const SLFR=`varying vec2 vP;uniform float uT,uA,uTime,uDir,uS,uL,uR0,uR1;uniform vec3 uC1,uC2;
+const SLFR=`varying vec2 vP;uniform float uT,uA,uTime,uDir,uS,uL,uR0,uR1,uTh;uniform vec3 uC1,uC2;
 float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 void main(){float r=length(vP),a=atan(vP.y,vP.x);float u=(a-uS)/uL;if(uDir<0.)u=1.-u;
- float d=uT*1.25-u;if(d<0.||u<0.||u>1.)discard;float tail=.35+.65*exp(-d*2.);
- float rn=clamp((r-uR0)/(uR1-uR0),0.,1.);float core=exp(-pow((rn-.86)*11.,2.));float body=smoothstep(.0,.75,rn)*(1.-smoothstep(.92,1.,rn))*smoothstep(0.,.12,u)*smoothstep(1.25,1.,u+.2*(1.-uT));
- float edge=exp(-d*28.)*body;float sp=step(.965,h(floor(vec2(u*70.,rn*9.))+floor(uTime*24.)))*body;
- vec3 col=mix(uC2,uC1,rn)*body*.9+vec3(1.)*(core*1.3+edge*1.6+sp*1.5);
- float al=clamp((body*.85+core+edge+sp)*tail*uA,0.,1.);gl_FragColor=vec4(min(col/max(body*.9+core*1.3+edge*1.6+sp*1.5,.001),vec3(1.)),al);}`;
-function mkSlash(t0,tl){const u={uT:{value:0},uA:{value:0},uTime:{value:0},uDir:{value:1},uS:{value:t0},uL:{value:tl},uR0:{value:1.3},uR1:{value:3.9},uC1:{value:new THREE.Color()},uC2:{value:new THREE.Color()}};
+ float rn=clamp((r-uR0)/(uR1-uR0),0.,1.);/* tusukan (uTh=1): muncul maju ke depan (radius), bukan menyapu ke samping */
+ float d=uTh>.5?uT*1.25-rn:uT*1.25-u;if(d<0.||u<0.||u>1.)discard;float tail=.35+.65*exp(-d*2.);/* opasitas turun terus menuju akhir tebasan (u→1); awal muncul halus */float fu=smoothstep(0.,.08,u)*(1.-smoothstep(.15,1.,u));/* tusukan: kiri & kanan sama kuat, makin ke tengah makin tipis */if(uTh>.5)fu=smoothstep(0.,.06,u)*smoothstep(1.,.94,u)*mix(.25+.75*smoothstep(0.,.5,abs(u-.5)),1.,smoothstep(.6,.9,rn));/* ujung tusukan tetap penuh di tengah */float core=exp(-pow((rn-.86)*11.,2.))*fu;float body=smoothstep(.0,.75,rn)*(1.-smoothstep(.92,1.,rn))*(uTh>.5?1.:smoothstep(0.,.12,u)*smoothstep(1.25,1.,u+.2*(1.-uT)))*fu;
+ float edge=exp(-d*28.)*body;/* tanpa kilau acak; inti & tepi ikut warna orb (sedikit lebih terang) */vec3 hi=mix(uC1,vec3(1.),.3);
+ vec3 col=mix(uC2,uC1,rn)*body*.9+hi*(core*1.3+edge*1.6);
+ float al=clamp((body*.85+core+edge)*tail*uA,0.,1.);gl_FragColor=vec4(min(col/max(body*.9+core*1.3+edge*1.6,.001),vec3(1.)),al);}`;
+function mkSlash(t0,tl){const u={uT:{value:0},uA:{value:0},uTime:{value:0},uDir:{value:1},uS:{value:t0},uL:{value:tl},uR0:{value:1.3},uR1:{value:3.9},uTh:{value:0},uC1:{value:new THREE.Color()},uC2:{value:new THREE.Color()}};
  const m=new THREE.Mesh(new THREE.RingGeometry(1.3,3.9,64,4,t0,tl),new THREE.ShaderMaterial({uniforms:u,vertexShader:SLV,fragmentShader:SLFR,transparent:true,depthWrite:false,side:2}));m.rotation.x=-Math.PI/2;m.visible=false;S.add(m);return{m,u,t:9}}
 let SLA=mkSlash(-1.3,2.6),SLB=mkSlash(-Math.PI+.01,Math.PI*2-.02),SLW=mkSlash(-1.4,2.8),SLT=mkSlash(-.22,.44);
 const shockM=new THREE.MeshBasicMaterial({color:0xffe1a0,transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide}),shockR=new THREE.Mesh(new THREE.RingGeometry(.75,1,40).rotateX(-Math.PI/2),shockM);shockR.renderOrder=3;S.add(shockR);let shockT=0,shockS=1;
@@ -615,14 +615,17 @@ function shock(x,z,r){shockR.position.set(x,.2,z);shockS=r;shockT=.35}
 const starT=tex(g=>{const r=g.createRadialGradient(32,32,0,32,32,32);r.addColorStop(0,'#fff');r.addColorStop(.18,'rgba(255,240,190,.9)');r.addColorStop(1,'rgba(255,200,90,0)');g.fillStyle=r;g.fillRect(0,0,64,64);g.fillStyle='#fff';g.beginPath();g.moveTo(32,0);g.lineTo(35,29);g.lineTo(64,32);g.lineTo(35,35);g.lineTo(32,64);g.lineTo(29,35);g.lineTo(0,32);g.lineTo(29,29);g.fill()},64,64);starT.magFilter=THREE.LinearFilter;
 const STARS=[];for(let i=0;i<40;i++){const s=new THREE.Sprite(new THREE.SpriteMaterial({map:starT,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true}));s.visible=false;S.add(s);STARS.push({s,l:0,d:0,k:1})}
 function star(x,y,z,k=1,delay=0){const o=STARS.find(o=>o.l<=0)||STARS[0];o.s.position.set(x,y,z);o.k=k;o.l=.4+delay;o.d=delay;o.s.material.rotation=Math.random()*3}
-function slashFx(c){const f=Math.atan2(P.fx,P.fz),k=c.fx||'arc',dir=c.dir||1;
- if(k=='slam'){const cx=P.x+P.fx*(c.off||0),cz=P.z+P.fz*(c.off||0);shock(cx,cz,c.r);sparks(cx,.3,cz,16,9);for(let i=0;i<10;i++){const a=i/10*6.28;star(cx+Math.cos(a)*c.r*.85,.35,cz+Math.sin(a)*c.r*.85,1.1,i*.012)}shake=Math.max(shake,.3);sfx('heavy');return}
+/* warna jejak tebasan dari orb senjata (slot 1 → luar, slot 2 → dalam); tanpa orb = putih-abu netral */
+const RM1=new THREE.Matrix4(),RM2=new THREE.Matrix4();
+function slashCol(b){const o=((b&&b.ov)||[]).filter(v=>v!=null&&v!==255&&ORBC[v>>4]).map(v=>ORBC[v>>4]);return o.length?[o[0],o[1]||o[0]]:['#ffffff','#9aa4ad']}
+function slashFx(c){const f=Math.atan2(P.fx,P.fz),k=c.fx||'arc',dir=c.dir||1,sc2=slashCol(P.b);
+ if(k=='slam'){const cx=P.x+P.fx*(c.off||0),cz=P.z+P.fz*(c.off||0);shock(cx,cz,c.r);sparks(cx,.3,cz,16,9);shake=Math.max(shake,.3);sfx('heavy');return}
  const full=k=='spin',o=full?SLB:k=='wide'?SLW:k=='thrust'?SLT:SLA,sc=c.r/3.4*(full?1.05:k=='thrust'?1.15:1);
- o.m.position.set(P.x,full?.9:k=='rise'?1.5:1.05,P.z);o.m.rotation.set(k=='rise'?-Math.PI/2+.7:-Math.PI/2,0,0);o.m.rotation.z=f-Math.PI/2;o.m.scale.setScalar(sc);o.u.uDir.value=dir;
- o.u.uC1.value.set(full||k=='chop'?0xffe08a:0xfff6d8);o.u.uC2.value.set(full||k=='chop'?0xe8400e:k=='thrust'?0x5ab8ff:0xff8a1e);o.t=0;o.dur=full?.22:k=='thrust'?.08:k=='wide'?.17:.13;o.m.visible=true;
- if(k=='thrust'){for(let i=0;i<4;i++)star(P.x+P.fx*c.r*(.45+.17*i),1.05,P.z+P.fz*c.r*(.45+.17*i),.8+i*.15,i*.02);return}
+ o.m.position.set(P.x,full?.9:k=='rise'?1.65:1.05,P.z);/* tebasan naik: diagonal dari pinggul kiri ke kanan atas kepala, relatif arah hadap (busur datar diputar 15° di sumbu depan) */if(k=='rise')o.m.quaternion.setFromRotationMatrix(RM1.makeRotationY(f+Math.PI).multiply(RM2.makeRotationZ(.26)).multiply(RM2.makeRotationX(-Math.PI/2)).multiply(RM2.makeRotationZ(Math.PI/2)));else{o.m.rotation.set(-Math.PI/2,0,0,'XYZ');o.m.rotation.z=f-Math.PI/2}o.m.scale.setScalar(sc);o.u.uDir.value=dir;
+ o.u.uTh.value=k=='thrust'?1:0;o.u.uC1.value.set(sc2[0]);o.u.uC2.value.set(sc2[1]);o.t=0;o.dur=full?.22:k=='thrust'?.08:k=='wide'?.17:.13;o.m.visible=true;
+ if(k=='thrust')return;
  if(k=='chop'){const cx=P.x+P.fx*2.2,cz=P.z+P.fz*2.2;shock(cx,cz,1.6);sparks(cx,.3,cz,10,7);shake=Math.max(shake,.35)}
- const n=full?9:k=='wide'?7:5,sw=k=='wide'?1.3:1.1;for(let i=0;i<n;i++){const q=full?i/n*6.28:(-sw+2*sw*i/(n-1))*dir,a=f+q,rr=c.r*.9;star(P.x+Math.sin(a)*rr,1+Math.random()*.6,P.z+Math.cos(a)*rr,.9+Math.random()*.7,i/n*(full?.18:.08))}}
+}
 function updFx(dt){if(shockT>0){shockT-=dt;const q=1-shockT/.35;shockR.scale.setScalar(shockS*(.3+.9*q));shockM.opacity=Math.max(0,shockT/.35)*.9}else shockM.opacity=0;
  for(const o of [SLA,SLB,SLW,SLT,...RSL]){if(o.t>2)continue;o.t+=dt;o.u.uT.value=Math.min(1,o.t/o.dur);o.u.uA.value=o.t<o.dur?1:Math.max(0,1-(o.t-o.dur)/.3);o.u.uTime.value=time;if(o.u.uA.value<=0){o.m.visible=false;o.t=9}}
  for(const o of STARS){if(o.l<=0)continue;o.l-=dt;if(o.d>0){o.d-=dt;o.s.visible=false;continue}const t=1-o.l/.4,k=o.k*(t<.25?t/.25:1-(t-.25)/.75)*1.1;o.s.visible=o.l>0;o.s.scale.set(k,k,1);o.s.material.rotation+=dt*4}}
@@ -702,7 +705,7 @@ const MOVES={
  sword:[ // tebas kanan-kiri cepat, tebasan naik sambil melompat, lalu tebasan berputar menerjang (360°)
   {d:.18,r:3.2,a:.1,dmg:19,kb:5,hs:.04,lu:4,clip:'Punch',fx:'arc',dir:1,ex:k=>1.2-2.4*k},
   {d:.18,r:3.2,a:.1,dmg:19,kb:5,hs:.04,lu:4,clip:'Idle_Attack',fx:'arc',dir:-1,ex:k=>-1.2+2.4*k},
-  {d:.26,r:3.4,a:.2,dmg:26,kb:6,up:7,hs:.06,lu:3,clip:'Punch',fx:'rise',dir:1,ex:k=>.8-1.6*k,lean:k=>-.35*k,y:t=>Math.sin(t*Math.PI)*.7},
+  {d:.26,r:3.4,a:.2,dmg:26,kb:6,up:7,hs:.06,lu:3,clip:'Punch',fx:'rise',dir:-1,lean:k=>-.15*k,y:t=>Math.sin(t*Math.PI)*.7},
   {d:.38,r:3.7,a:-1,dmg:42,kb:10,hs:.1,lu:24,clip:'Run_Attack',fx:'spin',ex:k=>k*Math.PI*2}],
  mace:[ // tiga ayunan berat kiri-kanan-kiri, lalu lompat menghantam
   {d:.34,r:3,a:.35,dmg:30,kb:10,hs:.07,lu:2.5,clip:'Idle_Attack',fx:'arc',dir:1,ex:k=>1.4-2.4*k,lean:k=>.15*k},
@@ -941,6 +944,24 @@ function fxStep(dt){const tt=performance.now()/1000,mk=MOBILE?.5:1;
    if(f.wind){f.wind.outer.visible=vis;if(f.wind.bow)bowWindStep(f.wind,dt);else f.wind.mixer.update(dt)}if(f.windK>1&&vis){f.wacc+=dt*24*mk;while(f.wacc>=1){f.wacc--;wisp(b,f.col)}}}}
  espStep(dt);
  for(const s of WSP)if(s.visible){const u=s.userData;u.l-=dt;if(u.l<=0){s.visible=false;continue}const k=1-u.l/u.L;s.scale.set(u.s*(1-k*.5),u.s*(1-k*.5),1);s.material.opacity=1-k}}
+/* combo-3 pedang (tebasan naik), koordinat lokal badan: kanan karakter = −x, depan = +z, tinggi ±1,1.
+   awal: tangan kanan ke depan, pedang terselip di pinggul kiri; lalu tangan meraih gagang, menghunus,
+   dan menebas dari kiri-bawah-belakang ke kanan-atas-depan. Pedang dipindah ke ruang badan selama gerakan. */
+const RV3=new THREE.Vector3(),RV4=new THREE.Vector3(),RV5=new THREE.Vector3(),RQ1=new THREE.Quaternion();
+const RISE={hip:[.27,.44,.06],sheath:[.2,-.28,-1],fwd:[-.1,.72,.52],from:[.36,.36,-.16],mid:[.02,.85,.52],to:[-.36,1.32,.26],piv:[0,.42,0],grab:.14,draw:.3};
+function swordAxis(b){if(!b.w.userData.ax){const keep=b.fxm,ms=[];b.w.traverse(m=>{if(m.isMesh&&!m.userData.fx)ms.push(m)});b.fxm=ms;const a=weaponAxis(b);b.fxm=keep;b.w.userData.ax=new THREE.Vector3()[a.ax==='x'?'setX':a.ax==='y'?'setY':'setZ'](a.ctr[a.ax]<0?-1:1)}return b.w.userData.ax}
+function swordRise(b,t){const A=arms(b);if(!A||!b.w||b.ranged)return;const w=b.w,R=RISE;
+ if(w.parent!==b.h){swordAxis(b);b.h.attach(w)}
+ const lerp3=(a,c,q,o)=>o.set(a[0]+(c[0]-a[0])*q,a[1]+(c[1]-a[1])*q,a[2]+(c[2]-a[2])*q);
+ let dir;if(t<R.draw){/* pedang di sarung pinggul kiri */w.position.set(...R.hip);dir=RV4.set(...R.sheath).normalize();
+  const q=t<R.grab?0:(t-R.grab)/(R.draw-R.grab),e=q*q*(3-2*q);lerp3(R.fwd,R.hip,e,RV3)}
+ else{/* hunus + tebas: kurva kuadratik from → mid → to */const q=Math.min(1,(t-R.draw)/(1-R.draw)),e=1-Math.pow(1-q,2.2),u=1-e;
+  RV3.set(u*u*R.from[0]+2*u*e*R.mid[0]+e*e*R.to[0],u*u*R.from[1]+2*u*e*R.mid[1]+e*e*R.to[1],u*u*R.from[2]+2*u*e*R.mid[2]+e*e*R.to[2]);
+  if(q<.12){/* tarik keluar dari sarung ke titik awal tebasan */const z=q/.12;lerp3(R.hip,R.from,z,RV3)}
+  w.position.copy(RV3);dir=RV4.copy(RV3).sub(RV5.set(...R.piv)).normalize();if(q<.12)dir.lerp(RV5.set(...R.sheath).normalize(),1-q/.12).normalize()}
+ w.quaternion.copy(RQ1.setFromUnitVectors(w.userData.ax,dir));
+ armIK(b,A.R,RV3.x,RV3.y,RV3.z,1)}
+function swordHome(b){const w=b.w;if(!w||b.ranged||w.parent===b.fist)return;b.fist.add(w);w.position.set(0,0,0);w.rotation.set(...WROT);w.scale.setScalar(WSC)}
 function holdRanged(b,firing,t){if(!b.ranged||!b.fistL)return;b.h.updateMatrixWorld(true);
  b.fist.getWorldPosition(RV1);b.fistL.getWorldPosition(RV2);b.h.worldToLocal(RV1);b.h.worldToLocal(RV2);const w=b.w;
  if(b.ranged===5){/* gatling: titik tetap di depan perut (sedikit ke kanan); tangan kanan di gagang, tangan kiri menopang sisi depan, keduanya lewat IK */
@@ -1059,7 +1080,7 @@ function anim(e,dt){let ex=0,lean=0,y=0;
  if(e===P){if(P.dead)play(e,'dead','Death',.9,true);
   else if(P.musT>0){play(e,'mus','Run_Attack',2);ex=time*22}
   else if(P.dashT>0){play(e,'dash','Run',2.2);lean=.45}
-  else if(P.combo>=0){const c=CB[P.combo],t=1-P.atkT/c.d,k=ease(Math.min(1,t/.6)),cl=c.clip||ATK[P.combo];play(e,W.k+'c'+P.combo,cl,dur(cl)/c.d,true);
+  else if(P.combo>=0){const c=CB[P.combo],t=DEBUG&&window.RT!=null?window.RT:1-P.atkT/c.d,k=ease(Math.min(1,t/.6)),cl=c.clip||ATK[P.combo];play(e,W.k+'c'+P.combo,cl,dur(cl)/c.d,true);
    ex=c.ex?c.ex(k):0;lean=c.lean?c.lean(k):0;y=c.y?c.y(Math.min(1,t)):0}
   else if(!W.m&&P.hitT<=0){if(P.mv)play(e,P.fireT>0?'whold':'rhold',P.fireT>0?'Walk_Hold':'Run_Hold',P.fireT>0?1.3:1.1);else play(e,'ihold','Idle_Hold')}
   else if(P.hitT>0)play(e,'hit','HitReact',2,true);else if(P.mv)play(e,'run','Run',1.25);else play(e,'idle','Idle')}
@@ -1071,7 +1092,7 @@ function anim(e,dt){let ex=0,lean=0,y=0;
  const b=e.b,sc=e.t.sc*(e.dead&&e.dt<.3?Math.max(.01,e.dt/.3):1),far=Math.abs(e.x-P.x)+Math.abs(e.z-P.z);
  b.h.position.set(e.x,e.y+y,e.z);b.h.rotation.set(lean,e.yaw+ex,0);b.h.scale.setScalar(sc);b.h.visible=far<100;
  if(e.hitT>0){if(e===P)b.mat.emissive.setRGB(.7,.05,0);else b.mat.emissive.setRGB(1,1,1)}else b.mat.emissive.setRGB(0,0,0);
- if(b.h.visible&&(far<45||fc%3==0))b.mixer.update(far<45?dt:dt*3);if(e===P&&b.ranged)holdRanged(b,P.fireT>0,time)}
+ if(b.h.visible&&(far<45||fc%3==0))b.mixer.update(far<45?dt:dt*3);if(e===P&&b.ranged)holdRanged(b,P.fireT>0,time);if(e===P&&!b.ranged){if(P.combo>=0&&CB[P.combo].fx=='rise'&&!P.dead&&P.musT<=0&&P.dashT<=0)swordRise(b,DEBUG&&window.RT!=null?window.RT:1-P.atkT/CB[P.combo].d);else swordHome(b)}}
 function draw(dt){let n=0;fc++;waveFlags(performance.now()/1000);anim(P,dt);const sh=e=>{M4.makeScale(e.t.rad*1.7,1,e.t.rad*1.7).setPosition(e.x,.02,e.z);shadow.setMatrixAt(n++,M4)};sh(P);let a=0;for(const e of E){if(e.far)continue;if(a>=CAP-1)break;antPut(e,a++);sh(e)}
  for(const p of APARTS){const m=AIM[p];m.count=a;m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true}
  shadow.count=n;shadow.instanceMatrix.needsUpdate=true;
@@ -1183,7 +1204,7 @@ function onEvent(v){const k=v.getUint8(1),a=v.getUint16(2);
  else if(k===3||k===4){sessionStorage.removeItem('rkTok');ko=a;if(k===3){shake=.8;sfx('heavy')}end(k===3)}}
 /* efek serangan pemain lain: jalankan fungsi efek yang sama dengan "aktor" pemain itu */
 function asActor(r,fn){if(!r.sl){r.sl=[mkSlash(-1.3,2.6),mkSlash(-Math.PI+.01,Math.PI*2-.02),mkSlash(-1.4,2.8),mkSlash(-.22,.44)];RSL.push(...r.sl)}
- const sv={P,SLA,SLB,SLW,SLT,shake};P={x:r.tx,z:r.tz,fx:Math.sin(r.tyaw),fz:Math.cos(r.tyaw)};[SLA,SLB,SLW,SLT]=r.sl;
+ const sv={P,SLA,SLB,SLW,SLT,shake};P={x:r.tx,z:r.tz,fx:Math.sin(r.tyaw),fz:Math.cos(r.tyaw),b:r.b};[SLA,SLB,SLW,SLT]=r.sl;
  try{fn()}finally{P=sv.P;SLA=sv.SLA;SLB=sv.SLB;SLW=sv.SLW;SLT=sv.SLT;shake=sv.shake}}
 function remoteFx(r,shots,strikes){const ci=r.wpn>>4,ti=r.wpn&15,k=(WCLS[ci]||{}).k;
  const ns=(strikes-r.strikes+256)%256,nf=(shots-r.shots+256)%256;r.strikes=strikes;r.shots=shots;
@@ -1672,6 +1693,7 @@ $('guideBtn').onclick=()=>{const k=$('guideKeys'),o=k.hidden;k.hidden=!o;$('guid
 $('go').onclick=()=>{if(!ME)return showAuth('login');if(ME.banned)return;if(pickedStage()!==STAGE){$('go').disabled=true;$('go').textContent='Loading map...';location.search=(pickedStage()?'map='+pickedStage()+'&':'')+'play=1';return}if(INV&&INV.starter)return openStarter();goFull();audio();lobbyJoin()};
 /* untuk uji otomatis: buka dengan ?debug */
 if(DEBUG)window.RKset=o=>{if(o.cam)CAMK=o.cam;if(o.gp)GUNPOS=o.gp;if(o.gr)GUNROT=o.gr;if(o.ggr)GUNGR=o.ggr;if(o.ggl)GUNGL=o.ggl;if(o.bp)BOWPOS=o.bp;if(o.bw!=null)BOWWALK=o.bw;if(o.bf!=null)BOWFIRE=o.bf;if(o.bl!=null)BOWLIFT=o.bl;if(o.dl)DRAWL=o.dl;if(o.dr)DRAWR=o.dr};
+if(DEBUG)window.RKdbg=()=>({setWeapon,CB,P,arms,W,swordRise,RISE});
 if(DEBUG)window.RK=()=>({S,cam,SPAWN,CENTER,ONLINE,E,P,REM,EM,BOX0,BOXES,ko,WI,TI,NET,BASES,BOSSP,COLG,TRC,ARW,mapHash,R,wMesh,boxPool,SMK,FXB,ESP});
 $('again').onclick=()=>{sessionStorage.removeItem('rkTok');location.reload()};
 document.addEventListener('visibilitychange',()=>{last=performance.now()});
