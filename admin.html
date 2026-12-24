@@ -302,7 +302,7 @@ const SECTIONS = [
     ['dash_stun', 'Stun dash ke semut/kapten (dtk)'], ['dash_stun_boss', 'Stun dash ke ratu (dtk)'], ['dash_grace', 'Kebal tambahan setelah dash (dtk)'], ['stat_per_level', 'Poin status per naik level', 1], ['flat_ref_s', 'Talent Combat per detik: jeda acuan (dtk), serangan lebih cepat dari ini dapat flat dikurangi'], ['st_hp', 'Poin HP: +HP per poin'], ['st_dmg_pct', 'Poin Damage: +% damage per poin'], ['hero_def', 'Defense dasar karakter (senjata tidak memberi defense)'], ['st_def', 'Poin Defense: +% defense karakter per poin'], ['def_cap', 'Defense: potongan damage maksimal (%)'], ['buff_def_pct', 'Buff pertahanan (kotak): potong damage langsung (%)'], ['st_spd', 'Poin kecepatan gerak: +% per poin'], ['st_aspd', 'Poin kecepatan serang: −% jeda per poin'], ['min_dmg_taken', 'Damage minimal yang tetap masuk'],
     ['musou_per_dmg', 'Musou: isi per poin damage (setara Kayu)'], ['musou_hurt_sol', 'Musou: % damage diterima dari semut'], ['musou_hurt_big', 'Musou: % damage diterima dari kapten/ratu'], ['musou_dmg', 'Damage jurus per pukulan (karakter, sebelum pengali tier)'], ['boss_musou_res', 'Ratu: kebal jurus (%)'], ['musou_t', 'Durasi jurus dasar (dtk)'], ['musou_tick', 'Jeda antar pukulan jurus (dtk)'], ['musou_orb_t', 'Durasi jurus + per orb × (level orb + 1) (dtk)'],
     ['musou_radius', 'Radius musou (m)'], ['hit_stun', 'Stun pukulan ke semut/kapten (dtk)'], ['hit_stun_boss', 'Stun pukulan ke ratu (dtk)'],
-    ['heal_box', 'Heal kotak hijau (0–1 = % max HP)'], ['heal_small', 'Heal hadiah kecil (0–1)'], ['ranged_slow_pct', 'Panah/peluru: slow musuh (%)'], ['ranged_slow_t', 'Panah/peluru: durasi slow (dtk)'], ['buff_atk_t', 'Durasi buff serangan (dtk)'], ['buff_def_t', 'Durasi buff pertahanan (dtk)'], ['gun_rate', 'Gatling: tembakan per detik'],
+    ['heal_box', 'Heal kotak hijau (0–1 = % max HP)'], ['heal_small', 'Heal hadiah kecil (0–1)'], ['ranged_slow_pct', 'Panah/peluru: slow musuh (%)'], ['ranged_slow_t', 'Panah/peluru: durasi slow (dtk)'], ['buff_atk_t', 'Durasi buff serangan (dtk)'], ['buff_def_t', 'Durasi buff pertahanan (dtk)'], ['gun_cd_mul', 'Gatling: jeda antar rentetan = jeda panah × ini (1 rentetan = 8 peluru, jeda antar peluru tetap 0,002 dtk)'],
   ]],
   ['Talent', [
     ['tl_cmb_amt', 'Combat: damage flat per poin'], ['tl_cmb_max', 'Combat: poin maksimal', 1], ['tl_cmb_base', 'Combat: biaya poin pertama (coin)'], ['tl_cmb_g', 'Combat: biaya naik % per poin'],
@@ -332,7 +332,7 @@ const SECTIONS = [
 const FIELDS = Object.fromEntries(SECTIONS.flatMap(s => s[1]).map(f => [f[0], f]));
 const GROUPS = [
   ['hero', 'Karakter utama', ['hero_max_hp', 'dash_cd', 'dash_dmg', 'dash_grace', 'stat_per_level', 'flat_ref_s', 'st_hp', 'st_dmg_pct', 'hero_def', 'st_def', 'st_spd', 'st_aspd', 'min_dmg_taken',
-    'musou_per_dmg', 'musou_dmg', 'musou_t', 'musou_tick', 'musou_orb_t', 'musou_radius', 'heal_box', 'heal_small', 'ranged_slow_pct', 'ranged_slow_t', 'buff_atk_t', 'buff_def_t', 'gun_rate']],
+    'musou_per_dmg', 'musou_dmg', 'musou_t', 'musou_tick', 'musou_orb_t', 'musou_radius', 'heal_box', 'heal_small', 'ranged_slow_pct', 'ranged_slow_t', 'buff_atk_t', 'buff_def_t', 'gun_cd_mul']],
   ['talent', 'Talent (beli pakai coin)', ['tl_cmb_amt', 'tl_cmb_max', 'tl_cmb_base', 'tl_cmb_g', 'tl_nim_amt', 'tl_nim_max', 'tl_nim_base', 'tl_nim_g', 'tl_fort_amt', 'tl_fort_max', 'tl_fort_base', 'tl_fort_g', 'tl_aeg_amt', 'tl_aeg_max', 'tl_aeg_base', 'tl_aeg_g', 'tl_fleet_amt', 'tl_fleet_max', 'tl_fleet_base', 'tl_fleet_g', 'tl_leth_amt', 'tl_leth_max', 'tl_leth_base', 'tl_leth_g', 'tl_gap', 'tl_reset_cost', 'tl_refund_pct']],
   ['level', 'Level & EXP', ['level_max', 'lv_hp', 'lv_dmg', 'lv_mus_dmg', 'lv_dash_dmg', 'lv_dash_stun', 'lv_dash_cd', 'lv_spd', 'exp_win', 'exp_lose', 'exp_lv2', 'exp_easy_step', 'exp_easy_until', 'exp_hard_first', 'exp_hard_pct']],
   ['weapon', 'Senjata', []],
@@ -413,7 +413,7 @@ function tuningView(root) {
     G.weapon.append(el('h3', { textContent: 'Jangkauan pukulan senjata dekat (m)' }), grid('melee_range', WEAPONS, HITS));
     G.weapon.append(el('h3', { textContent: 'Knockback: jarak musuh terpental (m) — kapten & ratu ×0,6; tier Plastik ×0,6' }), grid('melee_kb_m', WEAPONS, HITS));
     const tt = el('table', { class: 'mt' }, el('tr', null, el('th'), ...TIERS.map(t => el('th', { textContent: t }))));
-    for (const [k, label] of [['tier_mul', 'Pengali tier'], ['combo_gap', 'Jeda antar pukulan combo (dtk)'], ['combo_rec', 'Jeda setelah pukulan ke-4 (dtk)'], ['bow_dmg', 'Damage panah'], ['bow_cd', 'Jeda panah (dtk)'], ['bow_range', 'Jangkauan panah (m)'], ['gun_dmg', 'Damage gatling/peluru'], ['gun_range', 'Jangkauan gatling (m)'], ['gun_spread', 'Radius sebaran gatling (m)'], ['drop_tier_pct', 'Peluang drop senjata saat menang (%)'], ['orb_max_lvl', 'Level orb maksimal yang bisa dipasang', 1]])
+    for (const [k, label] of [['tier_mul', 'Pengali tier'], ['combo_gap', 'Jeda antar pukulan combo (dtk)'], ['combo_rec', 'Jeda setelah pukulan ke-4 (dtk)'], ['bow_dmg', 'Damage panah'], ['bow_cd', 'Jeda panah (dtk)'], ['bow_range', 'Jangkauan panah (m)'], ['gun_ratio', 'Gatling: DPS dibanding panah (0,91 = 91%)'], ['gun_range', 'Jangkauan gatling (m)'], ['gun_spread', 'Radius sebaran gatling (m)'], ['drop_tier_pct', 'Peluang drop senjata saat menang (%)'], ['orb_max_lvl', 'Level orb maksimal yang bisa dipasang', 1]])
       tt.append(el('tr', null, el('th', { textContent: label }), ...cur[k].map((v, c) => { const i = num(v, def[k][c], label.startsWith('Level orb') ? 1 : undefined); inputs.push([k, c, null, i]); return el('td', null, i); })));
     G.weapon.append(el('h3', { textContent: 'Per tier senjata' }), tt);
     const dt = el('table', { class: 'mt' }, el('tr', null, el('th'), ...TIERS.map(t => el('th', { textContent: t }))));
@@ -422,7 +422,7 @@ function tuningView(root) {
         dt.append(el('tr', null, el('th', { textContent: label + ' ' + sub }), ...cur[k].map((pair, c) => { const i = num(pair[j], def[k][c][j], 1); inputs.push([k, c, j, i]); return el('td', null, i); })));
     G.weapon.append(el('h3', { textContent: 'Defense senjata: rentang undian (bilangan bulat). Defense = % potongan damage; Verdant & poin menambah % dari nilai ini' }), dt);
     const vt = el('table', { class: 'mt' }, el('tr', null, el('th'), el('th', { textContent: 'Bawah (%)' }), el('th', { textContent: 'Atas (%)' })));
-    for (const [k, label] of [['gun_dmg_var', 'Gatling'], ['bow_dmg_var', 'Panah']])
+    for (const [k, label] of [['gun_dmg_var', 'Gatling (per rentetan)'], ['bow_dmg_var', 'Panah']])
       vt.append(el('tr', null, el('th', { textContent: label }), ...cur[k].map((v, c) => { const i = num(v, def[k][c]); inputs.push([k, c, null, i]); return el('td', null, i); })));
     G.weapon.append(el('h3', { textContent: 'Rentang damage per tembakan (undian dari damage dasar, mis. −5 dan +5)' }), vt);
     const LV = ['+0', '+1', '+2', '+3', '+4', '+5', '+6', '+7'];

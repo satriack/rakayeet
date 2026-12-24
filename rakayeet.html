@@ -660,7 +660,8 @@ const COMBO=[{d:.27,r:3.4,a:.3,dmg:22,kb:6,hs:.055},{d:.27,r:3.4,a:.3,dmg:22,kb:
 const WT=['Plastic','Wood','Iron','Silver','Gold','Crystal'],TMC=[0x5ec8ff,0xa0703c,0x9aa4ad,0xe6edf3,0xffc93c,0x7aaeb6]/* kristal digelapkan ±15% di layar (dari 0x8ff3ff + emissive 0x1a6f7a; warna lama mentok 255 di kanal hijau/biru) */,THC=[0xffd23f,0x6b4423,0x3e2f25,0x2f4f7f,0x7a1f2b,0x5b2a86],TMUL=[1,1.1,1.22,1.45,1.71,1.9];
 const WCLS=[{k:'spear',n:'Spear',m:1,rb:.6,a:.55,dm:1,sp:1,kb:1},{k:'sword',n:'Sword',m:1,rb:-.3,a:.15,dm:.9,sp:.8,kb:.8},{k:'mace',n:'Mace',m:1,rb:-.4,a:.3,dm:1.25,sp:1.2,kb:1.5},{k:'axe',n:'Axe',m:1,rb:0,a:-.1,dm:1.4,sp:1.3,kb:1.2},{k:'bow',n:'Bow',m:0},{k:'gun',n:'Gatling',m:0}];
 const BOW={dmg:[7,8.22,10.5,15.5,19.53,24.4],L:[10.925,12.65,14.375,16.1,17.825,19.55],W:[.6,.72,.78,.84,.9,.96],cd:[.7,.6,.55,.5,.45,.4]};
-const GUN={dmg:[2,2.6,3.8,5.5,7.8,11],L:[6,7,8,9,10,11],W:[.63,.7,.7,.77,.77,.84],R:[1.19,1.4,1.61,1.82,2.03,2.24],tk:1/6};
+/* gatling: 1 rentetan = 8 peluru (jeda tetap 0,002 dtk); dmg & cd per rentetan, turunan panah (lihat server Tuning::gun_*) */
+const GUN={L:[6,7,8,9,10,11],W:[.63,.7,.7,.77,.77,.84],R:[1.2733,1.498,1.7227,1.9474,2.1721,2.3968],burst:8,gap:.002};GUN.cd=BOW.cd.map(c=>c*.5);GUN.dmg=BOW.dmg.map((d,i)=>d*[.91,.916,.922,.928,.934,.94][i]*.5);
 function wMesh(ci,T){const t=Math.max(0,T-1),g=new THREE.Group(),mt=new THREE.MeshLambertMaterial({color:TMC[T],emissive:T==5?0x0e3a40:0}),hd=new THREE.MeshLambertMaterial({color:THC[T]}),acc=new THREE.MeshLambertMaterial({color:t>=3?0xff4d6d:0xd8b04a}),gem=new THREE.MeshLambertMaterial({color:0x7fdcff,emissive:0x2277aa});
  if(T==0)for(const m of [mt,hd,acc,gem]){m.color.set(0xffffff);m.emissive.set(0x222222);m.transparent=true;m.opacity=.35;m.depthWrite=false}/* plastik: putih bening */
  const A=(geo,m,x,y,z)=>{const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);g.add(o);return o};const k=1+t*.08,cz=(r1,r2,l,s=6)=>new THREE.CylinderGeometry(r1,r2,l,s).rotateX(Math.PI/2),cone=(r,h,s=4)=>new THREE.ConeGeometry(r,h,s).rotateX(Math.PI/2);
@@ -985,13 +986,18 @@ const LOCAL=location.protocol==='file:'||/^(localhost|127\.0\.0\.1|\[::1\])$/.te
 const SHOW_AREA=LOCAL;/* area damage hanya untuk developer di localhost; tidak pernah tampil di prod */
 function showArea(Lr,Wd,Rr,col,d){if(!SHOW_AREA)return;AR.geometry=areaGeo(Lr,Wd,Rr);ARL.geometry=areaEdge(Lr,Wd,Rr);AR.position.set(P.x,.3,P.z);AR.rotation.y=Math.atan2(P.fx,P.fz);areaM.color.setHex(col);arT=d;arD=d}
 const ARW=[],arrowG=new THREE.BoxGeometry(.06,.06,1).translate(0,0,-.5),arrowM=new THREE.MeshBasicMaterial({color:0xfff3c0});for(let i=0;i<16;i++){const o=new THREE.Mesh(arrowG,arrowM);o.visible=false;S.add(o);ARW.push({o,l:0})}
-const TRC=[],trG=new THREE.BoxGeometry(.05,.05,1).translate(0,0,.5),trM=new THREE.MeshBasicMaterial({color:0xffe08a});for(let i=0;i<16;i++){const o=new THREE.Mesh(trG,trM);o.visible=false;S.add(o);TRC.push({o,l:0})}
+const TRC=[],trG=new THREE.BoxGeometry(.05,.05,1).translate(0,0,.5),trM=new THREE.MeshBasicMaterial({color:0xffe08a});for(let i=0;i<48;i++){const o=new THREE.Mesh(trG,trM);o.visible=false;S.add(o);TRC.push({o,l:0})}
 function shootArrow(Lr){const a=ARW.find(a=>a.l<=0)||ARW[0];a.l=.2;a.sx=P.x;a.sz=P.z;a.fx=P.fx;a.fz=P.fz;a.L=rayLen(P.x,P.z,P.fx,P.fz,Lr);a.o.rotation.y=Math.atan2(P.fx,P.fz);a.o.visible=true}
 /* ujung laras gatling di koordinat dunia (null kalau model belum siap) */
 const MZ=new THREE.Vector3();function muzzle(b){const w=b&&b.w,sp=w&&w.userData.spin;if(!sp)return null;b.h.updateMatrixWorld(true);return sp.localToWorld(MZ.set(0,0,w.userData.muzzle||.5))}
-function tracer(Lr,Wd,b){Lr=rayLen(P.x,P.z,P.fx,P.fz,Lr);const tr=TRC.find(a=>a.l<=0)||TRC[0],s=(Math.random()-.5)*Wd*.8,ex=P.x+P.fx*Lr+P.fz*s,ez=P.z+P.fz*Lr-P.fx*s,m=muzzle(b),mx=m?m.x:P.x+P.fx*1.2,mz=m?m.z:P.z+P.fz*1.2,my=m?m.y:1;
+function tracer(Lr,Wd,b,Rr){Lr=rayLen(P.x,P.z,P.fx,P.fz,Lr);const tr=TRC.find(a=>a.l<=0)||TRC[0],s=(Math.random()-.5)*Wd*.8,ra=Math.random()*6.283,rd=Rr?Math.sqrt(Math.random())*Rr:0,ex=P.x+P.fx*Lr+P.fz*s+Math.cos(ra)*rd,ez=P.z+P.fz*Lr-P.fx*s+Math.sin(ra)*rd,m=muzzle(b),mx=m?m.x:P.x+P.fx*1.2,mz=m?m.z:P.z+P.fz*1.2,my=m?m.y:1;
  /* garis peluru dari ujung laras turun ke ketinggian sasaran (0,5 m) */
  tr.o.position.set(mx,my,mz);const hd=Math.hypot(ex-mx,ez-mz);tr.o.rotation.set(Math.atan2(my-.5,hd),Math.atan2(ex-mx,ez-mz),0,'YXZ');tr.o.scale.set(1,1,Math.hypot(hd,my-.5));tr.o.visible=true;tr.l=.05;sparks(ex+(Math.random()-.5)*2,.5,ez+(Math.random()-.5)*2,1,5)}
+/* rentetan gatling: 8 peluru digambar beruntun (hanya tampilan; server menghitung 8 peluru sekaligus) */
+const BQ=[],BURST_VIS=.05;function gunBurst(fn,own){for(let i=0;i<GUN.burst;i++)BQ.push({t:i*BURST_VIS,fn,own})}
+/* tombol serang dilepas: sisa animasi rentetan sendiri dihentikan (damage-nya sudah masuk di server) */
+function stopBurst(){for(let i=BQ.length-1;i>=0;i--)if(BQ[i].own)BQ.splice(i,1)}
+function updBurst(dt){for(let i=BQ.length-1;i>=0;i--){const q=BQ[i];if((q.t-=dt)<=0){BQ.splice(i,1);q.fn()}}}
 // ---- aura karakter: emas = jurus siap, merah-oranye = buff serangan, biru = buff pertahanan
 const auG=new THREE.Group(),auM=new THREE.MeshBasicMaterial({color:0xffd23f,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide});
 const pillT=tex((g,w,h)=>{const gr=g.createLinearGradient(0,0,0,h);gr.addColorStop(0,'rgba(255,255,255,0)');gr.addColorStop(.6,'rgba(255,255,255,.35)');gr.addColorStop(1,'rgba(255,255,255,.9)');g.fillStyle=gr;g.fillRect(0,0,w,h)},8,64);pillT.magFilter=THREE.LinearFilter;
@@ -1003,18 +1009,18 @@ function updAura(dt){const want=P.dead?null:musou>=100?0xffd23f:P.dmgT>0?0xff1e0
  auM.color.copy(auC);pilM.color.copy(auC);auM.opacity=.55*auA*pul;pilM.opacity=.45*auA*pul;auRing.scale.setScalar(1+.08*Math.sin(time*4));
  for(const q of AUP){q.y+=dt*(1.2+q.r);if(q.y>2.8){q.y=0;q.a=Math.random()*6.28}q.a+=dt*1.5;q.s.position.set(Math.cos(q.a)*q.r,q.y,Math.sin(q.a)*q.r);const k=(1-q.y/2.8)*.45;q.s.scale.set(k,k,1);q.s.material.color.copy(auC);q.s.material.opacity=auA}
  }
-function updWeapons(dt){const wa=P.b&&P.b.w&&P.b.w.userData.aura;if(wa)wa.m.opacity=wa.base*(.75+.25*Math.sin(time*5));if(arT>0){arT-=dt;areaM.opacity=.3+Math.max(0,arT/arD)*.4;areaL.opacity=.9}else{areaM.opacity=0;areaL.opacity=0}
+function updWeapons(dt){updBurst(dt);const wa=P.b&&P.b.w&&P.b.w.userData.aura;if(wa)wa.m.opacity=wa.base*(.75+.25*Math.sin(time*5));if(arT>0){arT-=dt;areaM.opacity=.3+Math.max(0,arT/arD)*.4;areaL.opacity=.9}else{areaM.opacity=0;areaL.opacity=0}
  for(const a of ARW){if(a.l<=0)continue;a.l-=dt;const k=1-a.l/.2;a.o.position.set(a.sx+a.fx*a.L*k,1.1,a.sz+a.fz*a.L*k);if(a.l<=0)a.o.visible=false}
  for(const r of TRC){if(r.l<=0)continue;r.l-=dt;if(r.l<=0)r.o.visible=false}}
 function inArea(x,z,rad,Lr,Wd,Rr){const dx=x-P.x,dz=z-P.z,al=dx*P.fx+dz*P.fz,sd=Math.abs(dx*P.fz-dz*P.fx);if(al>-rad&&al<Lr+rad&&sd<Wd/2+rad)return true;
  return Rr?Math.hypot(x-P.x-P.fx*Lr,z-P.z-P.fz*Lr)<Rr+rad:false}
-function areaHit(dmg,Lr,Wd,Rr,kb){let n=0;const m=P.dmgT>0?1.05:1;for(const e of E)if(!e.dead&&inArea(e.x,e.z,e.t.rad,Lr,Wd,Rr)&&hurt(e,dmg*m,P.fx,P.fz,kb,0,true))n++;
- for(const b of BOXES)if(b.open<0&&inArea(b.x,b.z,.9,Lr,Wd,Rr))hitBox(b);return n}
+function areaHit(dmg,Lr,Wd,Rr,kb,noBox){let n=0;const m=P.dmgT>0?1.05:1;for(const e of E)if(!e.dead&&inArea(e.x,e.z,e.t.rad,Lr,Wd,Rr)&&hurt(e,dmg*m,P.fx,P.fz,kb,0,true))n++;
+ if(!noBox)for(const b of BOXES)if(b.open<0&&inArea(b.x,b.z,.9,Lr,Wd,Rr))hitBox(b);return n}
 function aimAt(moving){if(moving)return;const R_=W.k=='bow'?BOW.L[TI]:GUN.L[TI]+GUN.R[TI];let best=null,bd=R_;for(const e of E){if(e.dead)continue;const d=Math.hypot(e.x-P.x,e.z-P.z);/* lewati musuh di balik tembok (sama dengan server) */if(d<bd&&rayLen(P.x,P.z,(e.x-P.x)/(d||1),(e.z-P.z)/(d||1),d)>=d-.01){bd=d;best=e}}
  if(best){const d=bd||.01;P.fx=(best.x-P.x)/d;P.fz=(best.z-P.z)/d}}
 function fire(dt,moving){aimAt(moving);
  if(W.k=='bow'){if(P.shCd>0)return;P.shCd=fast(INV?INV.cfg.bow_cd[TI]:BOW.cd[TI],OFX.delay);P.fireT=.3;P.shotN++;const Lr=INV?INV.cfg.bow_range[TI]:BOW.L[TI],Wd=BOW.W[TI],n=areaHit(BOW.dmg[TI]*1,Lr,Wd,0,5);if(n)hitVox();shootArrow(Lr);showArea(Lr,Wd,0,0xffd54f,.3);sfx('bow');if(n){sfx('hit');shake=Math.max(shake,.12)}}
- else{if(P.fireT<=0)P.gunRolled=false;/* undian di awal tiap rentetan */P.fireT=.15;P.gunT-=dt;if(P.gunT>0)return;P.gunT=fast(INV?1/INV.cfg.gun_rate:GUN.tk,OFX.delay);const Lr=INV?INV.cfg.gun_range[TI]:GUN.L[TI],Wd=GUN.W[TI],Rr=INV?INV.cfg.gun_spread[TI]:GUN.R[TI],n=areaHit(GUN.dmg[TI],Lr,Wd,Rr,1.5);if(n&&!P.gunRolled){P.gunRolled=true;hitVox()}/* gatling: sekali undian per rentetan */tracer(Lr,Wd,P.b);showArea(Lr,Wd,Rr,0xff7043,.14);sfx('gun');if(n)shake=Math.max(shake,.06)}}
+ else{P.fireT=.15;if(P.shCd>0)return;P.shCd=fast(INV?INV.cfg.gun_cd[TI]:GUN.cd[TI],OFX.delay);P.shotN++;const Lr=INV?INV.cfg.gun_range[TI]:GUN.L[TI],Wd=GUN.W[TI],Rr=INV?INV.cfg.gun_spread[TI]:GUN.R[TI],nb=GUN.burst,vd=(INV?INV.cfg.gun_dmg[TI]:GUN.dmg[TI])/nb;let n=0;for(let i=0;i<nb;i++)n=Math.max(n,areaHit(vd,Lr,Wd,Rr,1.5,i>0));if(n)hitVox();gunBurst(()=>{tracer(Lr,Wd,P.b,Rr);sfx('gun')},true);P.fireT=.15+GUN.burst*BURST_VIS;showArea(Lr,Wd,Rr,0xff7043,.14);if(n)shake=Math.max(shake,.06)}}
 function hurt(e){return hurtFx(e)}
 function strike(c){const sp=Math.sin(c.a),cx=P.x+P.fx*(c.off||0),cz=P.z+P.fz*(c.off||0),circ=c.a<=-.99;let n=0;
  const inside=(x,z,rad)=>{const dx=x-cx,dz=z-cz,d=Math.hypot(dx,dz)||.01;return d<c.r+rad&&(circ||d<1.3||(dx*P.fx+dz*P.fz)/d>sp)};
@@ -1028,7 +1034,7 @@ const grid=new Map();const lerpA=(a,b,k)=>{let d=((b-a+Math.PI)%(2*Math.PI)+2*Ma
 function step(dt){time+=dt;if(touchAtk&&W.m&&(atkRep-=dt)<=0){press.j=1;atkRep=.15}let mx=(key.d||key.arrowright?1:0)-(key.a||key.arrowleft?1:0),mz=(key.s||key.arrowdown?1:0)-(key.w||key.arrowup?1:0);/* lepas 2 tombol diagonal jarang bersamaan: tahan arah diagonal 0.12 s supaya hadap tetap menyerong */if(mx&&mz){step.dg=[mx,mz];step.dt=.12}else if(step.dg&&(step.dt-=dt)>0&&(mx||mz)&&(mx==step.dg[0]||mz==step.dg[1])){[mx,mz]=step.dg}else step.dg=null;mx+=jx;mz+=jz;const ml=Math.hypot(mx,mz);if(ml>1){mx/=ml;mz/=ml}const moving=ml>.15&&!P.dead;if(ONLINE){NETIN.mx=mx;NETIN.mz=mz;NETIN.held=key.j?1:0;NETIN.p|=(press.j?1:0)|(press.k?2:0)|((press.l||press[' '])?4:0)}if(P.dead){for(const k in press)delete press[k];key.j=0}
  P.dashCd-=dt;if((press.l||press[' '])&&P.dashCd<=0&&P.musT<=0){P.dashT=.24;P.dashHit=new Set();P.dashCd=DASH_CD;P.combo=-1;P.atkT=0;sfx('dash');if(moving){const n=Math.hypot(mx,mz);P.fx=mx/n;P.fz=mz/n}}
  if(press.k&&musou>=100&&P.musT<=0){P.musT=musDur();P.musTick=0;musou=0;P.combo=-1;P.atkT=0;toast('SUPER SKILL!',1);shake=.5;sfx('musou')}
- if(!W.m){if((key.j||press.j)&&P.dashT<=0&&P.musT<=0)fire(dt,moving);else P.fireT=Math.max(0,P.fireT-dt)}
+ if(!W.m){if((key.j||press.j)&&P.dashT<=0&&P.musT<=0)fire(dt,moving);else{P.fireT=Math.max(0,P.fireT-dt);stopBurst()}}
  else if((press.j||P.bufJ)&&P.dashT<=0&&P.musT<=0){if(P.recT>0){if(press.j)P.bufJ=1}else if(P.combo<0){P.bufJ=0;P.combo=0;P.atkT=CB[0].d;P.hitN=0;P.queued=false;sfx('swing')}else P.queued=true}
  if(press.q)cycleW(1);if(press.e)cycleW(-1);P.shCd-=dt;P.recT=(P.recT||0)-dt;
  for(const k in press)delete press[k];
@@ -1183,7 +1189,7 @@ function remoteFx(r,shots,strikes){const ci=r.wpn>>4,ti=r.wpn&15,k=(WCLS[ci]||{}
  const ns=(strikes-r.strikes+256)%256,nf=(shots-r.shots+256)%256;r.strikes=strikes;r.shots=shots;
  if(ns&&MOVES[k]&&r.combo<4){const c0=MOVES[k][r.combo],c={...c0,r:c0.r*(ti==0?.9:1)};asActor(r,()=>slashFx(c))}
  if(nf&&k=='bow')asActor(r,()=>{for(let i=0;i<Math.min(nf,3);i++)shootArrow(BOW.L[ti])});
- if(nf&&k=='gun')asActor(r,()=>{for(let i=0;i<Math.min(nf,4);i++)tracer(GUN.L[ti],GUN.W[ti],r.b)})}
+ if(nf&&k=='gun')gunBurst(()=>asActor(r,()=>tracer(GUN.L[ti],GUN.W[ti],r.b,GUN.R[ti])))}
 const RCLIP=[['Idle',1],['Run',1.25],['Run',2.2],['Run_Attack',2],['Death',.9,1],null,null];
 function netTick(dt){if(!ONLINE||!NET.ws||NET.ws.readyState!==1)return;
  if(P.pcx||P.pcz){const a=Math.min(1,dt*12),ax=P.pcx*a,az=P.pcz*a;P.x+=ax;P.z+=az;P.pcx-=ax;P.pcz-=az}
@@ -1350,10 +1356,10 @@ function weaponStats(w){const C=INV.cfg,f=w.fx,t=el('div',{className:'st'}),ti=w
   statRow(t,'Full combo time (4 hits)',n2(full)+' s',f.delay?'−'+n1(f.delay)+'% delay → '+n2(fullF)+' s':'');
   statRow(t,'Delay between hits',n2(gap)+' s',f.delay?'→ '+n2(fast(gap,f.delay))+' s':'');
   statRow(t,'Delay after 4th hit',n2(C.combo_rec[ti])+' s',f.delay?'→ '+n2(fast(C.combo_rec[ti],f.delay))+' s':'')}
- else{const bow=w.ci==4,dmg=bow?C.bow_dmg[ti]:C.gun_dmg[ti],cd=bow?C.bow_cd[ti]:1/C.gun_rate,cdF=fast(cd,f.delay);
+ else{const bow=w.ci==4,dmg=bow?C.bow_dmg[ti]:C.gun_dmg[ti],cd=bow?C.bow_cd[ti]:C.gun_cd[ti],cdF=fast(cd,f.delay);
   const vr=bow?C.bow_dmg_var:C.gun_dmg_var,rg=(x)=>n1(x*(1+vr[0]/100))+'–'+n1(x*(1+vr[1]/100));
-  statRow(t,bow?'Damage per arrow':'Damage per bullet',rg(dmg),f.dmg?'+'+f.dmg+'% → '+rg(dmg*dm):'');
-  statRow(t,'Shots per second',n1(1/cd),f.delay?'−'+n1(f.delay)+'% delay → '+n1(1/cdF):'');
+  statRow(t,bow?'Damage per arrow':'Damage per volley (8 bullets)',rg(dmg),f.dmg?'+'+f.dmg+'% → '+rg(dmg*dm):'');
+  statRow(t,bow?'Shots per second':'Volleys per second',n1(1/cd),f.delay?'−'+n1(f.delay)+'% delay → '+n1(1/cdF):'');
   const av=1+(vr[0]+vr[1])/200;statRow(t,'DPS (single target, average)',n1(dmg*av/cd),(f.delay||f.dmg)?'→ '+n1(dmg*av*dm/cdF):'');
   defRow(t,w);statRow(t,'Range',n1(bow?C.bow_range[ti]:C.gun_range[ti]+C.gun_spread[ti])+' m');
   statRow(t,'Enemy slow',n1(C.slow_pct)+'% · '+n2(C.slow_t)+' s',f.slow?'+'+f.slow+'% → '+n1(Math.min(100,C.slow_pct+f.slow))+'% · '+n2(C.slow_t+(f.slow_t||0))+' s':'')}
@@ -1491,8 +1497,8 @@ function calcFx(ci,orbs){const C=INV.cfg,v=C.orb_val,f={dmg:0,delay:0,spd:0,def:
 function keyStats(w,orbs){const C=INV.cfg,f=calcFx(w.ci,orbs),ti=w.ti,pl=ti==0,dm=1+f.dmg/100,R=[];
  if(w.ci<4){const mv=MOVES[WCLS[w.ci].k],dmg=C.weapon_dmg[w.ci].map(x=>x*C.tier_mul[ti]*dm),ds=mv.map(c=>c.d*(pl?1.1:1)),gap=C.combo_gap[ti];
   R.push(['Combo damage (4 hits)',dmg.reduce((a,b)=>a+b,0),n1,1],['Full combo time',ds.reduce((a,b)=>a+fast(b,f.delay),0)+fast(gap,f.delay)*3,x=>n2(x)+' s',-1],['Knockback','',x=>'+'+n1(x)+'%',1,f.kb])}
- else{const bow=w.ci==4,d=bow?C.bow_dmg[ti]:C.gun_dmg[ti],vr=bow?C.bow_dmg_var:C.gun_dmg_var,av=1+(vr[0]+vr[1])/200,cd=fast(bow?C.bow_cd[ti]:1/C.gun_rate,f.delay);
-  R.push(['Damage per shot',d*av*dm,n1,1],['Shots per second',1/cd,n2,1],['DPS',d*av*dm/cd,n1,1],['Enemy slow','',x=>'+'+n1(x)+'%',1,f.slow])}
+ else{const bow=w.ci==4,d=bow?C.bow_dmg[ti]:C.gun_dmg[ti],vr=bow?C.bow_dmg_var:C.gun_dmg_var,av=1+(vr[0]+vr[1])/200,cd=fast(bow?C.bow_cd[ti]:C.gun_cd[ti],f.delay);
+  R.push([bow?'Damage per shot':'Damage per volley',d*av*dm,n1,1],[bow?'Shots per second':'Volleys per second',1/cd,n2,1],['DPS',d*av*dm/cd,n1,1],['Enemy slow','',x=>'+'+n1(x)+'%',1,f.slow])}
  R.push(['Move speed','',x=>'+'+n1(x)+'%',1,f.spd],['Damage taken',defRed(w,f),x=>'−'+n1(x)+'%',1],['Skill duration',C.musou_t+orbs.reduce((a,o)=>a+(o.lv+1)*C.musou_orb_t,0),x=>n1(x)+' s',1]);
  return R.map(r=>r[1]===''?[r[0],r[4],r[2],r[3]]:r)}
 function compareRows(w,before,after){const A=keyStats(w,before),B=keyStats(w,after),t=el('div',{className:'cmp'});
@@ -1546,7 +1552,7 @@ async function openChar(){if(!INV&&!(await loadInv()).ok)return;if(!ME)return;co
    const h=el('h3',{textContent:'Final damage · '+wName(w)+' '});for(const o of w.orbs){const ic=orbIcon(o.t);ic.style.cssText='display:inline-block;width:20px;height:20px;vertical-align:middle;margin:0 1px 0 6px';ic.firstChild&&(ic.firstChild.style.cssText='width:100%;height:100%;display:block');h.append(ic,el('span',{textContent:'+'+o.lv,style:'font-size:13px'}))}st.append(h);
    if(w.ci<4){const hits=C.weapon_dmg[w.ci].map(x=>x*C.tier_mul[w.ti]);
     statRow(st,'Normal hit (combo 1–4)',hits.map(x=>n1(fin(x))).join(' / '))}
-   else{const bow=w.ci==4,d=bow?C.bow_dmg[w.ti]:C.gun_dmg[w.ti],k=FK(bow?C.bow_cd[w.ti]:1/C.gun_rate),vr=bow?C.bow_dmg_var:C.gun_dmg_var,lo=d*(1+vr[0]/100),hi=d*(1+vr[1]/100);statRow(st,'Normal hit',n1(fin(lo,k))+'–'+n1(fin(hi,k)))}
+   else{const bow=w.ci==4,d=bow?C.bow_dmg[w.ti]:C.gun_dmg[w.ti],k=FK(bow?C.bow_cd[w.ti]:C.gun_cd[w.ti]),vr=bow?C.bow_dmg_var:C.gun_dmg_var,lo=d*(1+vr[0]/100),hi=d*(1+vr[1]/100);statRow(st,'Normal hit',n1(fin(lo,k))+'–'+n1(fin(hi,k)))}
    {const pts=ME.stats.def,cap=C.def_cap||75,raw=charDef()*(1+f.def/100+pts*(C.st_def||1)/100),fd=Math.min(cap,raw);
     const h2=h.cloneNode(true);h2.firstChild.textContent='Final defense (character) ';st.append(h2);
     statRow(st,'Defense',n1(fd)+' → −'+n1(fd)+'% damage taken'+(raw>=cap?' (max)':''))}

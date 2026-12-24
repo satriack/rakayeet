@@ -238,13 +238,15 @@ pub struct Tuning {
     pub tier_mul: [f32; 6],
     pub bow_dmg: [f32; 6],
     pub bow_cd: [f32; 6],
-    pub gun_dmg: [f32; 6],
-    /// Sebaran damage gatling per peluru: [bawah %, atas %] dari damage dasar (undian merata).
+    /// Gatling: DPS dibanding panah tier yang sama (mis. 0,91 = 91%). Damage satu rentetan
+    /// = damage panah × rasio × `gun_cd_mul`, dibagi rata ke `GUN_BURST` peluru.
+    pub gun_ratio: [f32; 6],
+    /// Gatling: jeda serang antar rentetan = jeda panah × pengali ini (bisa dipercepat orb/talent/poin).
+    pub gun_cd_mul: f32,
+    /// Sebaran damage gatling per rentetan: [bawah %, atas %] dari damage dasar (undian merata).
     pub gun_dmg_var: [f32; 2],
     /// Sebaran damage panah per tembakan: [bawah %, atas %].
     pub bow_dmg_var: [f32; 2],
-    /// Tembakan gatling per detik.
-    pub gun_rate: f32,
     /// Jangkauan tiap pukulan combo (m) [senjata][pukulan].
     pub melee_range: [[f32; 4]; 4],
     /// Jarak terpental semut per pukulan (m) [senjata][pukulan]; kapten & ratu ×0,6.
@@ -399,8 +401,8 @@ impl Default for Tuning {
             gun_dmg_var: [-5.0, 5.0],
             bow_dmg_var: [-8.0, 3.0],
             bow_cd: [0.7, 0.6, 0.55, 0.5, 0.45, 0.4],
-            gun_dmg: [1.2, 1.56, 2.28, 3.3, 4.68, 6.6],
-            gun_rate: 4.0,
+            gun_ratio: [0.91, 0.916, 0.922, 0.928, 0.934, 0.94],
+            gun_cd_mul: 0.5,
             melee_range: [[4.0, 4.3, 4.4, 3.8], [3.2, 3.2, 3.4, 3.7], [3.0, 3.0, 3.0, 4.2], [3.5, 3.5, 4.0, 3.2]],
             melee_kb_m: [
                 [5.0 / 12.0, 5.0 / 12.0, 9.0 / 12.0, 13.0 / 12.0],
@@ -412,7 +414,7 @@ impl Default for Tuning {
             combo_rec: [0.6, 0.5, 0.42, 0.34, 0.26, 0.18],
             bow_range: [10.925, 12.65, 14.375, 16.1, 17.825, 19.55],
             gun_range: [6.0, 7.0, 8.0, 9.0, 10.0, 11.0],
-            gun_spread: [1.19, 1.4, 1.61, 1.82, 2.03, 2.24],
+            gun_spread: [1.2733, 1.498, 1.7227, 1.9474, 2.1721, 2.3968],
             buff_atk_t: 45.0,
             buff_def_t: 45.0,
             box_w_def: 15.0,
@@ -495,6 +497,17 @@ impl Tuning {
         serde_json::from_value(v)
     }
 
+    /// Gatling tier `ti`: jeda nominal antar rentetan (dtk), sebelum orb/talent/poin.
+    pub fn gun_cd(&self, ti: usize) -> f32 {
+        self.bow_cd[ti.min(5)] * self.gun_cd_mul
+    }
+
+    /// Gatling tier `ti`: damage dasar satu rentetan (semua peluru), sebelum undian & bonus.
+    pub fn gun_vol_dmg(&self, ti: usize) -> f32 {
+        let ti = ti.min(5);
+        self.bow_dmg[ti] * self.gun_ratio[ti] * self.gun_cd_mul
+    }
+
     /// Rentang defense dasar senjata `ci` (0..3 dekat, 4..5 jauh) tier `ti`.
     /// Angka talent ke-`i` (lihat `talents::KEYS`).
     pub fn talent(&self, i: usize) -> TalentCfg {
@@ -562,9 +575,9 @@ impl Tuning {
             chk(&format!("tier_mul[{i}]"), self.tier_mul[i], 0.0, 100.0);
             chk(&format!("bow_dmg[{i}]"), self.bow_dmg[i], 0.0, 100000.0);
             chk(&format!("bow_cd[{i}]"), self.bow_cd[i], 0.05, 10.0);
-            chk(&format!("gun_dmg[{i}]"), self.gun_dmg[i], 0.0, 100000.0);
+            chk(&format!("gun_ratio[{i}]"), self.gun_ratio[i], 0.0, 10.0);
         }
-        chk("gun_rate", self.gun_rate, 0.5, 40.0);
+        chk("gun_cd_mul", self.gun_cd_mul, 0.05, 5.0);
         for (n, v) in [("gun_dmg_var", self.gun_dmg_var), ("bow_dmg_var", self.bow_dmg_var)] {
             chk(&format!("{n}[0]"), v[0], -90.0, 0.0);
             chk(&format!("{n}[1]"), v[1], 0.0, 500.0);

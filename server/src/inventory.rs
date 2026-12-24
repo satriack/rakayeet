@@ -373,11 +373,11 @@ async fn view_json(db: &PgPool, uid: i64) -> Result<serde_json::Value, sqlx::Err
             "cfg": {
                 "cost": t.orb_up_cost, "ok": t.orb_up_ok, "both": t.orb_up_both, "one": t.orb_up_one,
                 "min_delay_pct": t.orb_min_delay_pct, "buff_atk_t": t.buff_atk_t, "buff_def_t": t.buff_def_t,
-                "combo_gap": t.combo_gap, "combo_rec": t.combo_rec, "bow_cd": t.bow_cd, "gun_rate": t.gun_rate,
+                "combo_gap": t.combo_gap, "combo_rec": t.combo_rec, "bow_cd": t.bow_cd, "gun_cd": (0..6).map(|i| t.gun_cd(i)).collect::<Vec<_>>(), "gun_burst": crate::coop::GUN_BURST,
                 "orb_val": [t.orb_crimson, t.orb_violet_melee_pct, t.orb_violet_bow_pct, t.orb_solaris, t.orb_verdant, t.orb_azure, t.orb_indigo],
                 "orb_violet_gun_pct": t.orb_violet_gun_pct,
                 "weapon_dmg": t.weapon_dmg, "tier_mul": t.tier_mul, "melee_range": t.melee_range, "melee_kb_m": t.melee_kb_m,
-                "bow_dmg": t.bow_dmg, "gun_dmg_var": t.gun_dmg_var, "bow_dmg_var": t.bow_dmg_var, "bow_range": t.bow_range, "gun_dmg": t.gun_dmg, "gun_range": t.gun_range, "gun_spread": t.gun_spread,
+                "bow_dmg": t.bow_dmg, "gun_dmg_var": t.gun_dmg_var, "bow_dmg_var": t.bow_dmg_var, "bow_range": t.bow_range, "gun_dmg": (0..6).map(|i| t.gun_vol_dmg(i)).collect::<Vec<_>>(), "gun_range": t.gun_range, "gun_spread": t.gun_spread,
                 "orb_max_lvl": t.orb_max_lvl, "wcomb_cost": t.wcomb_cost, "wcomb_ok": t.wcomb_ok, "wcomb_both_pct": t.wcomb_both_pct,
                 "flat_ref": t.flat_ref_s, "def_cap": t.def_cap, "buff_def_pct": t.buff_def_pct, "st_def": t.st_def, "musou_dmg": t.musou_dmg, "boss_musou_res": t.taman.boss_musou_res, "orb_indigo_t": t.orb_indigo_t, "musou_t": t.musou_t, "musou_tick": t.musou_tick, "musou_orb_t": t.musou_orb_t, "musou_radius": t.musou_radius,
                 "lv_hp": t.lv_hp, "lv_dmg": t.lv_dmg, "lv_mus_dmg": t.lv_mus_dmg, "lv_dash_dmg": t.lv_dash_dmg, "lv_dash_stun": t.lv_dash_stun, "lv_spd": t.lv_spd,
