@@ -265,6 +265,9 @@ struct Enemy {
     slow_t: f32,
     slow_pct: f32,
     hunt: bool,
+    /// Prajurit pemburu (tersebar di titik acak): sekali melihat / dipukul pemain langsung `hunt`
+    /// selamanya, tidak pernah pulang, dan tidak muncul lagi setelah mati.
+    stalk: bool,
     chase: bool,
     ret: bool,
     cx: f32,
@@ -318,6 +321,8 @@ struct Hero {
     in_mx: f32,
     in_mz: f32,
     in_attack: bool,
+    /// Arah bidik dari client (yang dilihat pemain di layar); dipakai saat menembak sambil diam.
+    in_aim: Option<(f32, f32)>,
     in_press: u8,
     last_seq: u16,
     /// Waktu game saat input terakhir diterima.
@@ -332,6 +337,8 @@ struct Hero {
     // statistik
     kills: u32,
     damage: f32,
+    /// Damage final per musuh di langkah ini (untuk angka damage di layar pemain ini).
+    dmg_log: Vec<(u16, f32, bool)>,
     /// Akun pemain (None = tanpa login, mis. test) dan levelnya.
     account: Option<i64>,
     level: u8,
@@ -622,12 +629,21 @@ impl Sim {
         for b in 0..self.map.bases.len() {
             let (bx, bz) = (self.map.bases[b].x, self.map.bases[b].z);
             self.base_init[b] = tun().stage(self.stage).sol_per_base;
-            for _ in 0..tun().stage(self.stage).sol_per_base {
-                let (x, z) = (
-                    bx + (self.rand() - 0.5) * 34.0,
-                    bz + (self.rand() - 0.5) * 34.0,
-                );
-                self.spawn(Kind::Sol, x, z, (bx, bz));
+            // Prajurit penjaga berdiri di titiknya masing-masing (spiral di sekitar kapten, jarak antar
+            // prajurit ±2–3 m) supaya tidak bergerombol di satu titik; titik di dalam rintangan diputar/digeser.
+            let mut placed: Vec<(f32, f32)> = vec![(bx, bz - 2.0)];
+            for k in 0..tun().stage(self.stage).sol_per_base {
+                let (mut x, mut z) = (bx, bz);
+                for t in 0..16 {
+                    let a = k as f32 * 2.399_963 + self.rand() * 0.15 + t as f32 * 0.9;
+                    let r = 2.5 + 1.35 * (k as f32).sqrt() + self.rand() * 0.3 + t as f32 * 0.35;
+                    (x, z) = (bx + a.sin() * r, bz + a.cos() * r);
+                    if !self.map.col_hit(x, z, 0.7) && placed.iter().all(|&(px, pz)| (px - x).hypot(pz - z) > 1.6) {
+                        break;
+                    }
+                }
+                placed.push((x, z));
+                self.spawn(Kind::Sol, x, z, (x, z));
             }
             let cap = self.spawn(Kind::Cap, bx, bz - 2.0, (bx, bz));
             self.enemy_mut(cap).base = Some(b);
@@ -636,6 +652,34 @@ impl Sim {
             let c = self.map.center;
             let (x, z) = (c.x + (self.rand() - 0.5) * c.w, c.z - self.rand() * c.h);
             self.spawn(Kind::Sol, x, z, (x, z));
+        }
+        self.spawn_stalkers();
+    }
+
+    /// `stalk_spots` titik acak (diundi tiap ronde dari titik calon kotak, jauh dari titik mulai,
+    /// markas, sarang ratu, dan satu sama lain) masing-masing berisi `stalk_per_spot` prajurit pemburu.
+    fn spawn_stalkers(&mut self) {
+        let st = tun().stage(self.stage).clone();
+        let m = self.map;
+        let far = |p: &crate::map::Point| {
+            (p.x - m.spawn.x).hypot(p.z - m.spawn.z) > 30.0
+                && (p.x - m.boss.x).hypot(p.z - m.boss.z) > 25.0
+                && m.bases.iter().all(|b| (p.x - b.x).hypot(p.z - b.z) > 20.0)
+        };
+        let mut cand: Vec<(f32, f32)> = m.box_spots.iter().filter(|p| far(p)).map(|p| (p.x, p.z)).collect();
+        let mut spots: Vec<(f32, f32)> = Vec::new();
+        while spots.len() < st.stalk_spots as usize && !cand.is_empty() {
+            let i = ((self.rand() * cand.len() as f32) as usize).min(cand.len() - 1);
+            let (x, z) = cand.swap_remove(i);
+            cand.retain(|&(cx, cz)| (cx - x).hypot(cz - z) > 22.0);
+            spots.push((x, z));
+        }
+        for (sx, sz) in spots {
+            for _ in 0..st.stalk_per_spot {
+                let (x, z) = (sx + (self.rand() - 0.5) * 6.0, sz + (self.rand() - 0.5) * 6.0);
+                let id = self.spawn(Kind::Sol, x, z, (sx, sz));
+                self.enemy_mut(id).stalk = true;
+            }
         }
     }
 
@@ -683,6 +727,7 @@ impl Sim {
             slow_t: 0.0,
             slow_pct: 0.0,
             hunt: false,
+            stalk: false,
             chase: false,
             ret: false,
             cx: 0.0,
@@ -761,6 +806,7 @@ impl Sim {
                 in_mx: 0.0,
                 in_mz: 0.0,
                 in_attack: false,
+                in_aim: None,
                 in_press: 0,
                 last_seq: 0,
                 input_at: 0.0,
@@ -770,6 +816,7 @@ impl Sim {
                 strikes: 0,
                 kills: 0,
                 damage: 0.0,
+                dmg_log: Vec::new(),
                 account: None,
                 level: 1,
                 exp_gain: 0,
@@ -979,6 +1026,18 @@ impl Sim {
         h.input_at = self.time;
     }
 
+    /// Arah bidik client. Pemain memang bebas mengarahkan tembakan (sambil jalan pun bisa), jadi ini
+    /// tidak memberi keuntungan curang; hanya menyamakan arah tembak server dengan yang tampil di layar.
+    pub fn set_aim(&mut self, id: u16, aim: Option<(i8, i8)>) {
+        if let Some(h) = self.heroes.get_mut(&id) {
+            h.in_aim = aim.and_then(|(x, z)| {
+                let (x, z) = (x.max(-127) as f32, z.max(-127) as f32);
+                let l = x.hypot(z);
+                (l > 0.0).then(|| (x / l, z / l))
+            });
+        }
+    }
+
     pub fn set_weapon(&mut self, id: u16, ci: u8, ti: u8) {
         let Some(h) = self.heroes.get_mut(&id) else {
             return;
@@ -1027,6 +1086,12 @@ impl Sim {
         }
         self.check_end(dt);
 
+        for h in self.heroes.values_mut() {
+            if !h.dmg_log.is_empty() {
+                self.pending.push(protocol::damage_msg(h.id, &h.dmg_log));
+                h.dmg_log.clear();
+            }
+        }
         if self.tick.is_multiple_of(MINIMAP_TICKS) {
             let m = self.minimap();
             self.pending.push(m);
@@ -1251,7 +1316,11 @@ impl Sim {
     /// Port `fire()` + `aimAt()`: panah & gatling.
     fn fire(&mut self, h: &mut Hero, _dt: f32, moving: bool) {
         let ti = h.ti as usize;
-        if !moving {
+        if let (false, Some((ax, az))) = (moving, h.in_aim) {
+            // Client membidik musuh dari posisi yang tampil di layarnya (±100 ms di belakang server).
+            h.fx = ax;
+            h.fz = az;
+        } else if !moving {
             let range = if h.ci == BOW {
                 tun().bow_range[ti]
             } else {
@@ -1359,6 +1428,14 @@ impl Sim {
         let dmg = (dmg + flat) * (1.0 + by.stats.dmg as f32 * t.st_dmg_pct / 100.0) * (1.0 - t.stage(self.stage).dmg_res / 100.0);
         let applied = dmg.min(e.hp.max(0.0));
         e.hp -= dmg;
+        let (eid, killed) = (e.id, e.hp <= 0.0);
+        match by.dmg_log.iter_mut().find(|l| l.0 == eid) {
+            Some(l) => {
+                l.1 += dmg;
+                l.2 |= killed;
+            }
+            None => by.dmg_log.push((eid, dmg, killed)),
+        }
         e.hit_t = 0.12;
         // Ratu sama dengan kapten: terpental 60%.
         let sg = tun();
@@ -1746,6 +1823,9 @@ impl Sim {
                 continue;
             }
             let hd = (e.x - e.home.0).hypot(e.z - e.home.1);
+            if e.stalk && !e.hunt && tid.is_some() && (d < s.ag || e.hit_t > 0.0) {
+                e.hunt = true;
+            }
             if e.kind == Kind::Boss && tid.is_some() {
                 e.chg -= dt;
                 if e.chg <= 0.0 && d > 4.0 && d < 20.0 {
@@ -1813,7 +1893,7 @@ impl Sim {
                     e.st = St::Wind;
                     e.wt = if e.kind == Kind::Boss { 0.55 } else { 0.45 };
                 }
-            } else if hd > 3.0 {
+            } else if hd > 3.0 && !(e.stalk && e.hunt) {
                 let (hx, hz) = (e.home.0 - e.x, e.home.1 - e.z);
                 let rs = if e.ret { 4.0 } else { 2.5 };
                 e.x += hx / hd * rs * dt;
@@ -2278,7 +2358,9 @@ mod tests {
     fn world_starts_like_single_player() {
         let (s, _) = sim_with(1);
         let count = |k| s.enemies.iter().filter(|e| e.kind == k).count();
-        assert_eq!(count(Kind::Sol), 3 * Tuning::default().taman.sol_per_base as usize + Tuning::default().taman.sol_center as usize);
+        let t = Tuning::default().taman;
+        assert_eq!(count(Kind::Sol), 3 * t.sol_per_base as usize + t.sol_center as usize + (t.stalk_spots * t.stalk_per_spot) as usize);
+        assert_eq!(s.enemies.iter().filter(|e| e.stalk).count(), 45, "9 titik × 5 pemburu");
         assert_eq!(count(Kind::Cap), 3);
         assert_eq!(count(Kind::Boss), 0);
     }
@@ -2768,6 +2850,79 @@ mod tests {
 
     /// Pemain pindah jauh: ratu & pemburu harus mengikuti posisi baru, bukan posisi lama.
     #[test]
+    fn base_guards_stand_apart_around_their_captain() {
+        for st in [Stage::Taman, Stage::Perumahan, Stage::Kebun] {
+            let s = Sim::new_stage(20, 11, st);
+            for b in &s.map.bases {
+                let g: Vec<(f32, f32)> = s.enemies.iter().filter(|e| e.kind == Kind::Sol && !e.stalk && (e.home.0 - b.x).hypot(e.home.1 - b.z) < 14.0).map(|e| (e.x, e.z)).collect();
+                assert_eq!(g.len(), tun().stage(st).sol_per_base as usize, "{st:?}: penjaga dekat markas");
+                let mut nns: Vec<f32> = Vec::new();
+                for (i, &(x, z)) in g.iter().enumerate() {
+                    let nn = g.iter().enumerate().filter(|&(j, _)| j != i).map(|(_, &(ox, oz))| (ox - x).hypot(oz - z)).fold(f32::MAX, f32::min);
+                    assert!(nn > 1.5 && nn < 8.0, "{st:?}: jarak ke tetangga terdekat {nn:.2} m");
+                    assert!(!s.map.col_hit(x, z, 0.6), "{st:?}: tidak di dalam rintangan");
+                    nns.push(nn);
+                }
+                nns.sort_by(f32::total_cmp);
+                let med = nns[nns.len() / 2];
+                assert!((1.6..=3.2).contains(&med), "{st:?}: median jarak antar prajurit {med:.2} m");
+            }
+        }
+    }
+
+    #[test]
+    fn stalkers_spread_out_then_chase_forever_without_respawn() {
+        for st in [Stage::Taman, Stage::Perumahan, Stage::Kebun] {
+            let mut s = Sim::new_stage(20, 7, st);
+            let (tx, _rx) = mpsc::channel(1024);
+            s.join(1, "p", tx, 0);
+            let sp: Vec<(f32, f32)> = s.enemies.iter().filter(|e| e.stalk).map(|e| e.home).collect();
+            assert_eq!(sp.len(), 45, "{st:?}");
+            let mut homes = sp.clone();
+            homes.dedup();
+            assert_eq!(homes.len(), 9, "{st:?}: 9 titik");
+            let m = s.map;
+            for &(x, z) in &homes {
+                assert!((x - m.spawn.x).hypot(z - m.spawn.z) > 30.0, "jauh dari titik mulai");
+                assert!(homes.iter().filter(|&&o| o != (x, z)).all(|&(ox, oz)| (ox - x).hypot(oz - z) > 22.0), "titik saling berjauhan");
+            }
+        }
+        // satu kelompok: diam sampai pemain mendekat, lalu mengejar terus walau pemain kabur jauh
+        let (mut s, _) = sim_with(1);
+        s.enemies.retain(|e| e.stalk);
+        let home = s.enemies[0].home;
+        s.enemies.retain(|e| e.home == home);
+        assert_eq!(s.enemies.len(), 5);
+        let put = |s: &mut Sim, x: f32, z: f32, steps: usize| {
+            for _ in 0..steps {
+                let h = s.heroes.get_mut(&1).unwrap();
+                (h.x, h.z, h.hp, h.dead) = (x, z, 1e9, false);
+                s.step();
+            }
+        };
+        put(&mut s, home.0 + 200.0, home.1, 20);
+        assert!(s.enemies.iter().all(|e| !e.hunt), "belum bertemu: diam");
+        let near = s.map.box_spots.iter().map(|p| (p.x, p.z)).min_by(|a, b| ((a.0 - home.0).hypot(a.1 - home.1) - 12.0).abs().total_cmp(&((b.0 - home.0).hypot(b.1 - home.1) - 12.0).abs())).unwrap();
+        put(&mut s, near.0, near.1, 10);
+        assert!(s.enemies.iter().all(|e| e.hunt), "bertemu: semua memburu");
+        let far = s.map.box_spots.iter().map(|p| (p.x, p.z)).max_by(|a, b| (a.0 - home.0).hypot(a.1 - home.1).total_cmp(&(b.0 - home.0).hypot(b.1 - home.1))).unwrap();
+        let d0 = s.enemies.iter().map(|e| (e.x - far.0).hypot(e.z - far.1)).fold(0.0, f32::max);
+        put(&mut s, far.0, far.1, 20 * 20);
+        for e in &s.enemies {
+            assert!(e.hunt, "tidak pernah pulang");
+            assert!((e.x - far.0).hypot(e.z - far.1) < d0 - 40.0, "terus mendekati pemain: ({:.0},{:.0})", e.x, e.z);
+        }
+        // mati: tidak muncul lagi
+        for e in s.enemies.iter_mut() {
+            e.hp = 0.0;
+            e.dead = true;
+            e.dead_t = 0.01;
+        }
+        put(&mut s, far.0, far.1, 20 * 30);
+        assert!(!s.enemies.iter().any(|e| e.stalk), "tidak ada respawn pemburu");
+    }
+
+    #[test]
     fn hunters_follow_player_who_moves() {
         let (mut s, _) = sim_with(1);
         s.enemies.clear();
@@ -2833,21 +2988,23 @@ mod tests {
         s.enemies[0].hp = 1000.0;
         let mut by = s.heroes.remove(&1).unwrap();
         s.hurt(0, &mut by, 100.0, 1.0, 0.0, 10.0, 0.0, false);
-        assert!((1000.0 - s.enemies[0].hp - 97.0).abs() < 1e-3, "damage diterima −3%");
+        let sg = tun().perumahan.clone();
+        assert!((1000.0 - s.enemies[0].hp - 100.0 * (1.0 - sg.dmg_res / 100.0)).abs() < 1e-3, "damage diterima dipotong dmg_res stage");
         let vx_kecoa = s.enemies[0].vx;
         // Indigo +7: slow 0,3 + 0,08 dtk
         by.orb = inventory::fx(&tun(), 4, &[(inventory::INDIGO, 7)]);
         s.hurt(0, &mut by, 1.0, 1.0, 0.0, 0.0, 0.0, true);
         assert!((s.enemies[0].slow_t - (tun().ranged_slow_t + 0.08)).abs() < 1e-5);
         s.heroes.insert(1, by);
-        // knockback kecoa kecil = 97% dari semut kecil
+        // knockback kecoa kecil vs semut kecil mengikuti kb_res_sol kedua stage
         let (mut t, _) = sim_with(1);
         t.enemies.clear();
         t.spawn(Kind::Sol, 0.0, 0.0, (0.0, 0.0));
         t.enemies[0].hp = 1000.0;
         let mut by = t.heroes.remove(&1).unwrap();
         t.hurt(0, &mut by, 100.0, 1.0, 0.0, 10.0, 0.0, false);
-        assert!((vx_kecoa / t.enemies[0].vx - 0.97).abs() < 1e-4, "{vx_kecoa} vs {}", t.enemies[0].vx);
+        let k = (1.0 - sg.kb_res_sol / 100.0) / (1.0 - tun().taman.kb_res_sol / 100.0);
+        assert!((vx_kecoa / t.enemies[0].vx - k).abs() < 1e-4, "{vx_kecoa} vs {}", t.enemies[0].vx);
     }
 
     #[test]
@@ -2857,6 +3014,19 @@ mod tests {
         s.boss_dead = true;
         s.force_end_for_test();
         assert!(s.take_exp(None).contains(&Reward::Unlock(7, Stage::Perumahan.id())));
+        // ratu kecoa kalah: Kebun terbuka; ratu tawon kalah: tidak ada map berikutnya
+        let (mut s, _) = sim_with(1);
+        s.stage = Stage::Perumahan;
+        s.set_account(1, 7, 0);
+        s.boss_dead = true;
+        s.force_end_for_test();
+        assert!(s.take_exp(None).contains(&Reward::Unlock(7, Stage::Kebun.id())));
+        let (mut s, _) = sim_with(1);
+        s.stage = Stage::Kebun;
+        s.set_account(1, 7, 0);
+        s.boss_dead = true;
+        s.force_end_for_test();
+        assert!(!s.take_exp(None).iter().any(|r| matches!(r, Reward::Unlock(..))));
         // kalah: tidak membuka apa pun
         let (mut s, _) = sim_with(1);
         s.set_account(1, 7, 0);
@@ -3112,6 +3282,65 @@ mod tests {
         // sebelum jeda habis tidak menembak lagi
         s.fire(&mut by, 0.05, true);
         assert_eq!(by.shots, shots.wrapping_add(1));
+        s.heroes.insert(1, by);
+    }
+
+    #[test]
+    fn damage_log_is_final_uncapped_and_merged_per_enemy() {
+        let (mut s, _) = sim_with(1);
+        s.set_weapon(1, GUN, 0);
+        s.enemies.clear();
+        s.spawn(Kind::Sol, 0.0, 3.0, (0.0, 0.0));
+        s.spawn(Kind::Sol, 0.0, 30.0, (0.0, 0.0));
+        s.enemies[0].hp = 1000.0;
+        let id0 = s.enemies[0].id;
+        let mut by = s.heroes.remove(&1).unwrap();
+        (by.x, by.z, by.fx, by.fz, by.sh_cd) = (0.0, 0.0, 0.0, 1.0, 0.0);
+        s.fire(&mut by, 0.05, true);
+        // 8 peluru ke musuh yang sama = satu catatan, sebesar total HP yang hilang
+        assert_eq!(by.dmg_log.len(), 1, "{:?}", by.dmg_log);
+        let (id, d, kill) = by.dmg_log[0];
+        assert!(id == id0 && !kill && (d - (1000.0 - s.enemies[0].hp)).abs() < 1e-3);
+        // pukulan yang membunuh: angka = damage final, bukan sisa HP
+        by.dmg_log.clear();
+        let id1 = s.enemies[1].id;
+        s.enemies[1].hp = 0.5;
+        s.hurt(1, &mut by, 20.0, 0.0, 1.0, 0.0, 0.0, false);
+        let (id, d, kill) = by.dmg_log[0];
+        assert!(id == id1 && kill && d >= 20.0 - 1e-3, "{d}");
+        s.heroes.insert(1, by);
+        // dikirim sekali per langkah lalu dikosongkan
+        let out = s.step();
+        let m = out.iter().find(|m| m[0] == protocol::s2c::DAMAGE).expect("pesan damage");
+        assert_eq!((u16::from_be_bytes([m[1], m[2]]), m[3]), (1, 1));
+        assert_eq!(u16::from_be_bytes([m[4], m[5]]), id1);
+        assert!(u16::from_be_bytes([m[6], m[7]]) >= 19 && m[8] == 1);
+        assert!(s.heroes[&1].dmg_log.is_empty());
+    }
+
+    #[test]
+    fn standing_shot_follows_client_aim() {
+        // Musuh A paling dekat di server, B di arah bidik client: panah harus ke B, bukan A.
+        let (mut s, _) = sim_with(1);
+        s.set_weapon(1, BOW, 0);
+        s.enemies.clear();
+        s.spawn(Kind::Sol, 0.0, 3.0, (0.0, 0.0));
+        s.spawn(Kind::Sol, 2.0, 5.0, (0.0, 0.0));
+        for e in s.enemies.iter_mut() {
+            e.hp = 1000.0;
+        }
+        s.set_aim(1, Some((47, 118)));
+        let mut by = s.heroes.remove(&1).unwrap();
+        (by.x, by.z, by.fx, by.fz, by.sh_cd) = (0.0, 0.0, 1.0, 0.0, 0.0);
+        s.fire(&mut by, 0.05, false);
+        assert!((by.fx - 0.3700).abs() < 1e-2 && (by.fz - 0.9290).abs() < 1e-2, "hadap ikut bidikan client");
+        assert_eq!(s.enemies[0].hp, 1000.0, "musuh terdekat di server tidak kena");
+        assert!(s.enemies[1].hp < 1000.0, "musuh di arah bidikan kena");
+        // tanpa bidikan client: server membidik musuh terdekat sendiri
+        by.in_aim = None;
+        by.sh_cd = 0.0;
+        s.fire(&mut by, 0.05, false);
+        assert!(by.fx.abs() < 1e-4 && (by.fz - 1.0).abs() < 1e-4 && s.enemies[0].hp < 1000.0);
         s.heroes.insert(1, by);
     }
 

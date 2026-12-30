@@ -16,9 +16,10 @@ const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
 
 const browser = await chromium.launch({ channel: process.env.PW_CHANNEL, args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
 const page = await browser.newPage();
-// argumen 1 = map Perumahan (map_perumahan.json); tanpa argumen = Taman (map.json)
-const STAGE = process.argv[2] === '1' ? 1 : 0;
-await page.goto(pathToFileURL(join(root, 'rakayeet.html')).href + (STAGE ? '?map=1&debug' : '?debug'));
+// argumen 1 = map Perumahan (map_perumahan.json), 2 = Kebun (map_kebun.json); tanpa argumen = Taman (map.json)
+const STAGE = process.argv[2] === '1' ? 1 : process.argv[2] === '2' ? 2 : 0;
+const OUT = ['map.json', 'map_perumahan.json', 'map_kebun.json'][STAGE];
+await page.goto(pathToFileURL(join(root, 'rakayeet.html')).href + (STAGE ? `?map=${STAGE}&debug` : '?debug'));
 await page.waitForFunction(() => window.RK, null, { timeout: 30000 });
 const out = await page.evaluate(() => {
   const { COLG, BOXES, BASES, BOSSP, boxPool, SPAWN, CENTER } = RK();
@@ -39,5 +40,5 @@ const out = await page.evaluate(() => {
   };
 });
 await browser.close();
-writeFileSync(join(root, 'server', STAGE ? 'map_perumahan.json' : 'map.json'), JSON.stringify(out));
-console.log(`${STAGE ? 'map_perumahan.json' : 'map.json'}: ${out.colliders.length} rintangan, ${out.boxes.length} kotak, ${out.box_spots.length} titik calon kotak, ${out.bases.length} kastil`);
+writeFileSync(join(root, 'server', OUT), JSON.stringify(out));
+console.log(`${OUT}: ${out.colliders.length} rintangan, ${out.boxes.length} kotak, ${out.box_spots.length} titik calon kotak, ${out.bases.length} kastil`);

@@ -457,17 +457,19 @@ fn map_hash(json: &str) -> Result<u32, serde_json::Error> {
 
 static MAP: OnceLock<MapData> = OnceLock::new();
 static MAP_LA: OnceLock<MapData> = OnceLock::new();
+static MAP_KB: OnceLock<MapData> = OnceLock::new();
 
 /// Map Taman (server/map.json, ditanam saat build).
 pub fn map() -> &'static MapData {
     MAP.get_or_init(|| MapData::parse(include_str!("../map.json")).expect("map.json tidak valid"))
 }
 
-/// Map untuk stage: Taman = map.json, Perumahan = map_perumahan.json (keduanya dari tools/extract-map.mjs).
+/// Map untuk stage: Taman = map.json, Perumahan = map_perumahan.json, Kebun = map_kebun.json (semua dari tools/extract-map.mjs).
 pub fn map_for(stage: crate::tuning::Stage) -> &'static MapData {
     match stage {
         crate::tuning::Stage::Taman => map(),
         crate::tuning::Stage::Perumahan => MAP_LA.get_or_init(|| MapData::parse(include_str!("../map_perumahan.json")).expect("map_perumahan.json tidak valid")),
+        crate::tuning::Stage::Kebun => MAP_KB.get_or_init(|| MapData::parse(include_str!("../map_kebun.json")).expect("map_kebun.json tidak valid")),
     }
 }
 
@@ -486,6 +488,22 @@ mod tests {
             assert!(!m.col_hit(b.x, b.z, 0.75), "titik spot bebas");
         }
         assert_ne!(m.hash, map().hash);
+    }
+
+    #[test]
+    fn kebun_map_loads() {
+        let m = map_for(crate::tuning::Stage::Kebun);
+        assert_eq!(m.bases.len(), 4, "4 sarang lebah");
+        assert_eq!((m.spawn.x, m.spawn.z), (0.0, 98.0));
+        assert_eq!((m.boss.x, m.boss.z), (0.0, -94.0));
+        assert!(m.box_spots.len() >= 100 && m.boxes.len() == 15);
+        assert!(!m.col_hit(m.spawn.x, m.spawn.z, 0.75), "titik mulai bebas");
+        assert!(!m.col_hit(m.boss.x, m.boss.z + 4.0, 1.7), "titik muncul ratu bebas");
+        for b in &m.bases {
+            assert!(!m.col_hit(b.x, b.z, 0.75), "titik spot bebas");
+        }
+        assert!(m.wall_between(0.0, -95.0, 0.0, -110.0), "pagar tanaman belakang sarang menahan serangan");
+        assert_ne!(m.hash, map_for(crate::tuning::Stage::Perumahan).hash);
     }
 
     #[test]

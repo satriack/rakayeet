@@ -340,9 +340,10 @@ const GROUPS = [
   ['bag', 'Tas & kotak hadiah', ['box_w_def', 'box_w_atk', 'box_w_heal', 'box_w_orb', 'inv_max_weapon', 'inv_max_orb']],
   ['taman', 'Stage Taman (semut)', ['hit_stun', 'hit_stun_boss', 'dash_stun', 'dash_stun_boss', 'musou_hurt_sol', 'musou_hurt_big']],
   ['perumahan', 'Stage Perumahan Los Angeles (kecoa)', []],
+  ['kebun', 'Stage Kebun Bunga (tawon)', []],
 ];
-/* angka per stage (tersimpan di config.taman / config.perumahan); label "semut" = musuh kecil map itu */
-const STAGE_FIELDS = [['sol_per_base', 'Musuh kecil per markas/spot', 1], ['sol_center', 'Musuh kecil di tengah', 1], ['boss_escort', 'Pengawal ratu', 1], ['max_alive', 'Maks musuh hidup sekaligus', 1],
+/* angka per stage (tersimpan di config.taman / config.perumahan / config.kebun); label "semut" = musuh kecil map itu */
+const STAGE_FIELDS = [['sol_per_base', 'Musuh kecil per markas/spot', 1], ['sol_center', 'Musuh kecil di tengah', 1], ['boss_escort', 'Pengawal ratu', 1], ['max_alive', 'Maks musuh hidup sekaligus', 1], ['stalk_spots', 'Titik prajurit pemburu (acak, tanpa respawn)', 1], ['stalk_per_spot', 'Prajurit pemburu per titik', 1],
   ['cap_giveup', 'Kapten berhenti mengejar setelah (m)'], ['cap_leash', 'Kapten maks jauh dari markas (m)'], ['bases', 'Jumlah markas/spot sebelum ratu muncul (ikut layout map)', 1],
   ['exp_sol', 'EXP bunuh musuh kecil (berkoma = dibulatkan ke atas)'], ['exp_cap', 'EXP bunuh kapten (berkoma = dibulatkan ke atas)'], ['exp_boss', 'EXP bunuh ratu (berkoma = dibulatkan ke atas)'], ['coin_sol', 'Coin bunuh musuh kecil (berkoma = dibulatkan ke atas)'], ['coin_cap', 'Coin bunuh kapten (berkoma = dibulatkan ke atas)'], ['coin_boss', 'Coin bunuh ratu (berkoma = dibulatkan ke atas)'],
   ['boss_musou_res', 'Ratu: kebal jurus (%)'], ['kb_res_sol', 'Musuh kecil: tahan knockback (%)'], ['kb_res_big', 'Kapten & ratu: tahan knockback (%)'], ['dmg_res', 'Semua musuh: damage diterima berkurang (%)']];
@@ -385,7 +386,7 @@ function tuningView(root) {
         }
         d.append(g);
       }
-      const SK = { taman: 'taman', perumahan: 'perumahan' }[key];
+      const SK = { taman: 'taman', perumahan: 'perumahan', kebun: 'kebun' }[key];
       if (SK) {
         const g = el('div', { class: 'g' });
         for (const [k, label, int] of STAGE_FIELDS) {
@@ -395,11 +396,11 @@ function tuningView(root) {
         }
         d.append(g);
         const et = el('table', { class: 'mt' }, el('tr', null, el('th'), ...ENEMY.map(x => el('th', { textContent: x[1] }))));
-        const NM = SK === 'taman' ? [['sol', 'Semut'], ['cap', 'Kapten semut'], ['boss', 'Ratu semut']] : [['sol', 'Kecoa'], ['cap', 'Kapten kecoa'], ['boss', 'Ratu kecoa']];
+        const NM = SK === 'taman' ? [['sol', 'Semut'], ['cap', 'Kapten semut'], ['boss', 'Ratu semut']] : SK === 'kebun' ? [['sol', 'Tawon'], ['cap', 'Kapten tawon'], ['boss', 'Ratu tawon']] : [['sol', 'Kecoa'], ['cap', 'Kapten kecoa'], ['boss', 'Ratu kecoa']];
         for (const [k, label] of NM)
           et.append(el('tr', null, el('th', { textContent: label }), ...ENEMY.map(([f]) => { const i = num(cur[SK][k][f], def[SK][k][f]); inputs.push([[SK, k, f], null, null, i, 'path']); return el('td', null, i); })));
         d.append(el('h3', { textContent: NM.map(x => x[1]).join(', ') }), et);
-        d.prepend(el('p', { class: 'mut', textContent: SK === 'taman' ? 'Musuh, jumlah, hadiah, dan efek khusus map Taman (semut).' : 'Map Perumahan Los Angeles (kecoa) — terbuka setelah ratu semut kalah. Layout map belum tersedia; angka ini dipakai saat map-nya siap.' }));
+        d.prepend(el('p', { class: 'mut', textContent: SK === 'taman' ? 'Musuh, jumlah, hadiah, dan efek khusus map Taman (semut).' : SK === 'kebun' ? 'Map Kebun Bunga & Peternakan Lebah (tawon) — terbuka setelah ratu kecoa kalah.' : 'Map Perumahan Los Angeles (kecoa) — terbuka setelah ratu semut kalah.' }));
       }
       d.querySelector('summary').after(d.querySelector('p') || document.createTextNode(''));
       G[key] = d; box.append(d);

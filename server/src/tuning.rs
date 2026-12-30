@@ -19,7 +19,7 @@ pub struct EnemyTuning {
 
 impl Default for EnemyTuning {
     fn default() -> Self {
-        Self { hp: 7.0, dmg: 6.0, spd: 4.6, rng: 1.9, aggro: 26.0 }
+        Self { hp: 17.0, dmg: 6.0, spd: 4.6, rng: 1.9, aggro: 26.0 }
     }
 }
 
@@ -52,6 +52,9 @@ pub struct StageTuning {
     pub dmg_res: f32,
     /// Jumlah markas/spot yang harus diamankan sebelum ratu muncul (ditentukan layout map).
     pub bases: u32,
+    /// Prajurit pemburu: jumlah titik acak & prajurit per titik (sekali bertemu mengejar terus, tanpa respawn).
+    pub stalk_spots: u32,
+    pub stalk_per_spot: u32,
 }
 
 impl Default for StageTuning {
@@ -59,11 +62,11 @@ impl Default for StageTuning {
     fn default() -> Self {
         Self {
             sol: EnemyTuning::default(),
-            cap: EnemyTuning { hp: 49.0, dmg: 30.0, spd: 5.0, rng: 2.8, aggro: 30.0 },
-            boss: EnemyTuning { hp: 245.0, dmg: 48.0, spd: 5.5, rng: 4.2, aggro: 999.0 },
-            sol_per_base: 23,
-            sol_center: 13,
-            boss_escort: 29,
+            cap: EnemyTuning { hp: 119.0, /* HP prajurit 17 (25 Des): kapten 7×, ratu 5× */ dmg: 30.0, spd: 5.0, rng: 2.8, aggro: 30.0 },
+            boss: EnemyTuning { hp: 595.0, dmg: 48.0, spd: 5.5, rng: 4.2, aggro: 999.0 },
+            sol_per_base: 30, // jumlah semut +30% (25 Des): 23→30, 13→17, 29→38
+            sol_center: 17,
+            boss_escort: 38,
             max_alive: 400,
             cap_giveup: 34.0,
             cap_leash: 70.0,
@@ -78,23 +81,48 @@ impl Default for StageTuning {
             kb_res_big: 40.0,
             dmg_res: 0.0,
             bases: 3,
+            stalk_spots: 9,
+            stalk_per_spot: 5,
         }
     }
 }
 
 impl StageTuning {
-    /// Stage Perumahan Los Angeles (kecoa), diturunkan dari Taman (keputusan user 18 Des 2026):
-    /// HP & damage kecil +11%, kapten +17%, ratu +37%; gerak +2%; tahan knockback +3 poin;
-    /// damage diterima −3%; coin +7% & EXP +17% dibulatkan ke atas (19 Des; EXP 23 Des); jumlah semut tentara +5 per posisi (23 Des), batas hidup bersamaan tetap 400; 4 spot sebelum ratu muncul.
+    /// Stage Perumahan Los Angeles (kecoa): map ke-2, diturunkan dari Taman (lihat `derived`).
     pub fn perumahan() -> Self {
-        let t = Self::default();
-        let up = |e: EnemyTuning, k: f32| EnemyTuning { hp: e.hp * k, dmg: e.dmg * k, spd: e.spd * 1.02, ..e };
+        Self::derived(1)
+    }
+
+    /// Stage Kebun Bunga (tawon): map ke-3, diturunkan dari Perumahan dengan aturan yang sama (25 Des 2026).
+    pub fn kebun() -> Self {
+        Self::derived(2)
+    }
+
+    /// Map ke-`i` (0 = Taman): aturan `next_from` diulang `i` kali dari Taman, lalu
+    /// damage pemain ke musuh berkurang 1% tiap 3 map (map 1–3 0%, 4–6 1%, ...) dan
+    /// tahan knockback +1 poin tiap 5 map (map 1–5 +0, 6–10 +1, ...) (keputusan user 25 Des 2026).
+    fn derived(i: u32) -> Self {
+        let base = Self::default();
+        let mut t = base.clone();
+        for _ in 0..i {
+            t = Self::next_from(&t);
+        }
+        t.dmg_res = base.dmg_res + (i / 3) as f32;
+        t.kb_res_sol = base.kb_res_sol + (i / 5) as f32;
+        t.kb_res_big = base.kb_res_big + (i / 5) as f32;
+        t
+    }
+
+    /// Satu langkah ke map berikutnya: HP prajurit ×1,17, kapten 7× prajurit, ratu 5× kapten (24 Des);
+    /// damage semua pangkat ×1,13 (25 Des); gerak ×1,02; EXP ×1,17 & coin ×1,07 dibulatkan ke atas;
+    /// jumlah musuh kecil +5 per posisi; batas hidup bersamaan tetap 400; 4 spot sebelum ratu muncul.
+    fn next_from(t: &Self) -> Self {
+        let t = t.clone();
+        let up = |e: EnemyTuning| EnemyTuning { dmg: e.dmg * 1.13, spd: e.spd * 1.02, ..e };
         let n = |v: u32| v + 5;
-        // HP: kapten 5× tentara, ratu 7× kapten (23 Des); damage & kecepatan tetap ikut pengali.
-        // HP kecoa +17% dari semut (23 Des); damage tentara tetap ×1,11.
-        let sol = EnemyTuning { hp: t.sol.hp * 1.17, ..up(t.sol, 1.11) };
-        let cap = EnemyTuning { hp: sol.hp * 7.0, ..up(t.cap, 1.17) };
-        let boss = EnemyTuning { hp: cap.hp * 5.0, ..up(t.boss, 1.37) };
+        let sol = EnemyTuning { hp: t.sol.hp * 1.17, ..up(t.sol) };
+        let cap = EnemyTuning { hp: sol.hp * 7.0, ..up(t.cap) };
+        let boss = EnemyTuning { hp: cap.hp * 5.0, ..up(t.boss) };
         Self {
             sol,
             cap,
@@ -108,9 +136,6 @@ impl StageTuning {
             coin_sol: (t.coin_sol * 1.07).ceil(),
             coin_cap: (t.coin_cap * 1.07).ceil(),
             coin_boss: (t.coin_boss * 1.07).ceil(),
-            kb_res_sol: t.kb_res_sol + 3.0,
-            kb_res_big: t.kb_res_big + 3.0,
-            dmg_res: 3.0,
             bases: 4,
             ..t
         }
@@ -124,10 +149,11 @@ pub enum Stage {
     #[default]
     Taman,
     Perumahan,
+    Kebun,
 }
 
 impl Stage {
-    pub const ALL: [Stage; 2] = [Stage::Taman, Stage::Perumahan];
+    pub const ALL: [Stage; 3] = [Stage::Taman, Stage::Perumahan, Stage::Kebun];
     pub fn id(self) -> u8 {
         self as u8
     }
@@ -136,12 +162,13 @@ impl Stage {
     }
     /// Sudah ada layout map-nya (bisa dimainkan).
     pub fn playable(self) -> bool {
-        matches!(self, Stage::Taman | Stage::Perumahan)
+        matches!(self, Stage::Taman | Stage::Perumahan | Stage::Kebun)
     }
     pub fn name(self) -> &'static str {
         match self {
             Stage::Taman => "Park",
             Stage::Perumahan => "Suburbs",
+            Stage::Kebun => "Flower Farm",
         }
     }
 }
@@ -331,6 +358,7 @@ pub struct Tuning {
     // ---- musuh & hadiah per map (stage)
     pub taman: StageTuning,
     pub perumahan: StageTuning,
+    pub kebun: StageTuning,
 }
 
 impl Default for Tuning {
@@ -466,6 +494,7 @@ impl Default for Tuning {
             orb_indigo_t: [0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08],
             taman: StageTuning::default(),
             perumahan: StageTuning::perumahan(),
+            kebun: StageTuning::kebun(),
         }
     }
 }
@@ -475,6 +504,7 @@ impl Tuning {
         match s {
             Stage::Taman => &self.taman,
             Stage::Perumahan => &self.perumahan,
+            Stage::Kebun => &self.kebun,
         }
     }
 
@@ -694,7 +724,7 @@ impl Tuning {
         for (i, v) in self.orb_indigo_t.iter().enumerate() {
             chk(&format!("orb_indigo_t[{i}]"), *v, 0.0, 10.0);
         }
-        for (sn, st) in [("taman", &self.taman), ("perumahan", &self.perumahan)] {
+        for (sn, st) in [("taman", &self.taman), ("perumahan", &self.perumahan), ("kebun", &self.kebun)] {
             for (n, t) in [("sol", &st.sol), ("cap", &st.cap), ("boss", &st.boss)] {
                 chk(&format!("{sn}.{n}.hp"), t.hp, 1.0, 1e7);
                 chk(&format!("{sn}.{n}.dmg"), t.dmg, 0.0, 100000.0);
@@ -706,6 +736,8 @@ impl Tuning {
             chk(&format!("{sn}.sol_center"), st.sol_center as f32, 0.0, 300.0);
             chk(&format!("{sn}.boss_escort"), st.boss_escort as f32, 0.0, 300.0);
             chk(&format!("{sn}.max_alive"), st.max_alive as f32, 10.0, 600.0);
+            chk(&format!("{sn}.stalk_spots"), st.stalk_spots as f32, 0.0, 30.0);
+            chk(&format!("{sn}.stalk_per_spot"), st.stalk_per_spot as f32, 0.0, 20.0);
             chk(&format!("{sn}.cap_giveup"), st.cap_giveup, 5.0, 46.0);
             chk(&format!("{sn}.cap_leash"), st.cap_leash, 5.0, 300.0);
             chk(&format!("{sn}.boss_musou_res"), st.boss_musou_res, 0.0, 95.0);
@@ -792,14 +824,32 @@ mod tests {
     #[test]
     fn perumahan_is_derived_from_taman() {
         let (a, b) = (StageTuning::default(), StageTuning::perumahan());
-        assert!((b.sol.hp / a.sol.hp - 1.17).abs() < 1e-4 && (b.sol.dmg / a.sol.dmg - 1.11).abs() < 1e-4);
-        assert!((b.cap.hp / b.sol.hp - 7.0).abs() < 1e-4 && (b.boss.hp / b.cap.hp - 5.0).abs() < 1e-4 && (b.boss.dmg / a.boss.dmg - 1.37).abs() < 1e-4);
+        assert!((b.sol.hp / a.sol.hp - 1.17).abs() < 1e-4 && (b.sol.dmg / a.sol.dmg - 1.13).abs() < 1e-4);
+        assert!((b.cap.hp / b.sol.hp - 7.0).abs() < 1e-4 && (b.boss.hp / b.cap.hp - 5.0).abs() < 1e-4);
+        assert!((b.cap.dmg / a.cap.dmg - 1.13).abs() < 1e-4 && (b.boss.dmg / a.boss.dmg - 1.13).abs() < 1e-4, "damage semua pangkat ×1,13");
         assert!((a.cap.hp / a.sol.hp - 7.0).abs() < 1e-4 && (a.boss.hp / a.cap.hp - 5.0).abs() < 1e-4);
         assert!((b.boss.spd / a.boss.spd - 1.02).abs() < 1e-4);
-        assert_eq!((b.kb_res_big, b.dmg_res, b.bases), (43.0, 3.0, 4));
-        assert_eq!((b.sol_per_base, b.sol_center, b.boss_escort, b.max_alive), (28, 18, 34, 400));
+        assert_eq!((b.kb_res_sol, b.kb_res_big, b.dmg_res, b.bases), (0.0, 40.0, 0.0, 4));
+        assert_eq!((b.sol_per_base, b.sol_center, b.boss_escort, b.max_alive), (35, 22, 43, 400));
         assert_eq!((b.coin_sol, b.coin_cap, b.coin_boss), (11.0, 33.0, 268.0));
         assert_eq!((b.exp_sol, b.exp_cap, b.exp_boss), (2.0, 4.0, 13.0));
+    }
+
+    #[test]
+    fn kebun_is_derived_from_perumahan() {
+        let (a, b) = (StageTuning::perumahan(), StageTuning::kebun());
+        assert!((b.sol.hp - a.sol.hp * 1.17).abs() < 1e-3 && (b.cap.hp - b.sol.hp * 7.0).abs() < 1e-3 && (b.boss.hp - b.cap.hp * 5.0).abs() < 1e-2);
+        assert_eq!((b.sol_per_base, b.sol_center, b.boss_escort, b.max_alive), (a.sol_per_base + 5, a.sol_center + 5, a.boss_escort + 5, 400));
+        assert_eq!((b.exp_sol, b.exp_cap, b.exp_boss), ((a.exp_sol * 1.17).ceil(), (a.exp_cap * 1.17).ceil(), (a.exp_boss * 1.17).ceil()));
+        assert_eq!((b.coin_sol, b.coin_cap, b.coin_boss), ((a.coin_sol * 1.07).ceil(), (a.coin_cap * 1.07).ceil(), (a.coin_boss * 1.07).ceil()));
+        assert_eq!((b.kb_res_sol, b.kb_res_big, b.dmg_res, b.bases), (0.0, 40.0, 0.0, 4), "map 3: belum ada potongan damage & tahan knockback tambahan");
+        assert!((b.boss.dmg / a.boss.dmg - 1.13).abs() < 1e-4);
+        // map ke-4..6: damage −1%; map ke-6..10: tahan knockback +1; map ke-7: damage −2%
+        let d = |i: u32| StageTuning::derived(i);
+        assert_eq!([d(3).dmg_res, d(5).dmg_res, d(6).dmg_res, d(9).dmg_res], [1.0, 1.0, 2.0, 3.0]);
+        assert_eq!([d(4).kb_res_sol, d(5).kb_res_sol, d(9).kb_res_big, d(10).kb_res_big], [0.0, 1.0, 41.0, 42.0]);
+        assert_eq!(Tuning::default().stage(Stage::Kebun), &b);
+        assert!(Stage::Kebun.playable() && Stage::from_id(2) == Some(Stage::Kebun) && Stage::from_id(3).is_none());
     }
 
     #[test]

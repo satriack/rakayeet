@@ -25,7 +25,8 @@ pub mod c2s {
     pub const START: u8 = 0x04;
     /// `[0x05, to u16]` — host menyerahkan host ke pemain lain di room.
     pub const TRANSFER_HOST: u8 = 0x05;
-    /// `[0x07, seq u16, mx i8, mz i8, held u8, presses u8]` — input co-op (±20×/detik).
+    /// `[0x07, seq u16, mx i8, mz i8, held u8, presses u8, (ax i8, az i8)]` — input co-op (±20×/detik).
+    /// `ax,az` opsional: arah bidik client saat diam (0,0 = tidak ada).
     /// held bit0 = tombol serang ditahan; presses bit0 serang, bit1 jurus, bit2 dash.
     pub const CONTROL: u8 = 0x07;
     /// `[0x08, weapon u8, tier u8]` — ganti senjata (0 tombak, 1 pedang, 2 gada, 3 kapak,
@@ -56,6 +57,8 @@ pub mod s2c {
     pub const COIN: u8 = 0x90;
     /// `[0x91, n u8, (x i16, z i16, terbuka u8)×n]` — posisi kotak ronde ini.
     pub const BOXES: u8 = 0x91;
+    /// `[0x92, hero u16, n u8, (enemy u16, damage u16, kill u8)×n]` — damage final pemain ini di langkah ini.
+    pub const DAMAGE: u8 = 0x92;
 }
 
 /// Kode di pesan ERROR.
@@ -109,6 +112,8 @@ pub enum ClientMsg {
         mz: i8,
         held: u8,
         presses: u8,
+        /// Arah bidik client (sesuai posisi musuh yang tampil di layarnya); `None` = server membidik sendiri.
+        aim: Option<(i8, i8)>,
     },
     Weapon {
         weapon: u8,
@@ -191,7 +196,12 @@ pub fn decode_client(buf: &[u8]) -> Result<ClientMsg, DecodeError> {
             })
         }
         c2s::CONTROL => {
-            let [s0, s1, mx, mz, held, presses] = rest else {
+            let (base, aim) = match rest {
+                [b @ .., ax, az] if rest.len() == 8 => (b, Some((*ax as i8, *az as i8)).filter(|a| *a != (0, 0))),
+                b if b.len() == 6 => (b, None),
+                _ => return Err(DecodeError::BadLength),
+            };
+            let [s0, s1, mx, mz, held, presses] = base else {
                 return Err(DecodeError::BadLength);
             };
             Ok(ClientMsg::Control {
@@ -200,6 +210,7 @@ pub fn decode_client(buf: &[u8]) -> Result<ClientMsg, DecodeError> {
                 mz: *mz as i8,
                 held: *held,
                 presses: *presses,
+                aim,
             })
         }
         c2s::WEAPON => {
@@ -422,6 +433,22 @@ pub fn coin_msg(hero: u16, round: u32) -> Bytes {
     b.freeze()
 }
 
+/// Damage final (sebelum dipotong sisa HP) yang dikeluarkan `hero` ke tiap musuh selama satu langkah,
+/// dijumlahkan per musuh (8 peluru gatling = satu angka). Paling banyak 255 musuh per pesan.
+pub fn damage_msg(hero: u16, hits: &[(u16, f32, bool)]) -> Bytes {
+    let n = hits.len().min(255);
+    let mut b = BytesMut::with_capacity(4 + n * 5);
+    b.put_u8(s2c::DAMAGE);
+    b.put_u16(hero);
+    b.put_u8(n as u8);
+    for &(id, d, kill) in &hits[..n] {
+        b.put_u16(id);
+        b.put_u16(d.max(0.0).min(65535.0) as u16);
+        b.put_u8(kill as u8);
+    }
+    b.freeze()
+}
+
 /// `[0x8C, kind u8, arg u16]`
 pub fn coop_event(kind: u8, arg: u16) -> Bytes {
     let mut b = BytesMut::with_capacity(4);
@@ -558,9 +585,18 @@ mod tests {
                 mx: -127,
                 mz: 64,
                 held: 1,
-                presses: 5
+                presses: 5,
+                aim: None
             }
         );
+        let mut b = encode_control(1, 0, 0, 1, 0);
+        b.extend([90u8, (-40i8) as u8]);
+        assert!(matches!(decode_client(&b), Ok(ClientMsg::Control { aim: Some((90, -40)), .. })));
+        b.truncate(7);
+        b.extend([0, 0]);
+        assert!(matches!(decode_client(&b), Ok(ClientMsg::Control { aim: None, .. })));
+        b.push(0);
+        assert!(decode_client(&b).is_err());
         assert_eq!(
             decode_client(&encode_weapon(4, 5)).unwrap(),
             ClientMsg::Weapon { weapon: 4, tier: 5 }

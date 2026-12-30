@@ -86,6 +86,7 @@ pub enum Cmd {
         mz: i8,
         held: u8,
         presses: u8,
+        aim: Option<(i8, i8)>,
     },
     Weapon {
         id: u16,
@@ -204,9 +205,11 @@ impl Lobby {
                 mz,
                 held,
                 presses,
+                aim,
             } => {
                 if let Some(room) = self.playing_room_of(id) {
                     room.world.control(id, seq, mx, mz, held & 1 != 0, presses);
+                    room.world.set_aim(id, aim);
                 }
             }
             Cmd::Weapon { id, weapon, tier } => {
@@ -746,6 +749,7 @@ mod tests {
             mz: 0,
             held: 1,
             presses: 1,
+            aim: None,
         });
         l.tick();
         l.tick();

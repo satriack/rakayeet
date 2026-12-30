@@ -345,11 +345,11 @@ async fn handle_socket(socket: WebSocket, state: AppState, login: Option<(String
                 }
                 // Input dibuang (bukan ditunggu) kalau game loop sedang penuh.
                 match protocol::decode_client(&buf) {
-                    Ok(ClientMsg::Control { seq, mx, mz, held, presses }) => {
+                    Ok(ClientMsg::Control { seq, mx, mz, held, presses, aim }) => {
                         if let Some((_, _, m)) = watch.as_mut() {
                             m.control(Instant::now(), seq, mx, mz, held, presses);
                         }
-                        let _ = state.game_tx.try_send(Cmd::Control { id, seq, mx, mz, held, presses });
+                        let _ = state.game_tx.try_send(Cmd::Control { id, seq, mx, mz, held, presses, aim });
                     }
                     Ok(ClientMsg::WeaponItem { item }) => {
                         let _ = state.game_tx.send(Cmd::WeaponItem { id, item: item as i64 }).await;
