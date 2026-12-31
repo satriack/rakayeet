@@ -55,6 +55,9 @@ pub struct StageTuning {
     /// Prajurit pemburu: jumlah titik acak & prajurit per titik (sekali bertemu mengejar terus, tanpa respawn).
     pub stalk_spots: u32,
     pub stalk_per_spot: u32,
+    /// Lumpur (petak sawah): gerak pemain & musuh berkurang segini (%) selama di dalamnya; 0 = map tanpa lumpur.
+    pub mud_hero_pct: f32,
+    pub mud_enemy_pct: f32,
 }
 
 impl Default for StageTuning {
@@ -83,6 +86,8 @@ impl Default for StageTuning {
             bases: 3,
             stalk_spots: 9,
             stalk_per_spot: 5,
+            mud_hero_pct: 0.0,
+            mud_enemy_pct: 0.0,
         }
     }
 }
@@ -96,6 +101,12 @@ impl StageTuning {
     /// Stage Kebun Bunga (tawon): map ke-3, diturunkan dari Perumahan dengan aturan yang sama (25 Des 2026).
     pub fn kebun() -> Self {
         Self::derived(2)
+    }
+
+    /// Stage Sawah "Rice Field" (wereng & belalang): map ke-4, diturunkan dari Kebun dengan aturan yang sama;
+    /// lumpur memperlambat pemain 15% & musuh 7% (keputusan user 31 Des 2026).
+    pub fn sawah() -> Self {
+        Self { mud_hero_pct: 15.0, mud_enemy_pct: 7.0, ..Self::derived(3) }
     }
 
     /// Map ke-`i` (0 = Taman): aturan `next_from` diulang `i` kali dari Taman, lalu
@@ -150,10 +161,11 @@ pub enum Stage {
     Taman,
     Perumahan,
     Kebun,
+    Sawah,
 }
 
 impl Stage {
-    pub const ALL: [Stage; 3] = [Stage::Taman, Stage::Perumahan, Stage::Kebun];
+    pub const ALL: [Stage; 4] = [Stage::Taman, Stage::Perumahan, Stage::Kebun, Stage::Sawah];
     pub fn id(self) -> u8 {
         self as u8
     }
@@ -162,13 +174,14 @@ impl Stage {
     }
     /// Sudah ada layout map-nya (bisa dimainkan).
     pub fn playable(self) -> bool {
-        matches!(self, Stage::Taman | Stage::Perumahan | Stage::Kebun)
+        matches!(self, Stage::Taman | Stage::Perumahan | Stage::Kebun | Stage::Sawah)
     }
     pub fn name(self) -> &'static str {
         match self {
             Stage::Taman => "Park",
             Stage::Perumahan => "Suburbs",
             Stage::Kebun => "Flower Farm",
+            Stage::Sawah => "Rice Field",
         }
     }
 }
@@ -280,6 +293,13 @@ pub struct Tuning {
     pub melee_range: [[f32; 4]; 4],
     /// Jarak terpental semut per pukulan (m) [senjata][pukulan]; kapten & ratu ×0,6.
     pub melee_kb_m: [[f32; 4]; 4],
+    /// Tambahan knockback jarak dekat per tier (m) di tiap pukulan: + nilai × indeks tier (Plastik 0 … Crystal 5).
+    pub melee_kb_tier: f32,
+    /// Knockback panah & peluru gatling (m) di tier Plastik.
+    pub bow_kb_m: f32,
+    pub gun_kb_m: f32,
+    /// Tambahan knockback panah & gatling per tier (m).
+    pub ranged_kb_tier: f32,
     /// Jeda antar pukulan combo per tier (dtk).
     pub combo_gap: [f32; 6],
     /// Jeda setelah pukulan ke-4 per tier (dtk).
@@ -299,18 +319,19 @@ pub struct Tuning {
     pub box_w_orb: f32,
     /// % peluang dapat senjata per tier saat menang (per pemain).
     pub drop_tier_pct: [f32; 6],
-    /// Kapasitas tas per jenis: senjata & orb (orb yang terpasang ikut dihitung).
+    /// Kapasitas tas per jenis: senjata & orb (orb yang sudah ditempa ke senjata tidak dihitung).
     pub inv_max_weapon: u32,
     pub inv_max_orb: u32,
 
-    // ---- orb: nilai per +0..+7, indeks jenis orb (lihat `inventory::ORB_*`)
-    pub orb_crimson: [f32; 8],
-    pub orb_violet_melee_pct: [f32; 8],
-    pub orb_violet_bow_pct: [f32; 8],
-    pub orb_violet_gun_pct: [f32; 8],
-    pub orb_solaris: [f32; 8],
-    /// Verdant: +% defense senjata per level orb (+0..+7).
-    pub orb_verdant: [f32; 8],
+    // ---- orb tertempa: efek TOTAL bila senjata berisi 1..10 orb sejenis (indeks = jumlah − 1).
+    // Level orb tidak memengaruhi efek, hanya peluang tempa.
+    pub fx_crimson: [f32; 10],
+    pub fx_violet_melee: [f32; 10],
+    pub fx_violet_bow: [f32; 10],
+    pub fx_violet_gun: [f32; 10],
+    pub fx_solaris: [f32; 10],
+    /// Verdant: +% dari defense senjata.
+    pub fx_verdant: [f32; 10],
     /// Defense dasar senjata (diundi bilangan bulat saat didapat): [min, maks] per tier, jarak dekat & jauh.
     pub def_melee: [[f32; 2]; 6],
     pub def_ranged: [[f32; 2]; 6],
@@ -318,8 +339,8 @@ pub struct Tuning {
     pub def_cap: f32,
     /// Buff pertahanan (kotak): potong damage langsung segini %.
     pub buff_def_pct: f32,
-    pub orb_azure: [f32; 8],
-    pub orb_indigo: [f32; 8],
+    pub fx_azure: [f32; 10],
+    pub fx_indigo: [f32; 10],
     /// Jeda serangan tidak boleh di bawah % ini dari aslinya.
     pub orb_min_delay_pct: f32,
     /// Biaya & peluang upgrade +N → +N+1 (indeks N).
@@ -327,13 +348,18 @@ pub struct Tuning {
     pub orb_up_ok: [f32; 7],
     pub orb_up_both: [f32; 7],
     pub orb_up_one: [f32; 7],
-    /// Level orb tertinggi yang boleh dipasang per tier senjata.
-    pub orb_max_lvl: [u8; 6],
-    /// Gabung 2 senjata tier N → N+1 (indeks N): biaya coin & peluang sukses.
-    pub wcomb_cost: [u32; 5],
-    pub wcomb_ok: [f32; 5],
-    /// Saat gagal: peluang keduanya pecah (sisanya salah satu pecah).
-    pub wcomb_both_pct: f32,
+    /// Tempa orb ke senjata: biaya coin (selalu hangus).
+    pub forge_cost: u32,
+    /// Peluang berhasil (%) bila senjata sudah berisi n orb (indeks n = 0..9), memakai orb +0 / orb +7.
+    pub forge_ok0: [f32; 10],
+    pub forge_ok7: [f32; 10],
+    /// Posisi orb +0..+7 di antara `forge_ok0` (0) dan `forge_ok7` (1).
+    pub forge_lvl_w: [f32; 8],
+    /// Pembagian sisa peluang (%): [gagal, orb pecah, senjata pecah, keduanya pecah], total 100.
+    pub forge_split: [f32; 4],
+    /// Harga toko: senjata per tier & item Pelepas Orb.
+    pub shop_weapon_price: [u32; 6],
+    pub remover_price: u32,
     // ---- level & EXP
     pub level_max: u8,
     pub lv_hp: f32,
@@ -353,12 +379,22 @@ pub struct Tuning {
     pub exp_easy_until: u8,
     pub exp_hard_first: u32,
     pub exp_hard_pct: f32,
-    /// Indigo: tambahan durasi slow (detik) per level orb +0..+7; dua orb dijumlahkan.
-    pub orb_indigo_t: [f32; 8],
+    /// Indigo: tambahan durasi slow (detik) bila berisi 1..10 Indigo.
+    pub fx_indigo_t: [f32; 10],
     // ---- musuh & hadiah per map (stage)
     pub taman: StageTuning,
     pub perumahan: StageTuning,
     pub kebun: StageTuning,
+    pub sawah: StageTuning,
+}
+
+/// Total efek Crimson (%) bila senjata berisi 1..10 Crimson (aturan user 30 Des 2026): 5, 11, 19,
+/// lalu tiap selisih minimal +2 dari selisih sebelumnya, dinaikkan ke bilangan prima terdekat.
+pub const PRIME_FX: [f32; 10] = [5.0, 11.0, 19.0, 29.0, 41.0, 59.0, 79.0, 101.0, 127.0, 157.0];
+
+/// Deret `PRIME_FX` × `k`, dibulatkan 3 desimal.
+fn fx_scaled(k: f32) -> [f32; 10] {
+    PRIME_FX.map(|v| (v * k * 1000.0).round() / 1000.0)
 }
 
 impl Default for Tuning {
@@ -406,7 +442,7 @@ impl Default for Tuning {
             dash_stun: 0.2,
             dash_grace: 0.15,
             dash_stun_boss: 0.2,
-            musou_dmg: 30.0,
+            musou_dmg: 7.0,
             musou_t: 2.0,
             musou_tick: 0.1,
             musou_orb_t: 0.1,
@@ -435,12 +471,13 @@ impl Default for Tuning {
             gun_ratio: [0.91, 0.916, 0.922, 0.928, 0.934, 0.94],
             gun_cd_mul: 0.5,
             melee_range: [[4.0, 4.3, 4.4, 3.8], [3.2, 3.2, 3.4, 3.7], [3.0, 3.0, 3.0, 4.2], [3.5, 3.5, 4.0, 3.2]],
-            melee_kb_m: [
-                [5.0 / 12.0, 5.0 / 12.0, 9.0 / 12.0, 13.0 / 12.0],
-                [5.0 / 12.0, 5.0 / 12.0, 6.0 / 12.0, 10.0 / 12.0],
-                [10.0 / 12.0, 10.0 / 12.0, 1.0, 15.0 / 12.0],
-                [8.0 / 12.0, 8.0 / 12.0, 10.0 / 12.0, 14.0 / 12.0],
-            ],
+            // −40% dari nilai awal (keputusan user 31 Des 2026).
+            melee_kb_m: [[0.25, 0.25, 0.45, 0.65], [0.25, 0.25, 0.3, 0.5], [0.5, 0.5, 0.6, 0.75], [0.4, 0.4, 0.5, 0.7]],
+            // Tier lebih tinggi terpental lebih jauh (keputusan user 31 Des 2026).
+            melee_kb_tier: 0.03,
+            bow_kb_m: 0.15,
+            gun_kb_m: 0.10,
+            ranged_kb_tier: 0.01,
             combo_gap: [0.25, 0.2, 0.16, 0.12, 0.08, 0.05],
             combo_rec: [0.6, 0.5, 0.42, 0.34, 0.26, 0.18],
             bow_range: [10.925, 12.65, 14.375, 16.1, 17.825, 19.55],
@@ -455,27 +492,31 @@ impl Default for Tuning {
             drop_tier_pct: [23.0, 11.0, 0.0, 0.0, 0.0, 0.0],
             inv_max_weapon: 50,
             inv_max_orb: 250,
-            orb_crimson: [2.0, 5.0, 8.0, 11.0, 14.0, 17.0, 20.0, 23.0],
-            orb_violet_melee_pct: [1.5, 3.0, 4.5, 6.0, 8.25, 10.5, 12.75, 15.0],
-            orb_violet_bow_pct: [1.5, 3.0, 4.5, 6.0, 8.25, 10.5, 12.75, 15.0],
-            orb_violet_gun_pct: [1.5, 3.0, 4.5, 6.0, 8.25, 10.5, 12.75, 15.0],
-            orb_solaris: [1.0, 3.0, 5.0, 7.0, 9.0, 11.0, 13.0, 15.0],
-            orb_verdant: [3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0],
+            // deret prima user (30 Des): 5, 11, 19, ... ; jenis lain = deret ini × faktor
+            fx_crimson: PRIME_FX,
+            fx_violet_melee: fx_scaled(0.3),
+            fx_violet_bow: fx_scaled(0.3),
+            fx_violet_gun: fx_scaled(0.3),
+            fx_solaris: fx_scaled(0.2),
+            fx_verdant: fx_scaled(0.2),
             def_melee: [[3.0, 6.0], [7.0, 11.0], [12.0, 17.0], [18.0, 24.0], [25.0, 32.0], [33.0, 41.0]],
             def_ranged: [[2.0, 3.0], [4.0, 5.0], [6.0, 8.0], [9.0, 12.0], [13.0, 16.0], [17.0, 20.0]],
             def_cap: 75.0,
             buff_def_pct: 10.0,
-            orb_azure: [3.0, 8.0, 13.0, 18.0, 23.0, 28.0, 33.0, 38.0],
-            orb_indigo: [1.0, 2.5, 4.0, 5.5, 7.0, 8.5, 10.0, 11.5],
+            fx_azure: fx_scaled(0.6),
+            fx_indigo: fx_scaled(0.15),
             orb_min_delay_pct: 40.0,
             orb_up_cost: [2500, 5000, 10000, 20000, 40000, 80000, 160000],
             orb_up_ok: [83.0, 73.0, 61.0, 47.0, 23.0, 11.0, 5.0],
             orb_up_both: [1.0, 5.0, 7.0, 9.0, 5.0, 7.0, 9.0],
             orb_up_one: [2.0, 7.0, 11.0, 17.0, 19.0, 23.0, 29.0],
-            orb_max_lvl: [1, 2, 3, 4, 7, 7],
-            wcomb_cost: [25000, 100000, 500000, 1000000, 2500000],
-            wcomb_ok: [100.0, 95.0, 90.0, 85.0, 80.0],
-            wcomb_both_pct: 50.0,
+            forge_cost: 5000,
+            forge_ok0: [90.0, 75.0, 61.0, 48.0, 36.0, 26.0, 17.0, 10.0, 5.0, 3.0],
+            forge_ok7: [95.0, 95.0, 94.0, 93.0, 92.0, 91.0, 89.0, 88.0, 86.0, 85.0],
+            forge_lvl_w: [0.0, 0.1, 0.2, 0.3, 0.45, 0.6, 0.8, 1.0],
+            forge_split: [60.0, 25.0, 10.0, 5.0],
+            shop_weapon_price: [10_000, 50_000, 250_000, 1_000_000, 3_000_000, 8_000_000],
+            remover_price: 20_000,
             level_max: 50,
             lv_hp: 0.02,
             lv_dmg: 0.005,
@@ -491,10 +532,11 @@ impl Default for Tuning {
             exp_easy_until: 10,
             exp_hard_first: 10_000,
             exp_hard_pct: 17.0,
-            orb_indigo_t: [0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08],
+            fx_indigo_t: fx_scaled(0.001),
             taman: StageTuning::default(),
             perumahan: StageTuning::perumahan(),
             kebun: StageTuning::kebun(),
+            sawah: StageTuning::sawah(),
         }
     }
 }
@@ -505,6 +547,7 @@ impl Tuning {
             Stage::Taman => &self.taman,
             Stage::Perumahan => &self.perumahan,
             Stage::Kebun => &self.kebun,
+            Stage::Sawah => &self.sawah,
         }
     }
 
@@ -531,6 +574,12 @@ impl Tuning {
     }
 
     /// Gatling tier `ti`: jeda nominal antar rentetan (dtk), sebelum orb/talent/poin.
+    /// Dorongan awal knockback panah/gatling dari jarak terpental (m) + tambahan per tier.
+    /// Gesekan e^-6t: jarak = v0/6 dan v0 = kb/2, jadi kb = jarak × 12.
+    pub fn ranged_kb(&self, base_m: f32, ti: usize) -> f32 {
+        (base_m + self.ranged_kb_tier * ti.min(5) as f32) * 12.0
+    }
+
     pub fn gun_cd(&self, ti: usize) -> f32 {
         self.bow_cd[ti.min(5)] * self.gun_cd_mul
     }
@@ -590,6 +639,10 @@ impl Tuning {
         chk("musou_tick", self.musou_tick, 0.03, 1.0);
         chk("musou_orb_t", self.musou_orb_t, 0.0, 1.0);
         chk("musou_kb", self.musou_kb, 0.0, 100.0);
+        chk("melee_kb_tier", self.melee_kb_tier, 0.0, 2.0);
+        chk("bow_kb_m", self.bow_kb_m, 0.0, 20.0);
+        chk("gun_kb_m", self.gun_kb_m, 0.0, 20.0);
+        chk("ranged_kb_tier", self.ranged_kb_tier, 0.0, 2.0);
         chk("musou_radius", self.musou_radius, 1.0, 40.0);
         chk("hit_stun", self.hit_stun, 0.0, 5.0);
         chk("hit_stun_boss", self.hit_stun_boss, 0.0, 5.0);
@@ -644,14 +697,15 @@ impl Tuning {
         chk("inv_max_weapon", self.inv_max_weapon as f32, 1.0, 5000.0);
         chk("inv_max_orb", self.inv_max_orb as f32, 1.0, 5000.0);
         for (n, a, hi) in [
-            ("orb_crimson", &self.orb_crimson, 500.0),
-            ("orb_violet_melee_pct", &self.orb_violet_melee_pct, 90.0),
-            ("orb_violet_bow_pct", &self.orb_violet_bow_pct, 90.0),
-            ("orb_violet_gun_pct", &self.orb_violet_gun_pct, 90.0),
-            ("orb_solaris", &self.orb_solaris, 300.0),
-            ("orb_verdant", &self.orb_verdant, 500.0),
-            ("orb_azure", &self.orb_azure, 1000.0),
-            ("orb_indigo", &self.orb_indigo, 100.0),
+            ("fx_crimson", &self.fx_crimson, 1000.0),
+            ("fx_violet_melee", &self.fx_violet_melee, 90.0),
+            ("fx_violet_bow", &self.fx_violet_bow, 90.0),
+            ("fx_violet_gun", &self.fx_violet_gun, 90.0),
+            ("fx_solaris", &self.fx_solaris, 300.0),
+            ("fx_verdant", &self.fx_verdant, 500.0),
+            ("fx_azure", &self.fx_azure, 1000.0),
+            ("fx_indigo", &self.fx_indigo, 100.0),
+            ("fx_indigo_t", &self.fx_indigo_t, 10.0),
         ] {
             for (i, v) in a.iter().enumerate() {
                 chk(&format!("{n}[{i}]"), *v, 0.0, hi);
@@ -667,14 +721,27 @@ impl Tuning {
                 x.push(format!("orb_up[{i}]: sukses + pecah keduanya + pecah satu maksimal 100"));
             }
         }
-        for i in 0..6 {
-            chk(&format!("orb_max_lvl[{i}]"), self.orb_max_lvl[i] as f32, 0.0, 7.0);
+        chk("forge_cost", self.forge_cost as f32, 0.0, 1e9);
+        chk("remover_price", self.remover_price as f32, 0.0, 1e9);
+        for i in 0..10 {
+            chk(&format!("forge_ok0[{i}]"), self.forge_ok0[i], 0.0, 100.0);
+            chk(&format!("forge_ok7[{i}]"), self.forge_ok7[i], 0.0, 100.0);
+            if self.forge_ok0[i] > self.forge_ok7[i] {
+                x.push(format!("forge_ok0[{i}]: tidak boleh lebih besar dari forge_ok7[{i}]"));
+            }
         }
-        for i in 0..5 {
-            chk(&format!("wcomb_cost[{i}]"), self.wcomb_cost[i] as f32, 0.0, 1e9);
-            chk(&format!("wcomb_ok[{i}]"), self.wcomb_ok[i], 0.0, 100.0);
+        for (i, v) in self.forge_lvl_w.iter().enumerate() {
+            chk(&format!("forge_lvl_w[{i}]"), *v, 0.0, 1.0);
         }
-        chk("wcomb_both_pct", self.wcomb_both_pct, 0.0, 100.0);
+        for (i, v) in self.forge_split.iter().enumerate() {
+            chk(&format!("forge_split[{i}]"), *v, 0.0, 100.0);
+        }
+        if (self.forge_split.iter().sum::<f32>() - 100.0).abs() > 0.01 {
+            x.push("forge_split: gagal + orb pecah + senjata pecah + keduanya harus 100".into());
+        }
+        for (i, v) in self.shop_weapon_price.iter().enumerate() {
+            chk(&format!("shop_weapon_price[{i}]"), *v as f32, 0.0, 1e10);
+        }
         chk("dash_grace", self.dash_grace, 0.0, 2.0);
         chk("stat_per_level", self.stat_per_level as f32, 0.0, 100.0);
         chk("st_hp", self.st_hp, 0.0, 10000.0);
@@ -721,10 +788,7 @@ impl Tuning {
         chk("exp_easy_until", self.exp_easy_until as f32, 2.0, 200.0);
         chk("exp_hard_first", self.exp_hard_first as f32, 1.0, 1e9);
         chk("exp_hard_pct", self.exp_hard_pct, 0.0, 100.0);
-        for (i, v) in self.orb_indigo_t.iter().enumerate() {
-            chk(&format!("orb_indigo_t[{i}]"), *v, 0.0, 10.0);
-        }
-        for (sn, st) in [("taman", &self.taman), ("perumahan", &self.perumahan), ("kebun", &self.kebun)] {
+        for (sn, st) in [("taman", &self.taman), ("perumahan", &self.perumahan), ("kebun", &self.kebun), ("sawah", &self.sawah)] {
             for (n, t) in [("sol", &st.sol), ("cap", &st.cap), ("boss", &st.boss)] {
                 chk(&format!("{sn}.{n}.hp"), t.hp, 1.0, 1e7);
                 chk(&format!("{sn}.{n}.dmg"), t.dmg, 0.0, 100000.0);
@@ -738,6 +802,8 @@ impl Tuning {
             chk(&format!("{sn}.max_alive"), st.max_alive as f32, 10.0, 600.0);
             chk(&format!("{sn}.stalk_spots"), st.stalk_spots as f32, 0.0, 30.0);
             chk(&format!("{sn}.stalk_per_spot"), st.stalk_per_spot as f32, 0.0, 20.0);
+            chk(&format!("{sn}.mud_hero_pct"), st.mud_hero_pct, 0.0, 90.0);
+            chk(&format!("{sn}.mud_enemy_pct"), st.mud_enemy_pct, 0.0, 90.0);
             chk(&format!("{sn}.cap_giveup"), st.cap_giveup, 5.0, 46.0);
             chk(&format!("{sn}.cap_leash"), st.cap_leash, 5.0, 300.0);
             chk(&format!("{sn}.boss_musou_res"), st.boss_musou_res, 0.0, 95.0);
@@ -849,7 +915,23 @@ mod tests {
         assert_eq!([d(3).dmg_res, d(5).dmg_res, d(6).dmg_res, d(9).dmg_res], [1.0, 1.0, 2.0, 3.0]);
         assert_eq!([d(4).kb_res_sol, d(5).kb_res_sol, d(9).kb_res_big, d(10).kb_res_big], [0.0, 1.0, 41.0, 42.0]);
         assert_eq!(Tuning::default().stage(Stage::Kebun), &b);
-        assert!(Stage::Kebun.playable() && Stage::from_id(2) == Some(Stage::Kebun) && Stage::from_id(3).is_none());
+        assert!(Stage::Kebun.playable() && Stage::from_id(2) == Some(Stage::Kebun));
+    }
+
+    #[test]
+    fn sawah_is_derived_from_kebun_and_has_mud() {
+        let (a, b) = (StageTuning::kebun(), StageTuning::sawah());
+        assert!((b.sol.hp - a.sol.hp * 1.17).abs() < 1e-3 && (b.cap.hp - b.sol.hp * 7.0).abs() < 1e-2 && (b.boss.hp - b.cap.hp * 5.0).abs() < 1e-1);
+        assert!((b.sol.hp - 27.23).abs() < 0.01 && (b.cap.hp - 190.6).abs() < 0.1 && (b.boss.hp - 953.0).abs() < 0.5);
+        assert!((b.sol.dmg - 8.66).abs() < 0.01 && (b.cap.dmg - 43.3).abs() < 0.05 && (b.boss.dmg - 69.3).abs() < 0.05);
+        assert_eq!((b.sol_per_base, b.sol_center, b.boss_escort, b.max_alive), (45, 32, 53, 400));
+        assert_eq!((b.exp_sol, b.exp_cap, b.exp_boss, b.coin_sol, b.coin_cap, b.coin_boss), (4.0, 6.0, 19.0, 13.0, 39.0, 308.0));
+        assert_eq!((b.kb_res_sol, b.kb_res_big, b.dmg_res, b.bases), (0.0, 40.0, 1.0, 4), "map 4: damage pemain −1%");
+        assert_eq!((b.mud_hero_pct, b.mud_enemy_pct), (15.0, 7.0));
+        assert_eq!((a.mud_hero_pct, StageTuning::default().mud_enemy_pct), (0.0, 0.0), "map lain tanpa lumpur");
+        assert_eq!(Tuning::default().stage(Stage::Sawah), &b);
+        assert!(Stage::Sawah.playable() && Stage::from_id(3) == Some(Stage::Sawah) && Stage::from_id(4).is_none());
+        assert_eq!(Stage::Sawah.name(), "Rice Field");
     }
 
     #[test]

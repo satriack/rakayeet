@@ -192,7 +192,7 @@ fn combo_move(ci: u8, ti: u8, i: usize) -> Move {
         d: base.d * if plastic { 1.1 } else { 1.0 },
         r: t.melee_range[w][i] * if plastic { 0.9 } else { 1.0 },
         // Jarak terpental semut (m) → dorongan awal (gesekan e^-6t: jarak = v0/6, v0 = kb/2).
-        kb: t.melee_kb_m[w][i] * 12.0 * if plastic { 0.6 } else { 1.0 },
+        kb: (t.melee_kb_m[w][i] + t.melee_kb_tier * ti.min(5) as f32) * 12.0 * if plastic { 0.6 } else { 1.0 },
         ..base
     }
 }
@@ -352,9 +352,9 @@ struct Hero {
     /// Jumlah barang di tas akun: [senjata, orb].
     inv_n: [u32; 2],
     orb: OrbFx,
-    /// Σ (level + 1) orb di senjata yang dipakai (untuk durasi jurus).
+    /// Jumlah orb tertempa di senjata yang dipakai (untuk durasi jurus).
     orb_lv: f32,
-    /// Orb untuk efek visual senjata: jenis<<4 | level per slot, 0xFF = kosong.
+    /// Efek visual senjata: 2 jenis orb terbanyak, jenis<<4 | min(7, jumlah), 0xFF = kosong.
     orb_vis: [u8; 2],
     /// Pengali flat poin Damage untuk serangan yang sedang diproses (1 = penuh).
     flat_k: f32,
@@ -375,7 +375,7 @@ impl Hero {
         buff * (1.0 + tun().lv_mus_dmg * (self.level.max(1) - 1) as f32) * (1.0 + self.orb.dmg / 100.0)
     }
 
-    /// Durasi jurus: dasar + tiap orb di senjata yang dipakai (+0 → 1×, +7 → 8× `musou_orb_t`).
+    /// Durasi jurus: dasar + `musou_orb_t` per orb yang tertempa di senjata yang dipakai.
     fn mus_dur(&self) -> f32 {
         tun().musou_t + self.orb_lv * tun().musou_orb_t
     }
@@ -992,11 +992,8 @@ impl Sim {
         h.ci = w.ci.min(5);
         h.ti = w.ti.min(5);
         h.orb = inventory::fx(&tun(), w.ci, &w.orbs);
-        h.orb_lv = w.orbs.iter().map(|&(_, lv)| lv as f32 + 1.0).sum();
-        h.orb_vis = [0xFF; 2];
-        for (v, &(t, lv)) in h.orb_vis.iter_mut().zip(&w.orbs) {
-            *v = t.min(15) << 4 | lv.min(15);
-        }
+        h.orb_lv = w.orbs.len() as f32;
+        h.orb_vis = inventory::orb_vis(&w.orbs);
     }
 
     pub fn leave(&mut self, id: u16) {
@@ -1198,6 +1195,10 @@ impl Sim {
             sp = if h.ci == GUN { 4.5 } else { 2.0 };
         }
         sp *= 1.0 + h.orb.spd / 100.0 + h.stats.spd as f32 * tun().st_spd / 100.0;
+        // lumpur sawah: dash tidak terpengaruh (dash bergerak di atas, sp = 0)
+        if self.map.in_mud(h.x, h.z) {
+            sp *= 1.0 - tun().stage(self.stage).mud_hero_pct / 100.0;
+        }
         if moving && sp > 0.0 {
             h.x += mx * sp * dt;
             h.z += mz * sp * dt;
@@ -1348,7 +1349,7 @@ impl Sim {
             h.shots = h.shots.wrapping_add(1);
             h.flat_k = flat_k(tun().bow_cd[ti]);
             let dmg = self.roll_dmg(tun().bow_dmg[ti], tun().bow_dmg_var);
-            self.area_hit(h, dmg, tun().bow_range[ti], BOW_W[ti], 0.0, 5.0, true);
+            self.area_hit(h, dmg, tun().bow_range[ti], BOW_W[ti], 0.0, tun().ranged_kb(tun().bow_kb_m, ti), true);
             h.flat_k = 1.0;
         } else {
             // Rentetan 8 peluru berjeda 0,002 dtk (total 0,014 dtk < 1 langkah server), jadi semua
@@ -1364,7 +1365,7 @@ impl Sim {
             h.flat_k = flat_k(t.gun_cd(ti)) / GUN_BURST as f32;
             let dmg = self.roll_dmg(t.gun_vol_dmg(ti), t.gun_dmg_var) / GUN_BURST as f32;
             for i in 0..GUN_BURST {
-                self.area_hit(h, dmg, t.gun_range[ti], GUN_W[ti], t.gun_spread[ti], 1.5, i == 0);
+                self.area_hit(h, dmg, t.gun_range[ti], GUN_W[ti], t.gun_spread[ti], t.ranged_kb(t.gun_kb_m, ti), i == 0);
             }
             h.flat_k = 1.0;
         }
@@ -1720,6 +1721,7 @@ impl Sim {
     /// Port loop musuh. Target = pemain hidup terdekat.
     fn step_enemies(&mut self, dt: f32) {
         let k = |base: f32| 1.0 - (1.0 - base).powf(dt * 60.0);
+        let (map, mud_e) = (self.map, 1.0 - tun().stage(self.stage).mud_enemy_pct / 100.0);
         let alive_heroes: Vec<(u16, f32, f32)> = self
             .heroes
             .iter()
@@ -1786,7 +1788,8 @@ impl Sim {
                 None => (None, e.x, e.z, f32::INFINITY, 0.0, 1.0),
             };
             let face = |e: &mut Enemy, kk: f32| e.yaw = lerp_angle(e.yaw, dx.atan2(dz), k(kk));
-            let slow = if e.slow_t > 0.0 { 1.0 - e.slow_pct / 100.0 } else { 1.0 };
+            // slow Indigo & lumpur sawah bertumpuk (dikalikan)
+            let slow = if e.slow_t > 0.0 { 1.0 - e.slow_pct / 100.0 } else { 1.0 } * if map.in_mud(e.x, e.z) { mud_e } else { 1.0 };
 
             if e.st == St::Wind {
                 e.wt -= dt;
@@ -2485,6 +2488,34 @@ mod tests {
     }
 
     #[test]
+    fn mud_slows_player_by_stage_tuning_but_not_dash_or_dry_ground() {
+        let mut s = Sim::new_stage(20, 5, Stage::Sawah);
+        let (tx, _rx) = mpsc::channel(1024);
+        s.join(1, "p", tx, 0);
+        s.enemies.clear();
+        s.boxes.clear();
+        let walk = |s: &mut Sim, x: f32, z: f32, press_: u8| {
+            let h = s.heroes.get_mut(&1).unwrap();
+            (h.x, h.z, h.dash_cd) = (x, z, 0.0);
+            for k in 0..5 {
+                let seq = s.heroes[&1].last_seq.wrapping_add(1);
+                s.control(1, seq, 0, -127, false, if k == 0 { press_ } else { 0 });
+                s.step();
+            }
+            z - s.heroes[&1].z
+        };
+        let m = *s.map.mud.iter().find(|m| m.hd > 4.0 && m.hw > 4.0 && (0..=12).all(|k| !s.map.col_hit(m.x, m.z + 2.0 - k as f32 * 0.5, 1.0) && s.map.in_mud(m.x, m.z + 2.0 - k as f32 * 0.5))).expect("ada petak lumpur lapang");
+        let (sx, sz) = (s.map.spawn.x, s.map.spawn.z);
+        let dry = walk(&mut s, sx, sz, 0);
+        let wet = walk(&mut s, m.x, m.z + 1.0, 0);
+        assert!((dry - 9.0 * 0.25).abs() < 0.15, "kering {dry:.2} m");
+        assert!((wet / dry - 0.85).abs() < 0.02, "lumpur −15%: {wet:.2} vs {dry:.2}");
+        let dash_dry = walk(&mut s, sx, sz, press::DASH);
+        let dash_wet = walk(&mut s, m.x, m.z + 2.0, press::DASH);
+        assert!((dash_dry - dash_wet).abs() < 0.05, "dash tidak melambat: {dash_wet:.2} vs {dash_dry:.2}");
+    }
+
+    #[test]
     fn movement_stops_when_input_goes_stale() {
         let (mut s, _) = sim_with(1);
         s.control(1, 1, 0, -127, true, 0);
@@ -2657,20 +2688,21 @@ mod tests {
         s.enemies.clear();
         let id = s.spawn(Kind::Cap, 100.0, 103.0, (100.0, 103.0));
         let e = s.enemy_mut(id);
-        (e.hp, e.stun) = (1e6, 1.0);
+        (e.hp, e.stun) = (1e4, 1.0);
         s.set_weapon(1, ci, ti);
         let h = s.heroes.get_mut(&1).unwrap();
         (h.x, h.z, h.musou) = (100.0, 100.0, 100.0);
         s.control(1, 1, 0, 0, false, press::MUSOU);
         s.step();
-        1e6 - s.enemies[0].hp
+        1e4 - s.enemies[0].hp
     }
 
     #[test]
     fn musou_damage_scales_with_tier_same_for_every_weapon() {
-        assert!((musou_pulse(0, 1) - 30.0 * 1.1).abs() < 0.01, "Kayu = 33");
-        assert!((musou_pulse(0, 5) - 57.0).abs() < 0.01, "Kristal = 30 × 1,9");
-        assert!((musou_pulse(0, 0) - 30.0).abs() < 0.01, "Plastik = 30");
+        let md = tun().musou_dmg;
+        assert!((musou_pulse(0, 1) - md * 1.1).abs() < 0.01, "Kayu = musou_dmg × 1,1");
+        assert!((musou_pulse(0, 5) - md * 1.9).abs() < 0.01, "Kristal = musou_dmg × 1,9");
+        assert!((musou_pulse(0, 0) - md).abs() < 0.01, "Plastik = musou_dmg");
         for ci in 1..6 {
             assert!(
                 (musou_pulse(ci, 3) - musou_pulse(0, 3)).abs() < 0.01,
@@ -2738,17 +2770,17 @@ mod tests {
         s.set_loadout(
             1,
             vec![
-                WeaponLoad { id: 10, ci: 1, ti: 0, orbs: vec![(VIOLET_MELEE, 7), (SOLARIS, 7)], def: 5.0 },
+                WeaponLoad { id: 10, ci: 1, ti: 0, orbs: vec![(VIOLET_MELEE, 7), (SOLARIS, 0), (VIOLET_MELEE, 0), (SOLARIS, 3), (VIOLET_MELEE, 2)], def: 5.0 },
                 WeaponLoad { id: 11, ci: 4, ti: 1, orbs: vec![(INDIGO, 7)], def: 4.0 },
             ],
             [2, 3],
         );
         let h = &s.heroes[&1];
         assert_eq!((h.ci, h.ti), (1, 0), "senjata pertama dipakai");
-        assert_eq!(h.orb.delay, 15.0);
-        assert_eq!(h.orb.spd, 15.0);
+        assert!((h.orb.delay - 5.7).abs() < 1e-4, "3 Violet = 5,7%");
+        assert!((h.orb.spd - 2.2).abs() < 1e-4, "2 Solaris = 2,2%");
         let d = hero_move(h, 0).d;
-        assert!((d - 0.18 * 1.1 * 0.85).abs() < 1e-5, "jeda pedang plastik dipotong 15%: {d}");
+        assert!((d - 0.18 * 1.1 * (1.0 - 0.057)).abs() < 1e-5, "jeda pedang plastik dipotong 5,7%: {d}");
         s.set_weapon(1, 3, 5);
         assert_eq!(s.heroes[&1].ci, 1, "senjata di luar tas ditolak");
         s.select_weapon(1, 99);
@@ -2756,7 +2788,7 @@ mod tests {
         s.select_weapon(1, 11);
         let h = &s.heroes[&1];
         assert_eq!((h.ci, h.ti), (4, 1));
-        assert_eq!(h.orb.slow, 11.5);
+        assert_eq!(h.orb.slow, 0.75, "1 Indigo, level orb tidak berpengaruh");
     }
 
     #[test]
@@ -2767,15 +2799,15 @@ mod tests {
         s.set_loadout(
             1,
             vec![
-                WeaponLoad { id: 10, ci: 1, ti: 0, orbs: vec![(VIOLET_MELEE, 3), (SOLARIS, 7)], def: 5.0 },
+                WeaponLoad { id: 10, ci: 1, ti: 0, orbs: vec![(VIOLET_MELEE, 3), (SOLARIS, 7), (SOLARIS, 0)], def: 5.0 },
                 WeaponLoad { id: 11, ci: 4, ti: 1, orbs: vec![(INDIGO, 0)], def: 4.0 },
                 WeaponLoad { id: 12, ci: 0, ti: 0, orbs: vec![], def: 4.0 },
             ],
             [3, 3],
         );
-        assert_eq!(s.heroes[&1].orb_vis, [VIOLET_MELEE << 4 | 3, SOLARIS << 4 | 7]);
+        assert_eq!(s.heroes[&1].orb_vis, [SOLARIS << 4 | 2, VIOLET_MELEE << 4 | 1], "jenis terbanyak dulu, level = jumlah");
         s.select_weapon(1, 11);
-        assert_eq!(s.heroes[&1].orb_vis, [INDIGO << 4, 0xFF], "slot kosong = 0xFF");
+        assert_eq!(s.heroes[&1].orb_vis, [INDIGO << 4 | 1, 0xFF], "kosong = 0xFF");
         s.select_weapon(1, 12);
         assert_eq!(s.heroes[&1].orb_vis, [0xFF; 2]);
         let snap = s.world_prefix();
@@ -2851,7 +2883,7 @@ mod tests {
     /// Pemain pindah jauh: ratu & pemburu harus mengikuti posisi baru, bukan posisi lama.
     #[test]
     fn base_guards_stand_apart_around_their_captain() {
-        for st in [Stage::Taman, Stage::Perumahan, Stage::Kebun] {
+        for st in Stage::ALL {
             let s = Sim::new_stage(20, 11, st);
             for b in &s.map.bases {
                 let g: Vec<(f32, f32)> = s.enemies.iter().filter(|e| e.kind == Kind::Sol && !e.stalk && (e.home.0 - b.x).hypot(e.home.1 - b.z) < 14.0).map(|e| (e.x, e.z)).collect();
@@ -2872,7 +2904,7 @@ mod tests {
 
     #[test]
     fn stalkers_spread_out_then_chase_forever_without_respawn() {
-        for st in [Stage::Taman, Stage::Perumahan, Stage::Kebun] {
+        for st in Stage::ALL {
             let mut s = Sim::new_stage(20, 7, st);
             let (tx, _rx) = mpsc::channel(1024);
             s.join(1, "p", tx, 0);
@@ -2991,10 +3023,10 @@ mod tests {
         let sg = tun().perumahan.clone();
         assert!((1000.0 - s.enemies[0].hp - 100.0 * (1.0 - sg.dmg_res / 100.0)).abs() < 1e-3, "damage diterima dipotong dmg_res stage");
         let vx_kecoa = s.enemies[0].vx;
-        // Indigo +7: slow 0,3 + 0,08 dtk
-        by.orb = inventory::fx(&tun(), 4, &[(inventory::INDIGO, 7)]);
+        // 10 Indigo: slow 0,3 + fx_indigo_t[9] dtk
+        by.orb = inventory::fx(&tun(), 4, &[(inventory::INDIGO, 7); 10]);
         s.hurt(0, &mut by, 1.0, 1.0, 0.0, 0.0, 0.0, true);
-        assert!((s.enemies[0].slow_t - (tun().ranged_slow_t + 0.08)).abs() < 1e-5);
+        assert!((s.enemies[0].slow_t - (tun().ranged_slow_t + tun().fx_indigo_t[9])).abs() < 1e-5);
         s.heroes.insert(1, by);
         // knockback kecoa kecil vs semut kecil mengikuti kb_res_sol kedua stage
         let (mut t, _) = sim_with(1);
@@ -3014,7 +3046,7 @@ mod tests {
         s.boss_dead = true;
         s.force_end_for_test();
         assert!(s.take_exp(None).contains(&Reward::Unlock(7, Stage::Perumahan.id())));
-        // ratu kecoa kalah: Kebun terbuka; ratu tawon kalah: tidak ada map berikutnya
+        // ratu kecoa kalah: Kebun terbuka; ratu tawon kalah: Sawah; ratu belalang kalah: tidak ada map berikutnya
         let (mut s, _) = sim_with(1);
         s.stage = Stage::Perumahan;
         s.set_account(1, 7, 0);
@@ -3023,6 +3055,12 @@ mod tests {
         assert!(s.take_exp(None).contains(&Reward::Unlock(7, Stage::Kebun.id())));
         let (mut s, _) = sim_with(1);
         s.stage = Stage::Kebun;
+        s.set_account(1, 7, 0);
+        s.boss_dead = true;
+        s.force_end_for_test();
+        assert!(s.take_exp(None).contains(&Reward::Unlock(7, Stage::Sawah.id())), "ratu tawon kalah: Sawah terbuka");
+        let (mut s, _) = sim_with(1);
+        s.stage = Stage::Sawah;
         s.set_account(1, 7, 0);
         s.boss_dead = true;
         s.force_end_for_test();
@@ -3100,23 +3138,23 @@ mod tests {
         use crate::inventory::{WeaponLoad, AZURE, CRIMSON};
         let (mut s, _) = sim_with(1);
         s.set_account(1, 7, 0);
-        // dua orb +7 → durasi +1,6 dtk
+        // dua orb tertempa → durasi +2 × musou_orb_t (level orb tidak berpengaruh)
         s.set_loadout(1, vec![WeaponLoad { id: 5, ci: 0, ti: 0, orbs: vec![(CRIMSON, 7), (AZURE, 7)], def: 5.0 }], [1, 2]);
         let h = &s.heroes[&1];
-        assert!((h.mus_dur() - 3.6).abs() < 1e-4, "{}", h.mus_dur());
-        assert!((h.mus_mul() - (1.0 + tun().orb_crimson[7] / 100.0)).abs() < 1e-4, "crimson ikut jurus");
+        assert!((h.mus_dur() - (tun().musou_t + 2.0 * tun().musou_orb_t)).abs() < 1e-4, "{}", h.mus_dur());
+        assert!((h.mus_mul() - (1.0 + tun().fx_crimson[0] / 100.0)).abs() < 1e-4, "crimson ikut jurus");
         // ratu kebal jurus 15%
         let (mut s, _) = sim_with(1);
         s.enemies.clear();
         let id = s.spawn(Kind::Boss, 100.0, 103.0, (100.0, 103.0));
         let e = s.enemy_mut(id);
-        (e.hp, e.stun) = (1e6, 1.0);
+        (e.hp, e.stun) = (1e4, 1.0);
         s.set_weapon(1, 0, 0);
         let h = s.heroes.get_mut(&1).unwrap();
         (h.x, h.z, h.musou) = (100.0, 100.0, 100.0);
         s.control(1, 1, 0, 0, false, press::MUSOU);
         s.step();
-        assert!((1e6 - s.enemies[0].hp - 30.0 * 0.85).abs() < 0.01);
+        assert!((1e4 - s.enemies[0].hp - tun().musou_dmg * 0.85).abs() < 0.01);
         // jeda 0,1 dtk: ±20 denyut dalam 2 dtk
         let hits = (2.0 / tun().musou_tick).round();
         assert_eq!(hits, 20.0);
@@ -3140,10 +3178,10 @@ mod tests {
         let hp = s.heroes[&1].hp;
         s.hurt_hero(1, 6.0, Kind::Sol);
         assert!((hp - s.heroes[&1].hp - 4.752).abs() < 1e-3);
-        // + 2× Verdant +7 (+20%) & buff pertahanan (−10% langsung): 20 × 1,24 = 24,8% → 30 × 0,9 × 0,752
+        // + Verdant +20% & buff pertahanan (−10% langsung): 20 × 1,24 = 24,8% → 30 × 0,9 × 0,752
         {
             let h = s.heroes.get_mut(&1).unwrap();
-            h.orb = inventory::fx(&tun(), 0, &[(inventory::VERDANT, 7), (inventory::VERDANT, 7)]);
+            h.orb = inventory::OrbFx { def: 20.0, ..Default::default() };
             h.def_t = 5.0;
         }
         let hp = s.heroes[&1].hp;

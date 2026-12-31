@@ -16,13 +16,13 @@ const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
 
 const browser = await chromium.launch({ channel: process.env.PW_CHANNEL, args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
 const page = await browser.newPage();
-// argumen 1 = map Perumahan (map_perumahan.json), 2 = Kebun (map_kebun.json); tanpa argumen = Taman (map.json)
-const STAGE = process.argv[2] === '1' ? 1 : process.argv[2] === '2' ? 2 : 0;
-const OUT = ['map.json', 'map_perumahan.json', 'map_kebun.json'][STAGE];
+// argumen 1 = map Perumahan (map_perumahan.json), 2 = Kebun (map_kebun.json), 3 = Sawah (map_sawah.json); tanpa argumen = Taman (map.json)
+const STAGE = ['1', '2', '3'].includes(process.argv[2]) ? +process.argv[2] : 0;
+const OUT = ['map.json', 'map_perumahan.json', 'map_kebun.json', 'map_sawah.json'][STAGE];
 await page.goto(pathToFileURL(join(root, 'rakayeet.html')).href + (STAGE ? `?map=${STAGE}&debug` : '?debug'));
 await page.waitForFunction(() => window.RK, null, { timeout: 30000 });
 const out = await page.evaluate(() => {
-  const { COLG, BOXES, BASES, BOSSP, boxPool, SPAWN, CENTER } = RK();
+  const { COLG, BOXES, BASES, BOSSP, boxPool, SPAWN, CENTER, MUD } = RK();
   const seen = new Set(), colliders = [];
   for (const list of COLG.values()) for (const c of list) {
     if (seen.has(c)) continue;
@@ -37,8 +37,9 @@ const out = await page.evaluate(() => {
     boss: { x: BOSSP.x, z: BOSSP.z },
     spawn: { x: SPAWN.x, z: SPAWN.z },
     center: CENTER,
+    ...(MUD.length ? { mud: MUD.map(m => ({ x: m.x, z: m.z, hw: m.hw, hd: m.hd, c: m.c, s: m.s })) } : {}),
   };
 });
 await browser.close();
 writeFileSync(join(root, 'server', OUT), JSON.stringify(out));
-console.log(`${OUT}: ${out.colliders.length} rintangan, ${out.boxes.length} kotak, ${out.box_spots.length} titik calon kotak, ${out.bases.length} kastil`);
+console.log(`${OUT}: ${out.colliders.length} rintangan, ${out.boxes.length} kotak, ${out.box_spots.length} titik calon kotak, ${out.bases.length} kastil${out.mud ? `, ${out.mud.length} petak lumpur` : ''}`);

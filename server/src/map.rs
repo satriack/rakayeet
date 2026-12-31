@@ -78,6 +78,26 @@ struct RawMap {
     spawn: Point,
     #[serde(default = "default_center")]
     center: Area,
+    #[serde(default)]
+    mud: Vec<Mud>,
+}
+
+/// Petak lumpur (persegi berputar, rumus sama dengan rintangan kotak & `inMud()` di rakayeet.html).
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub struct Mud {
+    pub x: f32,
+    pub z: f32,
+    pub hw: f32,
+    pub hd: f32,
+    pub c: f32,
+    pub s: f32,
+}
+
+impl Mud {
+    fn contains(&self, x: f32, z: f32) -> bool {
+        let (dx, dz) = (x - self.x, z - self.z);
+        (dx * self.c - dz * self.s).abs() <= self.hw && (dx * self.s + dz * self.c).abs() <= self.hd
+    }
 }
 
 /// Area kemunculan musuh "tengah": x = cx + (acak−0,5)·w, z = cz − acak·h.
@@ -108,6 +128,10 @@ pub struct MapData {
     /// Titik mulai pemain & area musuh tengah.
     pub spawn: Point,
     pub center: Area,
+    /// Petak lumpur (map Sawah); kosong di map lain.
+    pub mud: Vec<Mud>,
+    /// Indeks petak lumpur per sel grid CG, untuk `in_mud`.
+    mud_grid: HashMap<i64, Vec<usize>>,
     /// 1 = sel navigasi terhalang.
     blocked: Vec<u8>,
     /// Tembok kastil & sarang ratu: serangan tidak boleh menembusnya.
@@ -156,7 +180,18 @@ impl MapData {
             })
             .copied()
             .collect();
+        let mut mud_grid: HashMap<i64, Vec<usize>> = HashMap::new();
+        for (idx, m) in raw.mud.iter().enumerate() {
+            let r = m.hw.hypot(m.hd);
+            for i in ((m.x - r) / CG).floor() as i64..=((m.x + r) / CG).floor() as i64 {
+                for j in ((m.z - r) / CG).floor() as i64..=((m.z + r) / CG).floor() as i64 {
+                    mud_grid.entry(cell_key(i, j)).or_default().push(idx);
+                }
+            }
+        }
         let mut map = MapData {
+            mud: raw.mud,
+            mud_grid,
             walls,
             colliders: raw.colliders,
             grid,
@@ -178,6 +213,13 @@ impl MapData {
         }
         map.blocked = blocked;
         Ok(map)
+    }
+
+    /// Titik (x, z) berada di petak lumpur. Port `inMud()`.
+    pub fn in_mud(&self, x: f32, z: f32) -> bool {
+        self.mud_grid
+            .get(&cell_key((x / CG).floor() as i64, (z / CG).floor() as i64))
+            .is_some_and(|l| l.iter().any(|&i| self.mud[i].contains(x, z)))
     }
 
     /// Dorong lingkaran (x, z, rad) keluar dari rintangan. Port `solid()`.
@@ -458,18 +500,20 @@ fn map_hash(json: &str) -> Result<u32, serde_json::Error> {
 static MAP: OnceLock<MapData> = OnceLock::new();
 static MAP_LA: OnceLock<MapData> = OnceLock::new();
 static MAP_KB: OnceLock<MapData> = OnceLock::new();
+static MAP_RF: OnceLock<MapData> = OnceLock::new();
 
 /// Map Taman (server/map.json, ditanam saat build).
 pub fn map() -> &'static MapData {
     MAP.get_or_init(|| MapData::parse(include_str!("../map.json")).expect("map.json tidak valid"))
 }
 
-/// Map untuk stage: Taman = map.json, Perumahan = map_perumahan.json, Kebun = map_kebun.json (semua dari tools/extract-map.mjs).
+/// Map untuk stage: Taman = map.json, Perumahan = map_perumahan.json, Kebun = map_kebun.json, Sawah = map_sawah.json (semua dari tools/extract-map.mjs).
 pub fn map_for(stage: crate::tuning::Stage) -> &'static MapData {
     match stage {
         crate::tuning::Stage::Taman => map(),
         crate::tuning::Stage::Perumahan => MAP_LA.get_or_init(|| MapData::parse(include_str!("../map_perumahan.json")).expect("map_perumahan.json tidak valid")),
         crate::tuning::Stage::Kebun => MAP_KB.get_or_init(|| MapData::parse(include_str!("../map_kebun.json")).expect("map_kebun.json tidak valid")),
+        crate::tuning::Stage::Sawah => MAP_RF.get_or_init(|| MapData::parse(include_str!("../map_sawah.json")).expect("map_sawah.json tidak valid")),
     }
 }
 
@@ -588,5 +632,29 @@ mod tests {
         assert!(!m.clear_line(5.0, 0.0, -5.0, 0.0));
         let (ux, uz) = m.steer(5.0, 0.0, -5.0, 0.0, -10.0, 0.0, 10.0, &dist);
         assert!(uz.abs() > 0.5, "harus belok memutari dinding: {ux},{uz}");
+    }
+
+    #[test]
+    fn sawah_map_loads_with_mud() {
+        use crate::tuning::Stage;
+        let m = map_for(Stage::Sawah);
+        assert_eq!(m.bases.len(), 4, "4 spot");
+        assert_eq!((m.spawn.x, m.spawn.z), (0.0, 98.0));
+        assert_eq!((m.boss.x, m.boss.z), (0.0, -94.0));
+        assert!(m.box_spots.len() >= 100 && m.boxes.len() == 15);
+        assert!(!m.col_hit(m.spawn.x, m.spawn.z, 0.75), "titik mulai bebas");
+        assert!(!m.in_mud(m.spawn.x, m.spawn.z), "titik mulai kering");
+        assert!(!m.col_hit(m.boss.x, m.boss.z + 4.0, 1.7), "titik muncul ratu bebas");
+        for b in &m.bases {
+            assert!(!m.col_hit(b.x, b.z, 0.75), "titik spot bebas");
+            assert!(m.in_mud(b.x + 6.0, b.z) || m.in_mud(b.x - 6.0, b.z), "spot dikelilingi lumpur");
+        }
+        assert!(m.mud.len() >= 60, "petak lumpur: {}", m.mud.len());
+        // pematang: ada titik kering di antara petak, dan jalan tani tengah kering
+        assert!(!m.in_mud(0.0, 60.0) && !m.in_mud(0.0, 14.0));
+        let wet = (0..200).flat_map(|i| (0..200).map(move |j| (-100.0 + i as f32, -100.0 + j as f32))).filter(|&(x, z)| m.in_mud(x, z)).count();
+        assert!((12_000..30_000).contains(&wet), "luas lumpur {wet} m²");
+        assert!(map_for(Stage::Kebun).mud.is_empty() && !map_for(Stage::Kebun).in_mud(0.0, 0.0));
+        assert_ne!(m.hash, map_for(Stage::Kebun).hash);
     }
 }

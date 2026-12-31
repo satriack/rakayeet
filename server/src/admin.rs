@@ -73,6 +73,7 @@ pub fn router(st: AdminState) -> Router {
         .route("/admin/api/users/{id}/reset-exp", post(reset_exp))
         .route("/admin/api/users/{id}", get(user_detail))
         .route("/admin/api/users/{id}/coins", post(adjust_coins))
+        .route("/admin/api/users/{id}/removers", post(adjust_removers))
         .route("/admin/api/users/{id}/items", post(give_item))
         .route("/admin/api/users/{id}/items/{item}/delete", post(remove_item))
         .route("/admin/api/resets", get(resets))
@@ -421,7 +422,8 @@ async fn user_detail(State(st): State<AdminState>, Path(id): Path<i64>) -> Respo
         let score = crate::anticheat::SCORE_SQL;
         let Some(u) = sqlx::query(&format!(
             "SELECT u.username, u.exp, u.coins, u.st_hp, u.st_dmg, u.st_def, u.st_spd, u.st_aspd,
-                    (SELECT COALESCE(SUM({score}), 0)::bigint FROM cheat_flags f WHERE f.user_id=u.id AND f.created_at > now() - interval '24 hours')
+                    (SELECT COALESCE(SUM({score}), 0)::bigint FROM cheat_flags f WHERE f.user_id=u.id AND f.created_at > now() - interval '24 hours'),
+                    u.orb_removers
              FROM users u WHERE u.id=$1"
         ))
         .bind(id)
@@ -430,10 +432,14 @@ async fn user_detail(State(st): State<AdminState>, Path(id): Path<i64>) -> Respo
         else {
             return Ok(None);
         };
-        let items = sqlx::query("SELECT id, kind, sub, lvl, on_item, slot FROM items WHERE user_id=$1 ORDER BY kind, sub, lvl DESC, id")
-            .bind(id)
-            .fetch_all(&st.db)
-            .await?;
+        let items = sqlx::query(
+            "SELECT i.id, i.kind, i.sub, i.lvl,
+                    COALESCE((SELECT json_agg(json_build_object('t', wo.orb, 'lv', wo.lvl) ORDER BY wo.seq)::text FROM weapon_orbs wo WHERE wo.weapon_id=i.id), '[]')
+             FROM items i WHERE i.user_id=$1 ORDER BY i.kind, i.sub, i.lvl DESC, i.id",
+        )
+        .bind(id)
+        .fetch_all(&st.db)
+        .await?;
         let flags = sqlx::query(
             "SELECT kind, count, detail, extract(epoch from created_at)::float8 FROM cheat_flags WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100",
         )
@@ -447,9 +453,11 @@ async fn user_detail(State(st): State<AdminState>, Path(id): Path<i64>) -> Respo
             "stats": { "hp": u.get::<i32, _>(3), "dmg": u.get::<i32, _>(4), "def": u.get::<i32, _>(5), "spd": u.get::<i32, _>(6), "aspd": u.get::<i32, _>(7) },
             "score": score, "suspect": score >= crate::anticheat::SUSPECT_SCORE, "suspect_at": crate::anticheat::SUSPECT_SCORE,
             "inv_max_weapon": tuning::get().inv_max_weapon, "inv_max_orb": tuning::get().inv_max_orb,
+            "removers": u.get::<i32, _>(9),
             "items": items.iter().map(|r| json!({
                 "id": r.get::<i64, _>(0), "kind": r.get::<i16, _>(1), "sub": r.get::<i16, _>(2), "lvl": r.get::<i16, _>(3),
-                "on_item": r.get::<Option<i64>, _>(4), "slot": r.get::<Option<i16>, _>(5),
+                // orb yang tertempa (senjata saja), urut dari yang pertama
+                "orbs": serde_json::from_str::<serde_json::Value>(&r.get::<String, _>(4)).unwrap_or_default(),
             })).collect::<Vec<_>>(),
             "flags": flags.iter().map(|r| json!({
                 "kind": r.get::<String, _>(0), "count": r.get::<i32, _>(1), "detail": r.get::<String, _>(2), "at": ts(r, 3),
@@ -496,6 +504,34 @@ async fn adjust_coins(State(st): State<AdminState>, axum::Extension(a): axum::Ex
             let now: i64 = row.get(0);
             log(&st.db, a.id, "coins", Some(id), &format!("{:+} → {now}: {reason}", b.delta)).await;
             reply(StatusCode::OK, json!({ "coins": now }))
+        }
+        Err(_) => fail(StatusCode::INTERNAL_SERVER_ERROR, "server"),
+    }
+}
+
+#[derive(Deserialize)]
+struct RemoverReq {
+    delta: i32,
+    reason: String,
+}
+
+/// Tambah/kurangi item Pelepas Orb (relatif, tidak di bawah 0).
+async fn adjust_removers(State(st): State<AdminState>, axum::Extension(a): axum::Extension<Admin>, Path(id): Path<i64>, Json(b): Json<RemoverReq>) -> Response {
+    let Some(reason) = reason_of(&b.reason) else { return fail(StatusCode::BAD_REQUEST, "reason_required") };
+    if b.delta == 0 || b.delta.abs() > 10_000 {
+        return fail(StatusCode::BAD_REQUEST, "bad_amount");
+    }
+    let r = sqlx::query("UPDATE users SET orb_removers = GREATEST(0, orb_removers + $2) WHERE id=$1 RETURNING orb_removers")
+        .bind(id)
+        .bind(b.delta)
+        .fetch_optional(&st.db)
+        .await;
+    match r {
+        Ok(None) => fail(StatusCode::NOT_FOUND, "not_found"),
+        Ok(Some(row)) => {
+            let now: i32 = row.get(0);
+            log(&st.db, a.id, "removers", Some(id), &format!("{:+} → {now}: {reason}", b.delta)).await;
+            reply(StatusCode::OK, json!({ "removers": now }))
         }
         Err(_) => fail(StatusCode::INTERNAL_SERVER_ERROR, "server"),
     }
@@ -554,7 +590,7 @@ struct ReasonReq {
     reason: String,
 }
 
-/// Hapus satu item; orb yang terpasang di senjata itu kembali ke tas.
+/// Hapus satu item; orb yang tertempa di senjata itu ikut hilang.
 async fn remove_item(
     State(st): State<AdminState>,
     axum::Extension(a): axum::Extension<Admin>,
@@ -573,7 +609,6 @@ async fn remove_item(
             return Ok(None);
         };
         let (kind, sub, lvl): (i16, i16, i16) = (r.get(0), r.get(1), r.get(2));
-        sqlx::query("UPDATE items SET on_item=NULL, slot=NULL WHERE on_item=$1").bind(item).execute(&mut *tx).await?;
         sqlx::query("DELETE FROM items WHERE id=$1").bind(item).execute(&mut *tx).await?;
         tx.commit().await?;
         Ok::<_, sqlx::Error>(Some(item_name(kind, sub, lvl)))
