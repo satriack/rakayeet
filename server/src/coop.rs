@@ -284,6 +284,8 @@ pub mod press {
     pub const ATTACK: u8 = 1;
     pub const MUSOU: u8 = 2;
     pub const DASH: u8 = 4;
+    /// Pasang tower ketapel (sekali per ronde).
+    pub const PLANT: u8 = 8;
 }
 
 struct Hero {
@@ -362,6 +364,10 @@ struct Hero {
     flat_mul: f32,
     /// Poin status akun + talent.
     stats: crate::stats::Stats,
+    /// Nuke Launcher yang sudah dipasang ronde ini (sekali saja).
+    tower: Option<crate::tower::Placed>,
+    /// Misil nuklir siap luncur (+1 tiap kapten kalah, bila akun punya launcher).
+    missiles: u8,
 }
 
 impl Hero {
@@ -474,6 +480,10 @@ pub mod event {
     pub const WIN: u8 = 3;
     pub const LOSE: u8 = 4;
     pub const PLAYER_DOWN: u8 = 5;
+    /// Nuklir diluncurkan (arg = pemain); jatuh di tengah map setelah hitung mundur.
+    pub const NUKE_LAUNCH: u8 = 6;
+    /// Nuklir jatuh (arg = pemain): semua musuh kena damage & melambat.
+    pub const NUKE_HIT: u8 = 7;
 }
 
 /// Hasil kotak hadiah.
@@ -507,6 +517,12 @@ pub struct Sim {
     boss_id: Option<u16>,
     boss_dead: bool,
     boss_spawn_t: f32,
+    /// Nuklir yang sedang meluncur: (pemilik, sisa hitung mundur, damage).
+    nukes: Vec<(u16, f32, f32)>,
+    /// Slow nuklir global: (persen, berlaku sampai waktu game).
+    nuke_slow: (f32, f32),
+    /// Waktu sim paling awal misil berikutnya boleh diluncurkan (jeda bersama semua pemain).
+    nuke_ready_at: f32,
     /// Peta jalur seluruh map per pemain, untuk ratu & antek pemburu yang jauh (peta biasa hanya ±48 m).
     far_flows: HashMap<u16, FarFlow>,
     ko: u32,
@@ -557,6 +573,9 @@ impl Sim {
             boss_id: None,
             boss_dead: false,
             boss_spawn_t: 10.0,
+            nukes: Vec::new(),
+            nuke_slow: (0.0, -1.0),
+            nuke_ready_at: 0.0,
             far_flows: HashMap::new(),
             ko: 0,
             ending: None,
@@ -830,6 +849,8 @@ impl Sim {
                 flat_k: 1.0,
                 stats: Default::default(),
                 flat_mul: 1.0,
+                tower: None,
+                missiles: 0,
             },
         );
     }
@@ -913,7 +934,7 @@ impl Sim {
                 h.exp_gain += bonus;
             }
             if self.boss_dead {
-                self.drop_weapons();
+                self.drop_win_orbs();
                 if let Some(next) = Stage::from_id(self.stage.id() + 1) {
                     let accs: Vec<i64> = self.heroes.values().filter_map(|h| h.account).collect();
                     self.drops.extend(accs.into_iter().map(|a| Reward::Unlock(a, next.id())));
@@ -934,27 +955,21 @@ impl Sim {
         out
     }
 
-    /// Menang: tiap pemain diundi sendiri-sendiri untuk dapat senjata acak.
-    fn drop_weapons(&mut self) {
+    /// Menang (ratu kalah): tiap pemain dapat orb +0 jenis acak (diundi per orb);
+    /// jumlahnya menurut map: map 1–5 = 1, map 6–13 = 2, map 14–20 = 3.
+    fn drop_win_orbs(&mut self) {
+        let n = win_orbs(self.stage);
         let ids: Vec<u16> = self.heroes.keys().copied().collect();
         for id in ids {
-            let r = self.rand() * 100.0;
-            let mut acc = 0.0;
-            let mut tier = None;
-            for (ti, p) in tun().drop_tier_pct.iter().enumerate() {
-                acc += p;
-                if r < acc {
-                    tier = Some(ti as u8);
-                    break;
-                }
-            }
-            let Some(ti) = tier else { continue };
-            let ci = ((self.rand() * inventory::WEAPONS as f32) as u8).min(inventory::WEAPONS - 1);
             let mut h = self.heroes.remove(&id).expect("ada");
-            self.give(&mut h, inventory::KIND_WEAPON, ci, ti);
+            for _ in 0..n {
+                let o = ((self.rand() * inventory::ORB_TYPES as f32) as u8).min(inventory::ORB_TYPES - 1);
+                self.give(&mut h, inventory::KIND_ORB, o, 0);
+            }
             self.heroes.insert(id, h);
         }
     }
+
 
     /// Senjata & orb akun, dibawa saat masuk; senjata pertama langsung dipakai.
     pub fn set_loadout(&mut self, id: u16, loadout: Vec<WeaponLoad>, inv_n: [u32; 2]) {
@@ -1076,6 +1091,7 @@ impl Sim {
         self.spawn_waves(dt);
         self.separate();
         self.step_enemies(dt);
+        self.step_towers(dt);
         for e in self.enemies.iter_mut().filter(|e| !e.dead) {
             let r = stats(e.kind, self.stage).rad;
             self.map.solid(&mut e.x, &mut e.z, r);
@@ -1137,6 +1153,20 @@ impl Sim {
             h.musou = 0.0;
             h.combo = -1;
             h.atk_t = 0.0;
+        }
+        if pressed(press::PLANT) {
+            let tt = &tun().tower;
+            match (h.tower.as_ref(), h.stats.tower) {
+                (None, Some(lvl)) => h.tower = Some(crate::tower::Placed { x: h.x, z: h.z, lvl, arm: tt.arm_t }),
+                (Some(tw), _) if tw.arm <= 0.0 && h.missiles > 0 && self.time >= self.nuke_ready_at && (h.x - tw.x).hypot(h.z - tw.z) <= tt.launch_radius => {
+                    h.missiles -= 1;
+                    self.nuke_ready_at = self.time + tt.launch_cd;
+                    let dmg = tt.nuke_dmg[tw.lvl.min(crate::tower::TOWER_MAX) as usize] + h.level as f32 * tt.dmg_per_level;
+                    self.nukes.push((h.id, tt.countdown, dmg));
+                    self.pending.push(protocol::coop_event(event::NUKE_LAUNCH, h.id));
+                }
+                _ => {}
+            }
         }
         let melee = h.ci < BOW;
         if !melee {
@@ -1462,6 +1492,18 @@ impl Sim {
         if e.hp > 0.0 {
             return true;
         }
+        self.on_kill(i, by);
+        true
+    }
+
+    /// Musuh `i` baru mati oleh `by`: hadiah EXP/coin, markas, ratu.
+    fn on_kill(&mut self, i: usize, by: &mut Hero) {
+        self.on_kill_by(i, Some(by));
+    }
+
+    /// `by` = None: pemilik nuklir sudah keluar (musuh tetap mati, tanpa hadiah).
+    fn on_kill_by(&mut self, i: usize, mut by: Option<&mut Hero>) {
+        let e = &mut self.enemies[i];
         e.dead = true;
         e.dead_t = 1.1;
         e.vy = e.vy.max(6.0);
@@ -1469,7 +1511,15 @@ impl Sim {
         e.vz *= 1.6;
         let (kind, base, id) = (e.kind, e.base, e.id);
         self.ko += 1;
-        by.kills += 1;
+        if kind == Kind::Cap {
+            // tiap kapten kalah: +1 misil nuklir untuk setiap pemain yang punya Nuke Launcher
+            for h in self.heroes.values_mut().filter(|h| h.stats.tower.is_some()) {
+                h.missiles = h.missiles.saturating_add(1);
+            }
+            if let Some(b) = by.as_deref_mut().filter(|b| b.stats.tower.is_some()) {
+                b.missiles = b.missiles.saturating_add(1);
+            }
+        }
         let t = tun();
         let sg = t.stage(self.stage);
         let (ev, cv) = match kind {
@@ -1477,13 +1527,16 @@ impl Sim {
             Kind::Cap => (sg.exp_cap, sg.coin_cap),
             Kind::Boss => (sg.exp_boss, sg.coin_boss),
         };
-        // angka berkoma (dari admin) dibulatkan ke atas tiap kill
-        by.exp_gain += ev.max(0.0).ceil() as u32;
-        let c = cv.max(0.0).ceil() as u32;
-        by.coin_gain += c;
-        by.coin_round += c;
-        if c > 0 {
-            self.pending.push(protocol::coin_msg(by.id, by.coin_round));
+        if let Some(by) = by {
+            by.kills += 1;
+            // angka berkoma (dari admin) dibulatkan ke atas tiap kill
+            by.exp_gain += ev.max(0.0).ceil() as u32;
+            let c = cv.max(0.0).ceil() as u32;
+            by.coin_gain += c;
+            by.coin_round += c;
+            if c > 0 {
+                self.pending.push(protocol::coin_msg(by.id, by.coin_round));
+            }
         }
         if let Some(b) = base {
             self.take_base(b);
@@ -1494,7 +1547,49 @@ impl Sim {
                 self.ending = Some((1.6, true));
             }
         }
-        true
+    }
+
+    /// Nuke Launcher: hitung jeda siap pakai; nuklir yang sedang meluncur jatuh di tengah map
+    /// setelah hitung mundur. True damage ke semua musuh (tanpa resisten stage, tanpa bonus),
+    /// lalu semua musuh di map (termasuk yang muncul kemudian) melambat selama `slow_t` detik.
+    fn step_towers(&mut self, dt: f32) {
+        for h in self.heroes.values_mut() {
+            if let Some(tw) = h.tower.as_mut() {
+                tw.arm = (tw.arm - dt).max(0.0);
+            }
+        }
+        for n in self.nukes.iter_mut() {
+            n.1 -= dt;
+        }
+        let landed: Vec<(u16, f32, f32)> = self.nukes.iter().filter(|n| n.1 <= 0.0).copied().collect();
+        self.nukes.retain(|n| n.1 > 0.0);
+        for (owner, _, dmg) in landed {
+            self.nuke_hit(owner, dmg);
+        }
+    }
+
+    fn nuke_hit(&mut self, owner: u16, dmg: f32) {
+        let t = tun();
+        self.nuke_slow = (t.tower.slow_pct, self.time + t.tower.slow_t);
+        self.pending.push(protocol::coop_event(event::NUKE_HIT, owner));
+        let mut h = self.heroes.remove(&owner);
+        for i in 0..self.enemies.len() {
+            let e = &mut self.enemies[i];
+            if e.dead {
+                continue;
+            }
+            e.hp -= dmg;
+            e.hit_t = 0.12;
+            if let Some(h) = h.as_mut() {
+                h.damage += dmg;
+            }
+            if self.enemies[i].hp <= 0.0 {
+                self.on_kill_by(i, h.as_mut());
+            }
+        }
+        if let Some(h) = h {
+            self.heroes.insert(owner, h);
+        }
     }
 
     fn take_base(&mut self, b: usize) {
@@ -1722,6 +1817,8 @@ impl Sim {
     fn step_enemies(&mut self, dt: f32) {
         let k = |base: f32| 1.0 - (1.0 - base).powf(dt * 60.0);
         let (map, mud_e) = (self.map, 1.0 - tun().stage(self.stage).mud_enemy_pct / 100.0);
+        // slow nuklir: semua musuh di map selama efek masih berlaku, termasuk yang baru muncul
+        let nuke_k = if self.time < self.nuke_slow.1 { 1.0 - self.nuke_slow.0 / 100.0 } else { 1.0 };
         let alive_heroes: Vec<(u16, f32, f32)> = self
             .heroes
             .iter()
@@ -1789,7 +1886,7 @@ impl Sim {
             };
             let face = |e: &mut Enemy, kk: f32| e.yaw = lerp_angle(e.yaw, dx.atan2(dz), k(kk));
             // slow Indigo & lumpur sawah bertumpuk (dikalikan)
-            let slow = if e.slow_t > 0.0 { 1.0 - e.slow_pct / 100.0 } else { 1.0 } * if map.in_mud(e.x, e.z) { mud_e } else { 1.0 };
+            let slow = if e.slow_t > 0.0 { 1.0 - e.slow_pct / 100.0 } else { 1.0 } * if map.in_mud(e.x, e.z) { mud_e } else { 1.0 } * nuke_k;
 
             if e.st == St::Wind {
                 e.wt -= dt;
@@ -2018,6 +2115,18 @@ impl Sim {
             b.put_u8(h.orb_vis[0]);
             b.put_u8(h.orb_vis[1]);
         }
+        // launcher terpasang: n u8, (hero u16, x i16, z i16, lvl u8, misil u8, sisa jeda siap detik u8)×n
+        let towers: Vec<(u16, &crate::tower::Placed)> = self.heroes.iter().filter_map(|(&id, h)| h.tower.as_ref().map(|t| (id, t))).collect();
+        b.put_u8(towers.len() as u8);
+        for (id, t) in towers {
+            b.put_u16(id);
+            b.put_i16(pos_to_i16(t.x));
+            b.put_i16(pos_to_i16(t.z));
+            b.put_u8(t.lvl);
+            b.put_u8(self.heroes[&id].missiles);
+            // sisa jeda = jeda siap launcher sendiri atau jeda antar misil bersama, mana yang lebih lama
+            b.put_u8(t.arm.max(self.nuke_ready_at - self.time).ceil().clamp(0.0, 255.0) as u8);
+        }
         b
     }
 
@@ -2093,6 +2202,15 @@ impl Sim {
             }
         }
         dropped
+    }
+}
+
+/// Jumlah orb +0 hadiah menang per pemain.
+pub fn win_orbs(stage: Stage) -> u32 {
+    match stage.id() {
+        0..=4 => 1,
+        5..=12 => 2,
+        _ => 3,
     }
 }
 
@@ -2230,6 +2348,8 @@ mod tests {
             .find(|m| m[0] == s2c::WORLD)
             .expect("WORLD");
         let o = 11 + w[10] as usize * 21;
+        // blok launcher: n u8 + 9 byte per launcher
+        let o = o + 1 + w[o] as usize * 9;
         let n = u16::from_be_bytes([w[o], w[o + 1]]) as usize;
         (0..n)
             .map(|i| u16::from_be_bytes([w[o + 2 + i * 11], w[o + 3 + i * 11]]))
@@ -2431,10 +2551,10 @@ mod tests {
         let mut a = take(&mut s, 1);
         for base in 0..3 {
             let i = cap_index(&s, base);
-            s.hurt(i, &mut a, 10_000.0, 1.0, 0.0, 0.0, 0.0, true);
+            s.hurt(i, &mut a, 1e7, 1.0, 0.0, 0.0, 0.0, true);
         }
         let q = s.enemies.iter().position(|e| e.kind == Kind::Boss).unwrap();
-        s.hurt(q, &mut a, 10_000.0, 1.0, 0.0, 0.0, 0.0, true);
+        s.hurt(q, &mut a, 1e7, 1.0, 0.0, 0.0, 0.0, true);
         a.x = 0.0;
         a.z = 100.0; // jauh dari semut
         s.heroes.insert(1, a);
@@ -2568,16 +2688,16 @@ mod tests {
         );
         let dealt = 1000.0 - s.enemies[0].hp;
         assert!(
-            (dealt - 22.0).abs() < 0.01,
-            "tombak kayu tusukan pertama = 20 × 1,1, dapat {dealt}"
+            (dealt - 660.0).abs() < 0.05,
+            "tombak kayu tusukan pertama = 600 × 1,1, dapat {dealt}"
         );
     }
 
     #[test]
     fn weapon_tier_scales_damage() {
-        assert!((combo_move(0, 1, 0).dmg - 22.0).abs() < 1e-4);
-        assert!((combo_move(0, 5, 0).dmg - 38.0).abs() < 1e-4);
-        assert!((combo_move(0, 0, 0).dmg - 20.0).abs() < 1e-4, "plastik ×1");
+        assert!((combo_move(0, 1, 0).dmg - 660.0).abs() < 1e-2);
+        assert!((combo_move(0, 5, 0).dmg - 1140.0).abs() < 1e-2);
+        assert!((combo_move(0, 0, 0).dmg - 600.0).abs() < 1e-2, "plastik ×1");
         assert!(
             (combo_move(0, 0, 0).d - 0.22).abs() < 1e-6,
             "plastik lebih lambat"
@@ -2788,7 +2908,7 @@ mod tests {
         s.select_weapon(1, 11);
         let h = &s.heroes[&1];
         assert_eq!((h.ci, h.ti), (4, 1));
-        assert_eq!(h.orb.slow, 0.75, "1 Indigo, level orb tidak berpengaruh");
+        assert_eq!(h.orb.slow, 2.68, "1 Indigo, level orb tidak berpengaruh");
     }
 
     #[test]
@@ -2811,7 +2931,8 @@ mod tests {
         s.select_weapon(1, 12);
         assert_eq!(s.heroes[&1].orb_vis, [0xFF; 2]);
         let snap = s.world_prefix();
-        assert_eq!(&snap[snap.len() - 2..], &[0xFF, 0xFF], "2 byte orb di akhir entri pemain");
+        assert_eq!(snap[snap.len() - 1], 0, "belum ada tower");
+        assert_eq!(&snap[snap.len() - 3..snap.len() - 1], &[0xFF, 0xFF], "2 byte orb di akhir entri pemain");
     }
 
     #[test]
@@ -2885,8 +3006,10 @@ mod tests {
     fn base_guards_stand_apart_around_their_captain() {
         for st in Stage::ALL {
             let s = Sim::new_stage(20, 11, st);
+            // radius spiral penjaga tumbuh dengan √jumlah (lihat populate), jadi batas "dekat markas" ikut jumlahnya
+            let near = 14f32.max(2.5 + 1.35 * (tun().stage(st).sol_per_base as f32).sqrt() + 7.0);
             for b in &s.map.bases {
-                let g: Vec<(f32, f32)> = s.enemies.iter().filter(|e| e.kind == Kind::Sol && !e.stalk && (e.home.0 - b.x).hypot(e.home.1 - b.z) < 14.0).map(|e| (e.x, e.z)).collect();
+                let g: Vec<(f32, f32)> = s.enemies.iter().filter(|e| e.kind == Kind::Sol && !e.stalk && (e.home.0 - b.x).hypot(e.home.1 - b.z) < near).map(|e| (e.x, e.z)).collect();
                 assert_eq!(g.len(), tun().stage(st).sol_per_base as usize, "{st:?}: penjaga dekat markas");
                 let mut nns: Vec<f32> = Vec::new();
                 for (i, &(x, z)) in g.iter().enumerate() {
@@ -2991,23 +3114,28 @@ mod tests {
     }
 
     #[test]
-    fn win_drops_weapons_and_full_bag_loses_items() {
+    fn win_drops_orbs_by_map_and_full_bag_loses_items() {
+        for (stage, n) in [(Stage::Taman, 1), (Stage::Rawa, 2), (Stage::Pasar, 2), (Stage::Kopi, 3), (Stage::Kawah, 3)] {
+            let (mut s, _) = sim_with(2);
+            s.stage = stage;
+            s.set_account(1, 7, 0);
+            s.set_account(2, 8, 0);
+            s.boss_dead = true;
+            s.force_end_for_test();
+            let r = s.take_exp(None);
+            for acc in [7, 8] {
+                let got = r.iter().filter(|x| matches!(x, Reward::Item(a, 1, _, 0) if *a == acc)).count();
+                assert_eq!(got, n, "{stage:?}: tiap pemain dapat {n} orb +0");
+            }
+            assert!(!r.iter().any(|x| matches!(x, Reward::Item(_, 0, _, _))), "tidak ada senjata lagi");
+        }
+        // tas orb penuh: tidak disimpan
         let (mut s, _) = sim_with(1);
         s.set_account(1, 7, 0);
-        let t = Tuning { drop_tier_pct: [100.0, 0.0, 0.0, 0.0, 0.0, 0.0], ..Tuning::default() };
-        crate::tuning::set(t.clone());
-        s.boss_dead = true;
-        s.force_end_for_test();
-        let r = s.take_exp(None);
-        assert!(r.iter().any(|x| matches!(x, Reward::Item(7, 0, _, 0))), "dapat senjata plastik: {r:?}");
-        // tas penuh: tidak disimpan
-        let (mut s, _) = sim_with(1);
-        s.set_account(1, 7, 0);
-        s.heroes.get_mut(&1).unwrap().inv_n = [t.inv_max_weapon, 0];
+        s.heroes.get_mut(&1).unwrap().inv_n = [0, tun().inv_max_orb];
         s.boss_dead = true;
         s.force_end_for_test();
         assert!(!s.take_exp(None).iter().any(|x| matches!(x, Reward::Item(..))));
-        crate::tuning::set(Tuning::default());
     }
 
     #[test]
@@ -3046,7 +3174,7 @@ mod tests {
         s.boss_dead = true;
         s.force_end_for_test();
         assert!(s.take_exp(None).contains(&Reward::Unlock(7, Stage::Perumahan.id())));
-        // ratu kecoa kalah: Kebun terbuka; ratu tawon kalah: Sawah; ratu belalang kalah: tidak ada map berikutnya
+        // ratu kecoa kalah: Kebun terbuka; ratu tawon kalah: Sawah; ratu belalang kalah: Gudang Kayu; ratu rayap kalah: Rawa; ratu nyamuk kalah: Gudang Beras; ratu kutu beras kalah: tidak ada map berikutnya
         let (mut s, _) = sim_with(1);
         s.stage = Stage::Perumahan;
         s.set_account(1, 7, 0);
@@ -3061,6 +3189,38 @@ mod tests {
         assert!(s.take_exp(None).contains(&Reward::Unlock(7, Stage::Sawah.id())), "ratu tawon kalah: Sawah terbuka");
         let (mut s, _) = sim_with(1);
         s.stage = Stage::Sawah;
+        s.set_account(1, 7, 0);
+        s.boss_dead = true;
+        s.force_end_for_test();
+        assert!(s.take_exp(None).contains(&Reward::Unlock(7, Stage::Gudang.id())), "ratu belalang kalah: Gudang Kayu terbuka");
+        let (mut s, _) = sim_with(1);
+        s.stage = Stage::Gudang;
+        s.set_account(1, 7, 0);
+        s.boss_dead = true;
+        s.force_end_for_test();
+        assert!(s.take_exp(None).contains(&Reward::Unlock(7, Stage::Rawa.id())), "ratu rayap kalah: Rawa terbuka");
+        let (mut s, _) = sim_with(1);
+        s.stage = Stage::Rawa;
+        s.set_account(1, 7, 0);
+        s.boss_dead = true;
+        s.force_end_for_test();
+        assert!(s.take_exp(None).contains(&Reward::Unlock(7, Stage::Beras.id())), "ratu nyamuk kalah: Gudang Beras terbuka");
+        let (mut s, _) = sim_with(1);
+        s.stage = Stage::Beras;
+        s.set_account(1, 7, 0);
+        s.boss_dead = true;
+        s.force_end_for_test();
+        assert!(s.take_exp(None).contains(&Reward::Unlock(7, Stage::Kandang.id())), "ratu kutu beras kalah: Kandang Ayam terbuka");
+        for (a, b) in [(Stage::Kandang, Stage::Malam), (Stage::Malam, Stage::Sampah), (Stage::Sampah, Stage::Bambu), (Stage::Bambu, Stage::Tebu), (Stage::Tebu, Stage::Pasar), (Stage::Pasar, Stage::Kopi), (Stage::Kopi, Stage::Pantai), (Stage::Pantai, Stage::Gua), (Stage::Gua, Stage::Kaktus), (Stage::Kaktus, Stage::Sawit), (Stage::Sawit, Stage::Kuil), (Stage::Kuil, Stage::Kawah)] {
+            let (mut s, _) = sim_with(1);
+            s.stage = a;
+            s.set_account(1, 7, 0);
+            s.boss_dead = true;
+            s.force_end_for_test();
+            assert!(s.take_exp(None).contains(&Reward::Unlock(7, b.id())), "{a:?} kalah: {b:?} terbuka");
+        }
+        let (mut s, _) = sim_with(1);
+        s.stage = Stage::Kawah;
         s.set_account(1, 7, 0);
         s.boss_dead = true;
         s.force_end_for_test();
@@ -3166,7 +3326,7 @@ mod tests {
         let (mut s, _) = sim_with(1);
         let hp0 = s.heroes[&1].max_hp();
         // Aegis 75 × 0,2 + dasar 5 = defense karakter 20
-        s.set_stats(1, Stats { hp: 3, dmg: 5, def: 4, spd: 10, aspd: 50, tal: [0, 0, 0, 75, 0, 0] });
+        s.set_stats(1, Stats { hp: 3, dmg: 5, def: 4, spd: 10, aspd: 50, tal: [0, 0, 0, 75, 0, 0], tower: None });
         let h = &s.heroes[&1];
         assert_eq!(h.max_hp(), hp0 + 300.0, "HP +100/poin");
         assert_eq!(h.hp, h.max_hp(), "HP penuh ikut naik");
@@ -3202,6 +3362,108 @@ mod tests {
         s.hurt(0, &mut by, 20.0, 1.0, 0.0, 0.0, 0.0, false);
         s.heroes.insert(1, by);
         assert!((1000.0 - s.enemies[0].hp - 20.5).abs() < 1e-4);
+    }
+
+    #[test]
+    fn nuke_launcher_plants_arms_launches_and_hits_everything() {
+        let (mut s, _) = sim_with(3);
+        s.enemies.clear();
+        s.stage = Stage::Perumahan; // ada resisten damage, tapi nuklir = true damage
+        for id in 1..=3 {
+            let h = s.heroes.get_mut(&id).unwrap();
+            (h.x, h.z) = (100.0, 100.0);
+        }
+        // tanpa launcher di akun: tombol Plant tidak berbuat apa-apa
+        s.control(1, 1, 0, 0, false, press::PLANT);
+        s.step();
+        assert!(s.heroes[&1].tower.is_none());
+        s.heroes.get_mut(&1).unwrap().stats.tower = Some(1);
+        s.heroes.get_mut(&2).unwrap().stats.tower = Some(0);
+        s.control(1, 2, 0, 0, false, press::PLANT);
+        s.step();
+        let p = s.heroes[&1].tower.clone().expect("launcher terpasang");
+        assert!((p.arm - (30.0 - s.dt)).abs() < 1e-3, "siap 30 dtk setelah dipasang");
+        // kapten kalah → +1 misil untuk tiap pemain yang punya launcher (pemain 3 tidak punya)
+        s.spawn(Kind::Cap, 60.0, 60.0, (0.0, 0.0));
+        s.enemies[0].hp = 1.0;
+        let mut by = s.heroes.remove(&3).unwrap();
+        s.hurt(0, &mut by, 50.0, 1.0, 0.0, 0.0, 0.0, false);
+        s.heroes.insert(3, by);
+        assert_eq!([1, 2, 3].map(|i| s.heroes[&i].missiles), [1, 1, 0]);
+        // belum siap: L tidak meluncurkan
+        s.control(1, 3, 0, 0, false, press::PLANT);
+        s.step();
+        assert!(s.nukes.is_empty() && s.heroes[&1].missiles == 1);
+        s.heroes.get_mut(&1).unwrap().tower.as_mut().unwrap().arm = 0.0;
+        s.control(1, 4, 0, 0, false, press::PLANT);
+        s.step();
+        assert_eq!(s.nukes.len(), 1, "diluncurkan");
+        assert_eq!(s.heroes[&1].missiles, 0);
+        assert!((s.heroes[&1].tower.as_ref().unwrap().x - p.x).abs() < 1e-4, "launcher tidak pindah");
+        // musuh di mana saja di map kena 4000 true damage (+1) saat nuklir jatuh
+        s.spawn(Kind::Sol, -80.0, -80.0, (0.0, 0.0));
+        s.spawn(Kind::Boss, 80.0, -80.0, (0.0, 0.0));
+        let i_sol = s.enemies.len() - 2;
+        s.enemies[i_sol].hp = 3000.0;
+        s.enemies[i_sol + 1].hp = 10000.0;
+        let exp0 = s.heroes[&1].exp_gain;
+        s.step_towers(9.0);
+        assert_eq!(s.enemies[i_sol + 1].hp, 10000.0, "belum jatuh sebelum 10 dtk");
+        s.step_towers(1.01);
+        assert!(s.enemies[i_sol].dead, "prajurit mati");
+        let lv = s.heroes[&1].level as f32;
+        assert!((s.enemies[i_sol + 1].hp - (6000.0 - lv * 50.0)).abs() < 1e-3, "ratu −(4000 + level×50) tanpa potongan resisten");
+        assert!(s.heroes[&1].exp_gain > exp0, "hadiah ke pemilik misil");
+        assert_eq!(s.nuke_slow.0, 25.0);
+        assert!((s.nuke_slow.1 - (s.time + 15.0)).abs() < 1e-3);
+        // jeda antar misil 30 dtk berlaku untuk semua pemain di map
+        for id in [1, 2] {
+            let h = s.heroes.get_mut(&id).unwrap();
+            h.missiles = 2;
+            h.tower = Some(crate::tower::Placed { x: h.x, z: h.z, lvl: 0, arm: 0.0 });
+        }
+        s.nuke_ready_at = s.time + 30.0;
+        s.control(2, 10, 0, 0, false, press::PLANT);
+        s.step();
+        assert!(s.nukes.is_empty() && s.heroes[&2].missiles == 2, "pemain lain juga harus menunggu jeda");
+        s.nuke_ready_at = s.time;
+        s.control(2, 11, 0, 0, false, press::PLANT);
+        s.step();
+        assert_eq!(s.nukes.len(), 1, "jeda selesai: bisa meluncur");
+        assert!((s.nuke_ready_at - (s.time - s.dt + 30.0)).abs() < 0.05, "jeda 30 dtk dimulai lagi");
+        s.control(1, 12, 0, 0, false, press::PLANT);
+        s.step();
+        assert_eq!(s.nukes.len(), 1, "pemain 1 tertahan jeda dari misil pemain 2");
+        // tap beruntun: banyak L dalam satu tick dari 2 pemain sekaligus → tetap hanya 1 misil
+        s.nukes.clear();
+        s.nuke_ready_at = s.time;
+        for seq in 20..25 {
+            s.control(1, seq, 0, 0, false, press::PLANT);
+            s.control(2, seq, 0, 0, false, press::PLANT);
+        }
+        s.step();
+        for seq in 25..30 {
+            s.control(1, seq, 0, 0, false, press::PLANT);
+            s.step();
+        }
+        assert_eq!(s.nukes.len(), 1, "hanya 1 misil walau tombol ditekan beruntun");
+        assert_eq!(s.heroes[&1].missiles + s.heroes[&2].missiles, 2, "hanya 1 misil terpakai");
+        // harus berdiri dalam radius luncur dari launcher sendiri
+        s.nukes.clear();
+        s.nuke_ready_at = s.time;
+        let r = tun().tower.launch_radius;
+        let h = s.heroes.get_mut(&1).unwrap();
+        let tw = h.tower.as_mut().unwrap();
+        (tw.x, tw.z) = (h.x + r + 1.0, h.z);
+        s.control(1, 40, 0, 0, false, press::PLANT);
+        s.step();
+        assert!(s.nukes.is_empty(), "di luar radius: tidak meluncur");
+        let h = s.heroes.get_mut(&1).unwrap();
+        let tw = h.tower.as_mut().unwrap();
+        (tw.x, tw.z) = (h.x + r - 0.5, h.z);
+        s.control(1, 41, 0, 0, false, press::PLANT);
+        s.step();
+        assert_eq!(s.nukes.len(), 1, "di dalam radius: meluncur");
     }
 
     #[test]
@@ -3270,7 +3532,7 @@ mod tests {
     fn ranged_damage_rolls_within_range() {
         let (mut s, _) = sim_with(1);
         let t = Tuning::default();
-        let (lo, hi) = (6.0 * 0.92, 6.0 * 1.03);
+        let (lo, hi) = (t.bow_dmg[0] * 0.92, t.bow_dmg[0] * 1.03);
         let (mut mn, mut mx, mut sum) = (f32::MAX, f32::MIN, 0.0);
         for _ in 0..5000 {
             let d = s.roll_dmg(t.bow_dmg[0], t.bow_dmg_var);
@@ -3279,8 +3541,9 @@ mod tests {
             mx = mx.max(d);
             sum += d;
         }
-        assert!(mn < lo + 0.05 && mx > hi - 0.05, "seluruh rentang terpakai: {mn}..{mx}");
-        assert!((sum / 5000.0 - 6.0 * 0.975).abs() < 0.05, "rata-rata = tengah rentang");
+        let b0 = t.bow_dmg[0];
+        assert!(mn < lo + b0 * 0.01 && mx > hi - b0 * 0.01, "seluruh rentang terpakai: {mn}..{mx}");
+        assert!((sum / 5000.0 - b0 * 0.975).abs() < b0 * 0.01, "rata-rata = tengah rentang");
         for _ in 0..2000 {
             let (g, d) = (t.gun_vol_dmg(2), s.roll_dmg(t.gun_vol_dmg(2), t.gun_dmg_var));
             assert!((g * 0.95 - 1e-4..=g * 1.05 + 1e-4).contains(&d), "{d}");
@@ -3406,13 +3669,13 @@ mod tests {
         assert_eq!(flat_k(t.bow_cd[0]), 1.0, "panah plastik 0,7 dtk > acuan 0,6 dtk: flat penuh");
         assert!((flat_k(t.bow_cd[5]) - 0.4 / 0.6).abs() < 1e-5);
         assert!((flat_k(t.musou_tick) - 0.1 / 0.6).abs() < 1e-5);
-        // lewat rentetan sungguhan: Combat 40 = +10 flat ×k dibagi 8 peluru, lalu Damage 5 poin = +2,5%
+        // lewat rentetan sungguhan: Combat 40 = +40 × tl_cmb_amt flat ×k dibagi 8 peluru, lalu Damage 5 poin = +2,5%
         let (mut s, _) = sim_with(1);
         s.set_stats(1, Stats { dmg: 5, tal: [40, 0, 0, 0, 0, 0], ..Default::default() });
         s.set_weapon(1, GUN, 0);
         s.enemies.clear();
         s.spawn(Kind::Sol, 0.0, 3.0, (0.0, 0.0));
-        s.enemies[0].hp = 1000.0;
+        s.enemies[0].hp = 10_000.0;
         {
             let h = s.heroes.get_mut(&1).unwrap();
             h.x = 0.0;
@@ -3423,9 +3686,10 @@ mod tests {
         let mut by = s.heroes.remove(&1).unwrap();
         s.fire(&mut by, 0.05, true);
         s.heroes.insert(1, by);
-        let lost = 1000.0 - s.enemies[0].hp;
+        let lost = 10_000.0 - s.enemies[0].hp;
         let k = 1.0 + 5.0 * t.st_dmg_pct / 100.0;
-        let (lo, hi) = ((t.gun_vol_dmg(0) * 0.95 + 10.0 * flat_k(t.gun_cd(0))) * k, (t.gun_vol_dmg(0) * 1.05 + 10.0 * flat_k(t.gun_cd(0))) * k);
+        let fl = 40.0 * t.tl_cmb_amt * flat_k(t.gun_cd(0));
+        let (lo, hi) = ((t.gun_vol_dmg(0) * 0.95 + fl) * k, (t.gun_vol_dmg(0) * 1.05 + fl) * k);
         assert!(lost > lo - 1e-3 && lost < hi + 1e-3, "{lo} <= {lost} <= {hi}");
     }
 

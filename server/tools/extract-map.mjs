@@ -16,9 +16,9 @@ const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
 
 const browser = await chromium.launch({ channel: process.env.PW_CHANNEL, args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
 const page = await browser.newPage();
-// argumen 1 = map Perumahan (map_perumahan.json), 2 = Kebun (map_kebun.json), 3 = Sawah (map_sawah.json); tanpa argumen = Taman (map.json)
-const STAGE = ['1', '2', '3'].includes(process.argv[2]) ? +process.argv[2] : 0;
-const OUT = ['map.json', 'map_perumahan.json', 'map_kebun.json', 'map_sawah.json'][STAGE];
+// argumen 1 = map Perumahan (map_perumahan.json), 2 = Kebun (map_kebun.json), 3 = Sawah (map_sawah.json), 4 = Gudang Kayu (map_gudang.json), 5 = Rawa (map_rawa.json), 6 = Gudang Beras (map_beras.json), 7 = Kandang Ayam (map_kandang.json), 8 = Taman Malam (map_malam.json), 9 = Tempat Sampah (map_sampah.json), 10 = Hutan Bambu (map_bambu.json), 11 = Kebun Tebu (map_tebu.json), 12–19 = Pasar, Kopi, Pantai, Gua, Kaktus, Sawit, Kuil, Kawah (map_<nama>.json) · (map_beras.json); tanpa argumen = Taman (map.json)
+const STAGE = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19'].includes(process.argv[2]) ? +process.argv[2] : 0;
+const OUT = ['map.json', 'map_perumahan.json', 'map_kebun.json', 'map_sawah.json', 'map_gudang.json', 'map_rawa.json', 'map_beras.json', 'map_kandang.json', 'map_malam.json', 'map_sampah.json', 'map_bambu.json', 'map_tebu.json', 'map_pasar.json', 'map_kopi.json', 'map_pantai.json', 'map_gua.json', 'map_kaktus.json', 'map_sawit.json', 'map_kuil.json', 'map_kawah.json'][STAGE];
 await page.goto(pathToFileURL(join(root, 'rakayeet.html')).href + (STAGE ? `?map=${STAGE}&debug` : '?debug'));
 await page.waitForFunction(() => window.RK, null, { timeout: 30000 });
 const out = await page.evaluate(() => {

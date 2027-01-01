@@ -19,7 +19,7 @@ pub struct EnemyTuning {
 
 impl Default for EnemyTuning {
     fn default() -> Self {
-        Self { hp: 17.0, dmg: 6.0, spd: 4.6, rng: 1.9, aggro: 26.0 }
+        Self { hp: 510.0, /* ×30 (1 Jan 2027): angka damage & HP musuh dibesarkan supaya bonus % terlihat */ dmg: 6.0, spd: 4.6, rng: 1.9, aggro: 26.0 }
     }
 }
 
@@ -65,8 +65,8 @@ impl Default for StageTuning {
     fn default() -> Self {
         Self {
             sol: EnemyTuning::default(),
-            cap: EnemyTuning { hp: 119.0, /* HP prajurit 17 (25 Des): kapten 7×, ratu 5× */ dmg: 30.0, spd: 5.0, rng: 2.8, aggro: 30.0 },
-            boss: EnemyTuning { hp: 595.0, dmg: 48.0, spd: 5.5, rng: 4.2, aggro: 999.0 },
+            cap: EnemyTuning { hp: 3570.0, /* HP prajurit 510 (17 × 30): kapten 7×, ratu 5× */ dmg: 30.0, spd: 5.0, rng: 2.8, aggro: 30.0 },
+            boss: EnemyTuning { hp: 17850.0, dmg: 48.0, spd: 5.5, rng: 4.2, aggro: 999.0 },
             sol_per_base: 30, // jumlah semut +30% (25 Des): 23→30, 13→17, 29→38
             sol_center: 17,
             boss_escort: 38,
@@ -109,8 +109,89 @@ impl StageTuning {
         Self { mud_hero_pct: 15.0, mud_enemy_pct: 7.0, ..Self::derived(3) }
     }
 
+    /// Stage Gudang Kayu "Lumber Yard" (rayap & kumbang tanduk): map ke-5, diturunkan dari Sawah dengan aturan yang sama;
+    /// tanpa mekanik khusus (keputusan user 31 Des 2026).
+    pub fn gudang() -> Self {
+        Self::derived(4)
+    }
+
+    /// Stage Rawa "Swamp" (nyamuk): map ke-6, diturunkan dari Gudang Kayu dengan aturan yang sama; tanpa mekanik khusus.
+    pub fn rawa() -> Self {
+        Self::derived(5)
+    }
+
+    /// Stage Gudang Beras "Granary" (kumbang beras): map ke-7, diturunkan dari Rawa dengan aturan yang sama; tanpa mekanik khusus.
+    pub fn beras() -> Self {
+        Self::derived(6)
+    }
+
+    /// Stage Kandang Ayam (kutu) "Chicken Coop": map ke-8, diturunkan dengan aturan yang sama; tanpa mekanik khusus.
+    pub fn kandang() -> Self {
+        Self::derived(7)
+    }
+
+    /// Stage Taman Malam (kunang-kunang) "Night Garden": map ke-9, diturunkan dengan aturan yang sama; tanpa mekanik khusus.
+    pub fn malam() -> Self {
+        Self::derived(8)
+    }
+
+    /// Stage Tempat Sampah (lalat) "Junkyard": map ke-10, diturunkan dengan aturan yang sama; tanpa mekanik khusus.
+    pub fn sampah() -> Self {
+        Self::derived(9)
+    }
+
+    /// Stage Hutan Bambu (kepik busuk) "Bamboo Grove": map ke-11, diturunkan dengan aturan yang sama; tanpa mekanik khusus.
+    pub fn bambu() -> Self {
+        Self::derived(10)
+    }
+
+    /// Stage Kebun Tebu (semut api) "Sugarcane Field": map ke-12, diturunkan dengan aturan yang sama; tanpa mekanik khusus.
+    pub fn tebu() -> Self {
+        Self::derived(11)
+    }
+
+    /// Stage Pasar Tradisional (lalat buah) "Traditional Market": map ke-13, diturunkan dengan aturan yang sama; tanpa mekanik khusus.
+    pub fn pasar() -> Self {
+        Self::derived(12)
+    }
+
+    /// Stage Kebun Kopi (kutu daun) "Coffee Plantation": map ke-14, diturunkan dengan aturan yang sama; tanpa mekanik khusus.
+    pub fn kopi() -> Self {
+        Self::derived(13)
+    }
+
+    /// Stage Pantai (kepiting pasir) "Beach": map ke-15, diturunkan dengan aturan yang sama; tanpa mekanik khusus.
+    pub fn pantai() -> Self {
+        Self::derived(14)
+    }
+
+    /// Stage Gua Kapur (jangkrik gua) "Limestone Cave": map ke-16, diturunkan dengan aturan yang sama; tanpa mekanik khusus.
+    pub fn gua() -> Self {
+        Self::derived(15)
+    }
+
+    /// Stage Kebun Kaktus (kalajengking) "Cactus Garden": map ke-17, diturunkan dengan aturan yang sama; tanpa mekanik khusus.
+    pub fn kaktus() -> Self {
+        Self::derived(16)
+    }
+
+    /// Stage Kebun Sawit (kumbang sawit) "Palm Oil Estate": map ke-18, diturunkan dengan aturan yang sama; tanpa mekanik khusus.
+    pub fn sawit() -> Self {
+        Self::derived(17)
+    }
+
+    /// Stage Kuil Tua (semut hitam) "Old Temple": map ke-19, diturunkan dengan aturan yang sama; tanpa mekanik khusus.
+    pub fn kuil() -> Self {
+        Self::derived(18)
+    }
+
+    /// Stage Kawah Gunung (semut lava) "Volcano Crater": map ke-20, diturunkan dengan aturan yang sama; tanpa mekanik khusus.
+    pub fn kawah() -> Self {
+        Self::derived(19)
+    }
+
     /// Map ke-`i` (0 = Taman): aturan `next_from` diulang `i` kali dari Taman, lalu
-    /// damage pemain ke musuh berkurang 1% tiap 3 map (map 1–3 0%, 4–6 1%, ...) dan
+    /// damage pemain ke musuh berkurang 1% tiap 3 map (map 1–3 0%, 4–6 1%, ...), berhenti di 5% mulai map 16 (1 Jan 2027), dan
     /// tahan knockback +1 poin tiap 5 map (map 1–5 +0, 6–10 +1, ...) (keputusan user 25 Des 2026).
     fn derived(i: u32) -> Self {
         let base = Self::default();
@@ -118,7 +199,7 @@ impl StageTuning {
         for _ in 0..i {
             t = Self::next_from(&t);
         }
-        t.dmg_res = base.dmg_res + (i / 3) as f32;
+        t.dmg_res = base.dmg_res + (i / 3).min(5) as f32;
         t.kb_res_sol = base.kb_res_sol + (i / 5) as f32;
         t.kb_res_big = base.kb_res_big + (i / 5) as f32;
         t
@@ -162,10 +243,26 @@ pub enum Stage {
     Perumahan,
     Kebun,
     Sawah,
+    Gudang,
+    Rawa,
+    Beras,
+    Kandang,
+    Malam,
+    Sampah,
+    Bambu,
+    Tebu,
+    Pasar,
+    Kopi,
+    Pantai,
+    Gua,
+    Kaktus,
+    Sawit,
+    Kuil,
+    Kawah,
 }
 
 impl Stage {
-    pub const ALL: [Stage; 4] = [Stage::Taman, Stage::Perumahan, Stage::Kebun, Stage::Sawah];
+    pub const ALL: [Stage; 20] = [Stage::Taman, Stage::Perumahan, Stage::Kebun, Stage::Sawah, Stage::Gudang, Stage::Rawa, Stage::Beras, Stage::Kandang, Stage::Malam, Stage::Sampah, Stage::Bambu, Stage::Tebu, Stage::Pasar, Stage::Kopi, Stage::Pantai, Stage::Gua, Stage::Kaktus, Stage::Sawit, Stage::Kuil, Stage::Kawah];
     pub fn id(self) -> u8 {
         self as u8
     }
@@ -174,7 +271,7 @@ impl Stage {
     }
     /// Sudah ada layout map-nya (bisa dimainkan).
     pub fn playable(self) -> bool {
-        matches!(self, Stage::Taman | Stage::Perumahan | Stage::Kebun | Stage::Sawah)
+        matches!(self, Stage::Taman | Stage::Perumahan | Stage::Kebun | Stage::Sawah | Stage::Gudang | Stage::Rawa | Stage::Beras | Stage::Kandang | Stage::Malam | Stage::Sampah | Stage::Bambu | Stage::Tebu | Stage::Pasar | Stage::Kopi | Stage::Pantai | Stage::Gua | Stage::Kaktus | Stage::Sawit | Stage::Kuil | Stage::Kawah)
     }
     pub fn name(self) -> &'static str {
         match self {
@@ -182,6 +279,22 @@ impl Stage {
             Stage::Perumahan => "Suburbs",
             Stage::Kebun => "Flower Farm",
             Stage::Sawah => "Rice Field",
+            Stage::Gudang => "Lumber Yard",
+            Stage::Rawa => "Swamp",
+            Stage::Beras => "Granary",
+            Stage::Kandang => "Chicken Coop",
+            Stage::Malam => "Night Garden",
+            Stage::Sampah => "Junkyard",
+            Stage::Bambu => "Bamboo Grove",
+            Stage::Tebu => "Sugarcane Field",
+            Stage::Pasar => "Traditional Market",
+            Stage::Kopi => "Coffee Plantation",
+            Stage::Pantai => "Beach",
+            Stage::Gua => "Limestone Cave",
+            Stage::Kaktus => "Cactus Garden",
+            Stage::Sawit => "Palm Oil Estate",
+            Stage::Kuil => "Old Temple",
+            Stage::Kawah => "Volcano Crater",
         }
     }
 }
@@ -360,6 +473,8 @@ pub struct Tuning {
     /// Harga toko: senjata per tier & item Pelepas Orb.
     pub shop_weapon_price: [u32; 6],
     pub remover_price: u32,
+    /// Tower ketapel bambu (harga, stat per level, peluang upgrade).
+    pub tower: crate::tower::TowerTuning,
     // ---- level & EXP
     pub level_max: u8,
     pub lv_hp: f32,
@@ -386,6 +501,22 @@ pub struct Tuning {
     pub perumahan: StageTuning,
     pub kebun: StageTuning,
     pub sawah: StageTuning,
+    pub gudang: StageTuning,
+    pub rawa: StageTuning,
+    pub beras: StageTuning,
+    pub kandang: StageTuning,
+    pub malam: StageTuning,
+    pub sampah: StageTuning,
+    pub bambu: StageTuning,
+    pub tebu: StageTuning,
+    pub pasar: StageTuning,
+    pub kopi: StageTuning,
+    pub pantai: StageTuning,
+    pub gua: StageTuning,
+    pub kaktus: StageTuning,
+    pub sawit: StageTuning,
+    pub kuil: StageTuning,
+    pub kawah: StageTuning,
 }
 
 /// Total efek Crimson (%) bila senjata berisi 1..10 Crimson (aturan user 30 Des 2026): 5, 11, 19,
@@ -411,8 +542,8 @@ impl Default for Tuning {
             st_aspd: 0.2,
             min_dmg_taken: 2.0,
             dash_cd: 5.0,
-            dash_dmg: 10.0,
-            tl_cmb_amt: 0.25,
+            dash_dmg: 300.0,
+            tl_cmb_amt: 7.5,
             tl_nim_amt: 0.15,
             tl_fort_amt: 100.0,
             tl_aeg_amt: 0.2,
@@ -442,7 +573,7 @@ impl Default for Tuning {
             dash_stun: 0.2,
             dash_grace: 0.15,
             dash_stun_boss: 0.2,
-            musou_dmg: 7.0,
+            musou_dmg: 210.0,
             musou_t: 2.0,
             musou_tick: 0.1,
             musou_orb_t: 0.1,
@@ -454,17 +585,18 @@ impl Default for Tuning {
             heal_small: 0.1,
             ranged_slow_pct: 10.0,
             ranged_slow_t: 0.3,
-            musou_per_dmg: 0.045,
+            musou_per_dmg: 0.0015,
             musou_hurt_sol: 5.0,
             musou_hurt_big: 10.0,
+            // damage pemain ×30 (1 Jan 2027), seimbang dengan HP musuh ×30
             weapon_dmg: [
-                [20.0, 20.0, 32.0, 46.0],
-                [19.0, 19.0, 26.0, 42.0],
-                [30.0, 30.0, 44.0, 64.0],
-                [32.0, 32.0, 40.0, 76.0],
+                [600.0, 600.0, 960.0, 1380.0],
+                [570.0, 570.0, 780.0, 1260.0],
+                [900.0, 900.0, 1320.0, 1920.0],
+                [960.0, 960.0, 1200.0, 2280.0],
             ],
             tier_mul: [1.0, 1.1, 1.22, 1.45, 1.71, 1.9],
-            bow_dmg: [6.0, 6.4, 6.9, 7.4478, 9.3843, 11.7244],
+            bow_dmg: [180.0, 192.0, 207.0, 223.434, 281.529, 351.732],
             gun_dmg_var: [-5.0, 5.0],
             bow_dmg_var: [-8.0, 3.0],
             bow_cd: [0.7, 0.6, 0.55, 0.5, 0.45, 0.4],
@@ -504,7 +636,8 @@ impl Default for Tuning {
             def_cap: 75.0,
             buff_def_pct: 10.0,
             fx_azure: fx_scaled(0.6),
-            fx_indigo: fx_scaled(0.15),
+            // total slow (dasar 10% + Indigo): 5 orb = 25%, 10 orb = 55%; bertingkat mengikuti deret prima (pangkat 0,818)
+            fx_indigo: [2.68, 5.11, 7.99, 11.3, 15.0, 20.2, 25.65, 31.37, 37.83, 45.0],
             orb_min_delay_pct: 40.0,
             orb_up_cost: [2500, 5000, 10000, 20000, 40000, 80000, 160000],
             orb_up_ok: [83.0, 73.0, 61.0, 47.0, 23.0, 11.0, 5.0],
@@ -517,6 +650,7 @@ impl Default for Tuning {
             forge_split: [60.0, 25.0, 10.0, 5.0],
             shop_weapon_price: [10_000, 50_000, 250_000, 1_000_000, 3_000_000, 8_000_000],
             remover_price: 20_000,
+            tower: Default::default(),
             level_max: 50,
             lv_hp: 0.02,
             lv_dmg: 0.005,
@@ -537,6 +671,22 @@ impl Default for Tuning {
             perumahan: StageTuning::perumahan(),
             kebun: StageTuning::kebun(),
             sawah: StageTuning::sawah(),
+            gudang: StageTuning::gudang(),
+            rawa: StageTuning::rawa(),
+            beras: StageTuning::beras(),
+            kandang: StageTuning::kandang(),
+            malam: StageTuning::malam(),
+            sampah: StageTuning::sampah(),
+            bambu: StageTuning::bambu(),
+            tebu: StageTuning::tebu(),
+            pasar: StageTuning::pasar(),
+            kopi: StageTuning::kopi(),
+            pantai: StageTuning::pantai(),
+            gua: StageTuning::gua(),
+            kaktus: StageTuning::kaktus(),
+            sawit: StageTuning::sawit(),
+            kuil: StageTuning::kuil(),
+            kawah: StageTuning::kawah(),
         }
     }
 }
@@ -548,6 +698,22 @@ impl Tuning {
             Stage::Perumahan => &self.perumahan,
             Stage::Kebun => &self.kebun,
             Stage::Sawah => &self.sawah,
+            Stage::Gudang => &self.gudang,
+            Stage::Rawa => &self.rawa,
+            Stage::Beras => &self.beras,
+            Stage::Kandang => &self.kandang,
+            Stage::Malam => &self.malam,
+            Stage::Sampah => &self.sampah,
+            Stage::Bambu => &self.bambu,
+            Stage::Tebu => &self.tebu,
+            Stage::Pasar => &self.pasar,
+            Stage::Kopi => &self.kopi,
+            Stage::Pantai => &self.pantai,
+            Stage::Gua => &self.gua,
+            Stage::Kaktus => &self.kaktus,
+            Stage::Sawit => &self.sawit,
+            Stage::Kuil => &self.kuil,
+            Stage::Kawah => &self.kawah,
         }
     }
 
@@ -788,7 +954,7 @@ impl Tuning {
         chk("exp_easy_until", self.exp_easy_until as f32, 2.0, 200.0);
         chk("exp_hard_first", self.exp_hard_first as f32, 1.0, 1e9);
         chk("exp_hard_pct", self.exp_hard_pct, 0.0, 100.0);
-        for (sn, st) in [("taman", &self.taman), ("perumahan", &self.perumahan), ("kebun", &self.kebun), ("sawah", &self.sawah)] {
+        for (sn, st) in [("taman", &self.taman), ("perumahan", &self.perumahan), ("kebun", &self.kebun), ("sawah", &self.sawah), ("gudang", &self.gudang), ("rawa", &self.rawa), ("beras", &self.beras), ("kandang", &self.kandang), ("malam", &self.malam), ("sampah", &self.sampah), ("bambu", &self.bambu), ("tebu", &self.tebu), ("pasar", &self.pasar), ("kopi", &self.kopi), ("pantai", &self.pantai), ("gua", &self.gua), ("kaktus", &self.kaktus), ("sawit", &self.sawit), ("kuil", &self.kuil), ("kawah", &self.kawah)] {
             for (n, t) in [("sol", &st.sol), ("cap", &st.cap), ("boss", &st.boss)] {
                 chk(&format!("{sn}.{n}.hp"), t.hp, 1.0, 1e7);
                 chk(&format!("{sn}.{n}.dmg"), t.dmg, 0.0, 100000.0);
@@ -816,6 +982,7 @@ impl Tuning {
             }
         }
         e.append(&mut x);
+        self.tower.validate(&mut e);
         if e.is_empty() {
             Ok(())
         } else {
@@ -853,6 +1020,14 @@ pub fn set(t: Tuning) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn indigo_total_slow_hits_25_at_5_and_55_at_10() {
+        let t = Tuning::default();
+        assert!((t.ranged_slow_pct + t.fx_indigo[4] - 25.0).abs() < 1e-4);
+        assert!((t.ranged_slow_pct + t.fx_indigo[9] - 55.0).abs() < 1e-4);
+        assert!(t.fx_indigo.windows(2).all(|w| w[1] > w[0]));
+    }
+
     use super::*;
 
     #[test]
@@ -922,7 +1097,7 @@ mod tests {
     fn sawah_is_derived_from_kebun_and_has_mud() {
         let (a, b) = (StageTuning::kebun(), StageTuning::sawah());
         assert!((b.sol.hp - a.sol.hp * 1.17).abs() < 1e-3 && (b.cap.hp - b.sol.hp * 7.0).abs() < 1e-2 && (b.boss.hp - b.cap.hp * 5.0).abs() < 1e-1);
-        assert!((b.sol.hp - 27.23).abs() < 0.01 && (b.cap.hp - 190.6).abs() < 0.1 && (b.boss.hp - 953.0).abs() < 0.5);
+        assert!((b.sol.hp - 816.9).abs() < 0.3 && (b.cap.hp - 5718.0).abs() < 3.0 && (b.boss.hp - 28590.0).abs() < 15.0);
         assert!((b.sol.dmg - 8.66).abs() < 0.01 && (b.cap.dmg - 43.3).abs() < 0.05 && (b.boss.dmg - 69.3).abs() < 0.05);
         assert_eq!((b.sol_per_base, b.sol_center, b.boss_escort, b.max_alive), (45, 32, 53, 400));
         assert_eq!((b.exp_sol, b.exp_cap, b.exp_boss, b.coin_sol, b.coin_cap, b.coin_boss), (4.0, 6.0, 19.0, 13.0, 39.0, 308.0));
@@ -930,8 +1105,90 @@ mod tests {
         assert_eq!((b.mud_hero_pct, b.mud_enemy_pct), (15.0, 7.0));
         assert_eq!((a.mud_hero_pct, StageTuning::default().mud_enemy_pct), (0.0, 0.0), "map lain tanpa lumpur");
         assert_eq!(Tuning::default().stage(Stage::Sawah), &b);
-        assert!(Stage::Sawah.playable() && Stage::from_id(3) == Some(Stage::Sawah) && Stage::from_id(4).is_none());
+        assert!(Stage::Sawah.playable() && Stage::from_id(3) == Some(Stage::Sawah));
         assert_eq!(Stage::Sawah.name(), "Rice Field");
+    }
+
+    #[test]
+    fn gudang_is_derived_from_sawah_without_mud() {
+        let (a, b) = (StageTuning::sawah(), StageTuning::gudang());
+        assert!((b.sol.hp - a.sol.hp * 1.17).abs() < 1e-2 && (b.cap.hp - b.sol.hp * 7.0).abs() < 1e-2 && (b.boss.hp - b.cap.hp * 5.0).abs() < 1e-1);
+        assert!((b.sol.dmg / a.sol.dmg - 1.13).abs() < 1e-4 && (b.boss.spd / a.boss.spd - 1.02).abs() < 1e-4);
+        assert_eq!((b.sol_per_base, b.sol_center, b.boss_escort, b.max_alive), (50, 37, 58, 400));
+        assert_eq!((b.exp_sol, b.exp_cap, b.exp_boss, b.coin_sol, b.coin_cap, b.coin_boss), (5.0, 8.0, 23.0, 14.0, 42.0, 330.0));
+        assert_eq!((b.kb_res_sol, b.kb_res_big, b.dmg_res, b.bases), (0.0, 40.0, 1.0, 4));
+        assert_eq!((b.mud_hero_pct, b.mud_enemy_pct), (0.0, 0.0), "tanpa lumpur");
+        assert_eq!(Tuning::default().stage(Stage::Gudang), &b);
+        assert!(Stage::Gudang.playable() && Stage::from_id(4) == Some(Stage::Gudang));
+        assert_eq!(Stage::Gudang.name(), "Lumber Yard");
+    }
+
+    #[test]
+    fn rawa_is_derived_from_gudang_without_mud() {
+        let (a, b) = (StageTuning::gudang(), StageTuning::rawa());
+        assert!((b.sol.hp - a.sol.hp * 1.17).abs() < 1e-2 && (b.cap.hp - b.sol.hp * 7.0).abs() < 1e-2 && (b.boss.hp - b.cap.hp * 5.0).abs() < 1e-1);
+        assert!((b.sol.dmg / a.sol.dmg - 1.13).abs() < 1e-4 && (b.boss.spd / a.boss.spd - 1.02).abs() < 1e-4);
+        assert_eq!((b.sol_per_base, b.sol_center, b.boss_escort, b.max_alive), (55, 42, 63, 400));
+        assert_eq!((b.exp_sol, b.exp_cap, b.exp_boss, b.coin_sol, b.coin_cap, b.coin_boss), (6.0, 10.0, 27.0, 15.0, 45.0, 354.0));
+        assert_eq!((b.kb_res_sol, b.kb_res_big, b.dmg_res, b.bases), (1.0, 41.0, 1.0, 4));
+        assert_eq!((b.mud_hero_pct, b.mud_enemy_pct), (0.0, 0.0), "tanpa lumpur");
+        assert_eq!(Tuning::default().stage(Stage::Rawa), &b);
+        assert!(Stage::Rawa.playable() && Stage::from_id(5) == Some(Stage::Rawa));
+        assert_eq!(Stage::Rawa.name(), "Swamp");
+    }
+
+    #[test]
+    fn beras_is_derived_from_rawa_without_mud() {
+        let (a, b) = (StageTuning::rawa(), StageTuning::beras());
+        assert!((b.sol.hp - a.sol.hp * 1.17).abs() < 1e-2 && (b.cap.hp - b.sol.hp * 7.0).abs() < 1e-1 && (b.boss.hp - b.cap.hp * 5.0).abs() < 1e-1);
+        assert!((b.sol.dmg / a.sol.dmg - 1.13).abs() < 1e-4 && (b.boss.spd / a.boss.spd - 1.02).abs() < 1e-4);
+        assert_eq!((b.sol_per_base, b.sol_center, b.boss_escort, b.max_alive), (60, 47, 68, 400));
+        assert_eq!((b.exp_sol, b.exp_cap, b.exp_boss, b.coin_sol, b.coin_cap, b.coin_boss), (8.0, 12.0, 32.0, 17.0, 49.0, 379.0));
+        assert_eq!((b.kb_res_sol, b.kb_res_big, b.dmg_res, b.bases), (1.0, 41.0, 2.0, 4));
+        assert_eq!((b.mud_hero_pct, b.mud_enemy_pct), (0.0, 0.0), "tanpa lumpur");
+        assert_eq!(Tuning::default().stage(Stage::Beras), &b);
+        assert!(Stage::Beras.playable() && Stage::from_id(6) == Some(Stage::Beras) && Stage::from_id(7) == Some(Stage::Kandang));
+        assert_eq!(Stage::Beras.name(), "Granary");
+    }
+
+    #[test]
+    fn maps_8_to_12_follow_the_derived_ratio() {
+        let list = [(Stage::Beras, StageTuning::beras()), (Stage::Kandang, StageTuning::kandang()), (Stage::Malam, StageTuning::malam()), (Stage::Sampah, StageTuning::sampah()), (Stage::Bambu, StageTuning::bambu()), (Stage::Tebu, StageTuning::tebu())];
+        let names = ["Chicken Coop", "Night Garden", "Junkyard", "Bamboo Grove", "Sugarcane Field"];
+        for k in 1..list.len() {
+            let ((_, a), (st, b)) = (&list[k - 1], &list[k]);
+            assert!((b.sol.hp / a.sol.hp - 1.17).abs() < 1e-3 && (b.cap.hp - b.sol.hp * 7.0).abs() < 1.0 && (b.boss.hp - b.cap.hp * 5.0).abs() < 1.0);
+            assert!((b.sol.dmg / a.sol.dmg - 1.13).abs() < 1e-4 && (b.boss.spd / a.boss.spd - 1.02).abs() < 1e-4);
+            assert_eq!(b.sol_per_base, a.sol_per_base + 5);
+            assert!(b.exp_sol >= a.exp_sol && b.coin_boss > a.coin_boss);
+            assert_eq!((b.mud_hero_pct, b.mud_enemy_pct, b.bases), (0.0, 0.0, 4));
+            assert_eq!(Tuning::default().stage(*st), b);
+            assert!(st.playable() && Stage::from_id(st.id()) == Some(*st));
+            assert_eq!(st.name(), names[k - 1]);
+        }
+        assert_eq!(Stage::Tebu.id(), 11);
+    }
+
+    #[test]
+    fn maps_13_to_20_follow_the_derived_ratio_and_dmg_res_stops_at_5() {
+        let list = [(Stage::Tebu, StageTuning::tebu()), (Stage::Pasar, StageTuning::pasar()), (Stage::Kopi, StageTuning::kopi()), (Stage::Pantai, StageTuning::pantai()), (Stage::Gua, StageTuning::gua()), (Stage::Kaktus, StageTuning::kaktus()), (Stage::Sawit, StageTuning::sawit()), (Stage::Kuil, StageTuning::kuil()), (Stage::Kawah, StageTuning::kawah())];
+        let names = ["Traditional Market", "Coffee Plantation", "Beach", "Limestone Cave", "Cactus Garden", "Palm Oil Estate", "Old Temple", "Volcano Crater"];
+        for k in 1..list.len() {
+            let ((_, a), (st, b)) = (&list[k - 1], &list[k]);
+            assert!((b.sol.hp / a.sol.hp - 1.17).abs() < 1e-3 && (b.cap.hp - b.sol.hp * 7.0).abs() < 1.0 && (b.boss.hp - b.cap.hp * 5.0).abs() < 1.0);
+            assert!((b.sol.dmg / a.sol.dmg - 1.13).abs() < 1e-4 && (b.boss.spd / a.boss.spd - 1.02).abs() < 1e-4);
+            assert_eq!(b.sol_per_base, a.sol_per_base + 5);
+            assert!(b.exp_sol >= a.exp_sol && b.coin_boss > a.coin_boss);
+            assert_eq!((b.mud_hero_pct, b.mud_enemy_pct, b.bases), (0.0, 0.0, 4));
+            assert_eq!(Tuning::default().stage(*st), b);
+            assert!(st.playable() && Stage::from_id(st.id()) == Some(*st));
+            assert_eq!(st.name(), names[k - 1]);
+        }
+        let dr: Vec<f32> = list.iter().map(|(_, t)| t.dmg_res).collect();
+        assert_eq!(dr, vec![3.0, 4.0, 4.0, 4.0, 5.0, 5.0, 5.0, 5.0, 5.0], "map 12–20: naik 1% tiap 3 map, berhenti di 5% mulai map 16");
+        assert_eq!(Stage::Kawah.id(), 19);
+        assert!(Stage::from_id(20).is_none());
+        Tuning::default().validate().expect("default valid");
     }
 
     #[test]
@@ -943,7 +1200,7 @@ mod tests {
         assert_eq!(t.taman.sol.dmg, 6.0);
         assert_eq!(t.taman.coin_boss, 999.0);
         assert_eq!(t.perumahan, StageTuning::perumahan(), "perumahan memakai default");
-        assert_eq!(t.musou_per_dmg, 0.045);
+        assert_eq!(t.musou_per_dmg, 0.0015);
         let bad = Tuning { dash_cd: -1.0, musou_radius: f32::NAN, ..Tuning::default() };
         let errs = bad.validate().unwrap_err();
         assert!(errs.iter().any(|e| e.starts_with("dash_cd")));

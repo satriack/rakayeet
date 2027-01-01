@@ -1,4 +1,4 @@
-//! Toko: beli senjata (semua jenis & tier) dan item Pelepas Orb pakai coin. Toko tidak menjual orb.
+//! Toko: beli senjata (semua jenis & tier), item Pelepas Orb, dan tower +0 pakai coin. Toko tidak menjual orb.
 
 use axum::{extract::State, http::HeaderMap, http::StatusCode, response::Response, Json};
 use serde::Deserialize;
@@ -15,6 +15,9 @@ pub struct Buy {
     weapon: Option<WeaponPick>,
     /// Item Pelepas Orb (jumlah, 1..10).
     remover: Option<u32>,
+    /// Tower ketapel +0 (sekali per akun, level akun minimal).
+    #[serde(default)]
+    tower: bool,
 }
 
 #[derive(Deserialize)]
@@ -27,6 +30,7 @@ struct WeaponPick {
 enum Goods {
     Weapon(u8, u8),
     Remover(u32),
+    Tower,
 }
 
 pub async fn buy(State(st): State<ApiState>, h: HeaderMap, Json(b): Json<Buy>) -> Response {
@@ -35,18 +39,21 @@ pub async fn buy(State(st): State<ApiState>, h: HeaderMap, Json(b): Json<Buy>) -
         Err(r) => return r,
     };
     let t = crate::tuning::get();
-    let goods = match (b.weapon, b.remover) {
-        (Some(w), None) if w.ci < WEAPONS && w.ti < TIERS => Goods::Weapon(w.ci, w.ti),
-        (None, Some(n)) if (1..=10).contains(&n) => Goods::Remover(n),
+    let goods = match (b.weapon, b.remover, b.tower) {
+        (Some(w), None, false) if w.ci < WEAPONS && w.ti < TIERS => Goods::Weapon(w.ci, w.ti),
+        (None, Some(n), false) if (1..=10).contains(&n) => Goods::Remover(n),
+        (None, None, true) => Goods::Tower,
         _ => return err(StatusCode::BAD_REQUEST, "bad_request"),
     };
     let (what, cost) = match goods {
         Goods::Weapon(ci, ti) => (format!("weapon:{ci}:{ti}"), t.shop_weapon_price[ti as usize] as i64),
         Goods::Remover(n) => (format!("remover:{n}"), t.remover_price as i64 * n as i64),
+        Goods::Tower => ("tower".to_owned(), t.tower.price as i64),
     };
     let run = async {
         let mut tx = db.begin().await?;
-        let coins: i64 = sqlx::query_scalar("SELECT coins FROM users WHERE id=$1 FOR UPDATE").bind(u.id).fetch_one(&mut *tx).await?;
+        let (coins, exp, tower): (i64, i64, Option<i16>) =
+            sqlx::query_as("SELECT coins, exp, tower_lvl FROM users WHERE id=$1 FOR UPDATE").bind(u.id).fetch_one(&mut *tx).await?;
         if coins < cost {
             return Ok(Some("no_coins"));
         }
@@ -70,6 +77,15 @@ pub async fn buy(State(st): State<ApiState>, h: HeaderMap, Json(b): Json<Buy>) -
             }
             Goods::Remover(n) => {
                 sqlx::query("UPDATE users SET orb_removers = orb_removers + $2 WHERE id=$1").bind(u.id).bind(n as i32).execute(&mut *tx).await?;
+            }
+            Goods::Tower => {
+                if tower.is_some() {
+                    return Ok(Some("tower_owned"));
+                }
+                if crate::coop::level_for(exp.max(0) as u64) < t.tower.min_level {
+                    return Ok(Some("level_low"));
+                }
+                sqlx::query("UPDATE users SET tower_lvl = 0 WHERE id=$1").bind(u.id).execute(&mut *tx).await?;
             }
         }
         sqlx::query("UPDATE users SET coins = coins - $2 WHERE id=$1").bind(u.id).bind(cost).execute(&mut *tx).await?;

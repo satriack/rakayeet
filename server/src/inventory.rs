@@ -415,8 +415,8 @@ pub(crate) async fn view_json(db: &PgPool, uid: i64) -> Result<serde_json::Value
     let t = crate::tuning::get();
     let all = items(db, uid).await?;
     let fz = forged(db, uid).await?;
-    let (coins, done, removers): (i64, bool, i32) =
-        sqlx::query_as("SELECT coins, starter_done, orb_removers FROM users WHERE id=$1").bind(uid).fetch_one(db).await?;
+    let (coins, done, removers, exp, tower): (i64, bool, i32, i64, Option<i16>) =
+        sqlx::query_as("SELECT coins, starter_done, orb_removers, exp, tower_lvl FROM users WHERE id=$1").bind(uid).fetch_one(db).await?;
     let weapons: Vec<_> = weapons_of(&all, &fz)
         .into_iter()
         .map(|w| {
@@ -434,6 +434,7 @@ pub(crate) async fn view_json(db: &PgPool, uid: i64) -> Result<serde_json::Value
     let fx_val = [t.fx_crimson, t.fx_violet_melee, t.fx_violet_bow, t.fx_solaris, t.fx_verdant, t.fx_azure, t.fx_indigo];
     Ok(json!({
             "coins": coins.max(0), "starter": !done, "removers": removers.max(0), "count": all.len(), "count_w": all.iter().filter(|i| i.kind == KIND_WEAPON).count(), "count_o": orbs.len(), "max_w": t.inv_max_weapon, "max_o": t.inv_max_orb, "weapons": weapons, "orbs": orbs,
+            "tower": tower, "level": crate::coop::level_for(exp.max(0) as u64), "tower_cfg": &t.tower,
             "cfg": {
                 "cost": t.orb_up_cost, "ok": t.orb_up_ok, "both": t.orb_up_both, "one": t.orb_up_one,
                 "forge_cost": t.forge_cost, "forge_max": FORGE_MAX, "remover_price": t.remover_price, "shop_weapon_price": t.shop_weapon_price,
@@ -872,7 +873,7 @@ mod tests {
         assert_eq!((f.dmg, f.spd), (11.0, 1.0), "jenis campur dihitung terpisah");
         let f = fx(&t, 4, &[(AZURE, 3), (INDIGO, 0), (INDIGO, 0)]);
         assert_eq!(f.kb, 0.0, "Azure tidak cocok untuk panah");
-        assert!((f.slow - 1.65).abs() < 1e-4 && (f.slow_t - 0.011).abs() < 1e-6);
+        assert!((f.slow - 5.11).abs() < 1e-4 && (f.slow_t - 0.011).abs() < 1e-6);
         assert!((fx(&t, 4, &[(VIOLET_RANGED, 0)]).delay - 1.5).abs() < 1e-4);
         assert!((fx(&t, 5, &[(VIOLET_RANGED, 0); 10]).delay - 47.1).abs() < 1e-3);
     }

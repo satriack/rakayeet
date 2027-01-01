@@ -348,11 +348,28 @@ const GROUPS = [
   ['level', 'Level & EXP', ['level_max', 'lv_hp', 'lv_dmg', 'lv_mus_dmg', 'lv_dash_dmg', 'lv_dash_stun', 'lv_dash_cd', 'lv_spd', 'exp_win', 'exp_lose', 'exp_lv2', 'exp_easy_step', 'exp_easy_until', 'exp_hard_first', 'exp_hard_pct']],
   ['weapon', 'Senjata', ['melee_kb_tier', 'bow_kb_m', 'gun_kb_m', 'ranged_kb_tier']],
   ['orb', 'Orb, tempa & toko', ['orb_min_delay_pct', 'forge_cost', 'remover_price']],
+  ['tower', 'Nuke Launcher (tombol L / PLANT)', []],
   ['bag', 'Tas & kotak hadiah', ['box_w_def', 'box_w_atk', 'box_w_heal', 'box_w_orb', 'inv_max_weapon', 'inv_max_orb']],
   ['taman', 'Stage Taman (semut)', ['hit_stun', 'hit_stun_boss', 'dash_stun', 'dash_stun_boss', 'musou_hurt_sol', 'musou_hurt_big']],
   ['perumahan', 'Stage Perumahan Los Angeles (kecoa)', []],
   ['kebun', 'Stage Kebun Bunga (tawon)', []],
   ['sawah', 'Stage Sawah / Rice Field (wereng & belalang)', []],
+  ['gudang', 'Stage Gudang Kayu / Lumber Yard (rayap & kumbang tanduk)', []],
+  ['rawa', 'Stage Rawa / Swamp (nyamuk)', []],
+  ['beras', 'Stage Gudang Beras / Granary (kumbang beras)', []],
+  ['kandang', 'Stage Kandang Ayam / Chicken Coop (kutu)', []],
+  ['malam', 'Stage Taman Malam / Night Garden (kunang-kunang)', []],
+  ['sampah', 'Stage Tempat Sampah / Junkyard (lalat)', []],
+  ['bambu', 'Stage Hutan Bambu / Bamboo Grove (kepik busuk)', []],
+  ['tebu', 'Stage Kebun Tebu / Sugarcane Field (semut api)', []],
+  ['pasar', 'Stage Pasar Tradisional / Traditional Market (lalat buah)', []],
+  ['kopi', 'Stage Kebun Kopi / Coffee Plantation (kutu daun)', []],
+  ['pantai', 'Stage Pantai / Beach (kepiting pasir)', []],
+  ['gua', 'Stage Gua Kapur / Limestone Cave (jangkrik gua)', []],
+  ['kaktus', 'Stage Kebun Kaktus / Cactus Garden (kalajengking)', []],
+  ['sawit', 'Stage Kebun Sawit / Palm Oil Estate (kumbang sawit)', []],
+  ['kuil', 'Stage Kuil Tua / Old Temple (semut hitam)', []],
+  ['kawah', 'Stage Kawah Gunung / Volcano Crater (semut lava)', []],
 ];
 /* angka per stage (tersimpan di config.taman / config.perumahan / config.kebun); label "semut" = musuh kecil map itu */
 const STAGE_FIELDS = [['sol_per_base', 'Musuh kecil per markas/spot', 1], ['sol_center', 'Musuh kecil di tengah', 1], ['boss_escort', 'Pengawal ratu', 1], ['max_alive', 'Maks musuh hidup sekaligus', 1], ['stalk_spots', 'Titik prajurit pemburu (acak, tanpa respawn)', 1], ['stalk_per_spot', 'Prajurit pemburu per titik', 1],
@@ -398,7 +415,7 @@ function tuningView(root) {
         }
         d.append(g);
       }
-      const SK = { taman: 'taman', perumahan: 'perumahan', kebun: 'kebun', sawah: 'sawah' }[key];
+      const SK = { taman: 'taman', perumahan: 'perumahan', kebun: 'kebun', sawah: 'sawah', gudang: 'gudang', rawa: 'rawa', beras: 'beras', kandang: 'kandang', malam: 'malam', sampah: 'sampah', bambu: 'bambu', tebu: 'tebu', pasar: 'pasar', kopi: 'kopi', pantai: 'pantai', gua: 'gua', kaktus: 'kaktus', sawit: 'sawit', kuil: 'kuil', kawah: 'kawah' }[key];
       if (SK) {
         const g = el('div', { class: 'g' });
         for (const [k, label, int] of SK === 'sawah' ? STAGE_FIELDS.concat([['mud_hero_pct', 'Lumpur: gerak pemain berkurang (%) — dash tidak terpengaruh'], ['mud_enemy_pct', 'Lumpur: gerak musuh berkurang (%) — bertumpuk dengan slow Indigo']]) : STAGE_FIELDS) {
@@ -408,11 +425,11 @@ function tuningView(root) {
         }
         d.append(g);
         const et = el('table', { class: 'mt' }, el('tr', null, el('th'), ...ENEMY.map(x => el('th', { textContent: x[1] }))));
-        const NM = SK === 'taman' ? [['sol', 'Semut'], ['cap', 'Kapten semut'], ['boss', 'Ratu semut']] : SK === 'sawah' ? [['sol', 'Wereng'], ['cap', 'Kapten belalang'], ['boss', 'Ratu belalang']] : SK === 'kebun' ? [['sol', 'Tawon'], ['cap', 'Kapten tawon'], ['boss', 'Ratu tawon']] : [['sol', 'Kecoa'], ['cap', 'Kapten kecoa'], ['boss', 'Ratu kecoa']];
+        const NM = SK === 'taman' ? [['sol', 'Semut'], ['cap', 'Kapten semut'], ['boss', 'Ratu semut']] : SK === 'sawah' ? [['sol', 'Wereng'], ['cap', 'Kapten belalang'], ['boss', 'Ratu belalang']] : SK === 'kandang' ? [['sol', 'Kutu'], ['cap', 'Kapten caplak'], ['boss', 'Ratu kutu']] : SK === 'malam' ? [['sol', 'Kunang-kunang'], ['cap', 'Kapten kunang oranye'], ['boss', 'Ratu kunang-kunang']] : SK === 'sampah' ? [['sol', 'Lalat'], ['cap', 'Kapten lalat hijau'], ['boss', 'Ratu lalat']] : SK === 'bambu' ? [['sol', 'Kepik busuk'], ['cap', 'Kapten kepik coklat'], ['boss', 'Ratu kepik busuk']] : SK === 'tebu' ? [['sol', 'Semut api'], ['cap', 'Kapten semut api'], ['boss', 'Ratu semut api']] : SK === 'pasar' ? [['sol', 'Lalat buah'], ['cap', 'Kapten lalat hijau'], ['boss', 'Ratu lalat buah']] : SK === 'kopi' ? [['sol', 'Kutu daun'], ['cap', 'Kapten kepik'], ['boss', 'Ratu kutu daun']] : SK === 'pantai' ? [['sol', 'Kepiting pasir'], ['cap', 'Kapten undur-undur'], ['boss', 'Ratu kepiting']] : SK === 'gua' ? [['sol', 'Jangkrik gua'], ['cap', 'Kapten jangkrik besar'], ['boss', 'Ratu jangkrik gua']] : SK === 'kaktus' ? [['sol', 'Kalajengking'], ['cap', 'Kapten kalajengking hitam'], ['boss', 'Ratu kalajengking']] : SK === 'sawit' ? [['sol', 'Kumbang sawit'], ['cap', 'Kapten kumbang tanduk'], ['boss', 'Ratu kumbang sawit']] : SK === 'kuil' ? [['sol', 'Semut hitam'], ['cap', 'Kapten semut prajurit'], ['boss', 'Ratu semut hitam']] : SK === 'kawah' ? [['sol', 'Semut lava'], ['cap', 'Kapten semut magma'], ['boss', 'Ratu semut lava']] : SK === 'beras' ? [['sol', 'Kutu beras'], ['cap', 'Kapten kumbang hitam'], ['boss', 'Ratu kutu beras']] : SK === 'rawa' ? [['sol', 'Nyamuk'], ['cap', 'Kapten nyamuk'], ['boss', 'Ratu nyamuk']] : SK === 'gudang' ? [['sol', 'Rayap'], ['cap', 'Kapten kumbang tanduk'], ['boss', 'Ratu rayap']] : SK === 'kebun' ? [['sol', 'Tawon'], ['cap', 'Kapten tawon'], ['boss', 'Ratu tawon']] : [['sol', 'Kecoa'], ['cap', 'Kapten kecoa'], ['boss', 'Ratu kecoa']];
         for (const [k, label] of NM)
           et.append(el('tr', null, el('th', { textContent: label }), ...ENEMY.map(([f]) => { const i = num(cur[SK][k][f], def[SK][k][f]); inputs.push([[SK, k, f], null, null, i, 'path']); return el('td', null, i); })));
         d.append(el('h3', { textContent: NM.map(x => x[1]).join(', ') }), et);
-        d.prepend(el('p', { class: 'mut', textContent: SK === 'taman' ? 'Musuh, jumlah, hadiah, dan efek khusus map Taman (semut).' : SK === 'sawah' ? 'Map Sawah / Rice Field (wereng & belalang) — terbuka setelah ratu tawon kalah. Petak lumpur memperlambat pemain & musuh.' : SK === 'kebun' ? 'Map Kebun Bunga & Peternakan Lebah (tawon) — terbuka setelah ratu kecoa kalah.' : 'Map Perumahan Los Angeles (kecoa) — terbuka setelah ratu semut kalah.' }));
+        d.prepend(el('p', { class: 'mut', textContent: SK === 'taman' ? 'Musuh, jumlah, hadiah, dan efek khusus map Taman (semut).' : SK === 'kandang' ? 'Map Kandang Ayam / Chicken Coop (kutu) — terbuka setelah ratu kutu beras kalah.' : SK === 'malam' ? 'Map Taman Malam / Night Garden (kunang-kunang) — terbuka setelah ratu kutu kalah.' : SK === 'sampah' ? 'Map Tempat Sampah / Junkyard (lalat) — terbuka setelah ratu kunang-kunang kalah.' : SK === 'bambu' ? 'Map Hutan Bambu / Bamboo Grove (kepik busuk) — terbuka setelah ratu lalat kalah.' : SK === 'tebu' ? 'Map Kebun Tebu / Sugarcane Field (semut api) — terbuka setelah ratu kepik busuk kalah.' : SK === 'pasar' ? 'Map Pasar Tradisional / Traditional Market (lalat buah) — terbuka setelah ratu semut api kalah.' : SK === 'kopi' ? 'Map Kebun Kopi / Coffee Plantation (kutu daun) — terbuka setelah ratu lalat buah kalah.' : SK === 'pantai' ? 'Map Pantai / Beach (kepiting pasir) — terbuka setelah ratu kutu daun kalah.' : SK === 'gua' ? 'Map Gua Kapur / Limestone Cave (jangkrik gua) — terbuka setelah ratu kepiting kalah.' : SK === 'kaktus' ? 'Map Kebun Kaktus / Cactus Garden (kalajengking) — terbuka setelah ratu jangkrik gua kalah.' : SK === 'sawit' ? 'Map Kebun Sawit / Palm Oil Estate (kumbang sawit) — terbuka setelah ratu kalajengking kalah.' : SK === 'kuil' ? 'Map Kuil Tua / Old Temple (semut hitam) — terbuka setelah ratu kumbang sawit kalah.' : SK === 'kawah' ? 'Map Kawah Gunung / Volcano Crater (semut lava) — terbuka setelah ratu semut hitam kalah.' : SK === 'beras' ? 'Map Gudang Beras / Granary (kumbang beras) — terbuka setelah ratu nyamuk kalah.' : SK === 'rawa' ? 'Map Rawa / Swamp (nyamuk) — terbuka setelah ratu rayap kalah.' : SK === 'gudang' ? 'Map Gudang Kayu / Lumber Yard (rayap & kumbang tanduk) — terbuka setelah ratu belalang kalah.' : SK === 'sawah' ? 'Map Sawah / Rice Field (wereng & belalang) — terbuka setelah ratu tawon kalah. Petak lumpur memperlambat pemain & musuh.' : SK === 'kebun' ? 'Map Kebun Bunga & Peternakan Lebah (tawon) — terbuka setelah ratu kecoa kalah.' : 'Map Perumahan Los Angeles (kecoa) — terbuka setelah ratu semut kalah.' }));
       }
       d.querySelector('summary').after(d.querySelector('p') || document.createTextNode(''));
       G[key] = d; box.append(d);
@@ -457,6 +474,23 @@ function tuningView(root) {
     for (const [k, label, int] of [['orb_up_cost', 'Biaya (coin)', 1], ['orb_up_ok', 'Sukses (%)'], ['orb_up_both', 'Keduanya pecah (%)'], ['orb_up_one', 'Salah satu pecah (%)']])
       ut.append(el('tr', null, el('th', { textContent: label }), ...cur[k].map((v, c) => { const i = num(v, def[k][c], int); inputs.push([k, c, null, i]); return el('td', null, i); })));
     G.orb.append(el('h3', { textContent: 'Upgrade orb (sisa peluang = gagal biasa, kedua orb utuh)' }), ut);
+    if (cur.tower && G.tower) {
+      const T = cur.tower, TD = def.tower, P = (k, c, int) => { const i = num(T[k][c], TD[k][c], int); inputs.push([['tower', k, c], null, null, i, 'path']); return el('td', null, i); };
+      const one = (k, label, int) => { const i = num(T[k], TD[k], int); inputs.push([['tower', k], null, null, i, 'path']); return el('label', null, label, i); };
+      G.tower.append(el('div', { class: 'row' }, one('price', 'Harga di toko (coin)', 1), one('min_level', 'Level akun minimal', 1)));
+      const TL = ['+0', '+1', '+2', '+3', '+4', '+5', '+6', '+7', '+8'];
+      const tt = el('table', { class: 'mt' }, el('tr', null, el('th', { textContent: 'Level launcher →' }), ...TL.map(t => el('th', { textContent: t }))));
+      tt.append(el('tr', null, el('th', { textContent: 'True damage ke semua musuh' }), ...T.nuke_dmg.map((_, c) => P('nuke_dmg', c))));
+      G.tower.append(el('h3', { textContent: 'Damage nuklir per level (true damage: tanpa resisten stage, tanpa bonus)' }), tt,
+        el('div', { class: 'row' }, one('arm_t', 'Siap setelah dipasang (dtk)'), one('countdown', 'Hitung mundur (dtk)'), one('slow_pct', 'Slow semua musuh (%)'), one('slow_t', 'Lama slow (dtk)'), one('launch_cd', 'Jeda antar misil per map (dtk)'), one('dmg_per_level', 'Tambahan damage per level pemain'), one('launch_radius', 'Radius luncur dari launcher (m)')));
+      const TU = ['+0→+1', '+1→+2', '+2→+3', '+3→+4', '+4→+5', '+5→+6', '+6→+7', '+7→+8'];
+      const tu = el('table', { class: 'mt' }, el('tr', null, el('th'), ...TU.map(t => el('th', { textContent: t }))));
+      for (const [k, label, int] of [['up_ok', 'Sukses (%)'], ['up_cost', 'Biaya (coin)', 1]])
+        tu.append(el('tr', null, el('th', { textContent: label }), ...T[k].map((_, c) => P(k, c, int))));
+      G.tower.append(el('h3', { textContent: 'Upgrade: 1 orb tiap jenis (7 orb) setingkat level launcher + coin' }), tu,
+        el('h3', { textContent: 'Kalau gagal (bobot; launcher selalu utuh, coin hangus). Dari +0 "turun grade" dihitung "utuh"' }),
+        el('div', { class: 'row' }, one('fail_break_one', '1 orb pecah'), one('fail_keep', 'Semua orb utuh'), one('fail_down', 'Semua orb turun 1 grade')));
+    }
 
     const note = el('input', { placeholder: 'Catatan perubahan (opsional), mis. "musou +10%"' });
     const save = el('button', { class: 'p', textContent: 'Simpan & aktifkan' });

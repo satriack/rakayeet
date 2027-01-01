@@ -27,6 +27,9 @@ pub struct Stats {
     /// Level talent (dibeli pakai coin), lihat `talents::KEYS`.
     #[serde(skip)]
     pub tal: crate::talents::Talents,
+    /// Level tower ketapel milik akun (None = belum punya).
+    #[serde(skip)]
+    pub tower: Option<u8>,
 }
 
 impl Stats {
@@ -41,13 +44,14 @@ pub fn earned(t: &Tuning, level: u8) -> u32 {
 }
 
 pub async fn load(db: &PgPool, uid: i64) -> Result<Stats, sqlx::Error> {
-    let r = sqlx::query("SELECT st_hp, st_dmg, st_def, st_spd, st_aspd FROM users WHERE id=$1")
+    let r = sqlx::query("SELECT st_hp, st_dmg, st_def, st_spd, st_aspd, tower_lvl FROM users WHERE id=$1")
         .bind(uid)
         .fetch_one(db)
         .await?;
     let g = |i: usize| r.get::<i32, _>(i).max(0) as u32;
     let (tal, _) = crate::talents::load(db, uid).await?;
-    Ok(Stats { hp: g(0), dmg: g(1), def: g(2), spd: g(3), aspd: g(4), tal })
+    let tower = r.get::<Option<i16>, _>(5).map(|l| l.clamp(0, crate::tower::TOWER_MAX as i16) as u8);
+    Ok(Stats { hp: g(0), dmg: g(1), def: g(2), spd: g(3), aspd: g(4), tal, tower })
 }
 
 pub fn router(state: ApiState) -> Router {
@@ -137,6 +141,6 @@ mod tests {
         assert_eq!(earned(&t, 1), 0);
         assert_eq!(earned(&t, 2), 2);
         assert_eq!(earned(&t, 11), 20);
-        assert_eq!(Stats { hp: 1, dmg: 2, def: 3, spd: 4, aspd: 5, tal: [9; 6] }.used(), 15);
+        assert_eq!(Stats { hp: 1, dmg: 2, def: 3, spd: 4, aspd: 5, tal: [9; 6], tower: None }.used(), 15);
     }
 }

@@ -426,6 +426,7 @@ const MIGRATIONS: &[(i32, &str)] = &[
     (11, include_str!("../migrations/0011_weapon_def.sql")),
     (12, include_str!("../migrations/0012_talents.sql")),
     (13, include_str!("../migrations/0013_forge.sql")),
+    (14, include_str!("../migrations/0014_tower.sql")),
 ];
 
 async fn migrate(db: &PgPool) -> anyhow::Result<()> {

@@ -501,19 +501,39 @@ static MAP: OnceLock<MapData> = OnceLock::new();
 static MAP_LA: OnceLock<MapData> = OnceLock::new();
 static MAP_KB: OnceLock<MapData> = OnceLock::new();
 static MAP_RF: OnceLock<MapData> = OnceLock::new();
+static MAP_LY: OnceLock<MapData> = OnceLock::new();
+static MAP_SW: OnceLock<MapData> = OnceLock::new();
+static MAP_GR: OnceLock<MapData> = OnceLock::new();
+static MAP_NEW: [OnceLock<MapData>; 13] = [const { OnceLock::new() }; 13];
 
 /// Map Taman (server/map.json, ditanam saat build).
 pub fn map() -> &'static MapData {
     MAP.get_or_init(|| MapData::parse(include_str!("../map.json")).expect("map.json tidak valid"))
 }
 
-/// Map untuk stage: Taman = map.json, Perumahan = map_perumahan.json, Kebun = map_kebun.json, Sawah = map_sawah.json (semua dari tools/extract-map.mjs).
+/// Map untuk stage: Taman = map.json, Perumahan = map_perumahan.json, Kebun = map_kebun.json, Sawah = map_sawah.json, Gudang = map_gudang.json, Rawa = map_rawa.json, Beras = map_beras.json (semua dari tools/extract-map.mjs).
 pub fn map_for(stage: crate::tuning::Stage) -> &'static MapData {
     match stage {
         crate::tuning::Stage::Taman => map(),
         crate::tuning::Stage::Perumahan => MAP_LA.get_or_init(|| MapData::parse(include_str!("../map_perumahan.json")).expect("map_perumahan.json tidak valid")),
         crate::tuning::Stage::Kebun => MAP_KB.get_or_init(|| MapData::parse(include_str!("../map_kebun.json")).expect("map_kebun.json tidak valid")),
         crate::tuning::Stage::Sawah => MAP_RF.get_or_init(|| MapData::parse(include_str!("../map_sawah.json")).expect("map_sawah.json tidak valid")),
+        crate::tuning::Stage::Gudang => MAP_LY.get_or_init(|| MapData::parse(include_str!("../map_gudang.json")).expect("map_gudang.json tidak valid")),
+        crate::tuning::Stage::Rawa => MAP_SW.get_or_init(|| MapData::parse(include_str!("../map_rawa.json")).expect("map_rawa.json tidak valid")),
+        crate::tuning::Stage::Beras => MAP_GR.get_or_init(|| MapData::parse(include_str!("../map_beras.json")).expect("map_beras.json tidak valid")),
+        crate::tuning::Stage::Kandang => MAP_NEW[0].get_or_init(|| MapData::parse(include_str!("../map_kandang.json")).expect("map_kandang.json tidak valid")),
+        crate::tuning::Stage::Malam => MAP_NEW[1].get_or_init(|| MapData::parse(include_str!("../map_malam.json")).expect("map_malam.json tidak valid")),
+        crate::tuning::Stage::Sampah => MAP_NEW[2].get_or_init(|| MapData::parse(include_str!("../map_sampah.json")).expect("map_sampah.json tidak valid")),
+        crate::tuning::Stage::Bambu => MAP_NEW[3].get_or_init(|| MapData::parse(include_str!("../map_bambu.json")).expect("map_bambu.json tidak valid")),
+        crate::tuning::Stage::Tebu => MAP_NEW[4].get_or_init(|| MapData::parse(include_str!("../map_tebu.json")).expect("map_tebu.json tidak valid")),
+        crate::tuning::Stage::Pasar => MAP_NEW[5].get_or_init(|| MapData::parse(include_str!("../map_pasar.json")).expect("map_pasar.json tidak valid")),
+        crate::tuning::Stage::Kopi => MAP_NEW[6].get_or_init(|| MapData::parse(include_str!("../map_kopi.json")).expect("map_kopi.json tidak valid")),
+        crate::tuning::Stage::Pantai => MAP_NEW[7].get_or_init(|| MapData::parse(include_str!("../map_pantai.json")).expect("map_pantai.json tidak valid")),
+        crate::tuning::Stage::Gua => MAP_NEW[8].get_or_init(|| MapData::parse(include_str!("../map_gua.json")).expect("map_gua.json tidak valid")),
+        crate::tuning::Stage::Kaktus => MAP_NEW[9].get_or_init(|| MapData::parse(include_str!("../map_kaktus.json")).expect("map_kaktus.json tidak valid")),
+        crate::tuning::Stage::Sawit => MAP_NEW[10].get_or_init(|| MapData::parse(include_str!("../map_sawit.json")).expect("map_sawit.json tidak valid")),
+        crate::tuning::Stage::Kuil => MAP_NEW[11].get_or_init(|| MapData::parse(include_str!("../map_kuil.json")).expect("map_kuil.json tidak valid")),
+        crate::tuning::Stage::Kawah => MAP_NEW[12].get_or_init(|| MapData::parse(include_str!("../map_kawah.json")).expect("map_kawah.json tidak valid")),
     }
 }
 
@@ -538,15 +558,15 @@ mod tests {
     fn kebun_map_loads() {
         let m = map_for(crate::tuning::Stage::Kebun);
         assert_eq!(m.bases.len(), 4, "4 sarang lebah");
-        assert_eq!((m.spawn.x, m.spawn.z), (0.0, 98.0));
-        assert_eq!((m.boss.x, m.boss.z), (0.0, -94.0));
+        assert_eq!((m.spawn.x, m.spawn.z), (-40.0, 98.0), "tata letak tidak simetris");
+        assert_eq!((m.boss.x, m.boss.z), (74.0, -92.0), "sarang di kanan atas, menghadap selatan");
         assert!(m.box_spots.len() >= 100 && m.boxes.len() == 15);
         assert!(!m.col_hit(m.spawn.x, m.spawn.z, 0.75), "titik mulai bebas");
         assert!(!m.col_hit(m.boss.x, m.boss.z + 4.0, 1.7), "titik muncul ratu bebas");
         for b in &m.bases {
             assert!(!m.col_hit(b.x, b.z, 0.75), "titik spot bebas");
         }
-        assert!(m.wall_between(0.0, -95.0, 0.0, -110.0), "pagar tanaman belakang sarang menahan serangan");
+        assert!(m.wall_between(74.0, -93.0, 74.0, -108.0), "pagar tanaman belakang sarang menahan serangan");
         assert_ne!(m.hash, map_for(crate::tuning::Stage::Perumahan).hash);
     }
 
@@ -639,8 +659,8 @@ mod tests {
         use crate::tuning::Stage;
         let m = map_for(Stage::Sawah);
         assert_eq!(m.bases.len(), 4, "4 spot");
-        assert_eq!((m.spawn.x, m.spawn.z), (0.0, 98.0));
-        assert_eq!((m.boss.x, m.boss.z), (0.0, -94.0));
+        assert_eq!((m.spawn.x, m.spawn.z), (30.0, 98.0));
+        assert_eq!((m.boss.x, m.boss.z), (-82.0, -66.0), "sarang di tepi kiri, menghadap timur");
         assert!(m.box_spots.len() >= 100 && m.boxes.len() == 15);
         assert!(!m.col_hit(m.spawn.x, m.spawn.z, 0.75), "titik mulai bebas");
         assert!(!m.in_mud(m.spawn.x, m.spawn.z), "titik mulai kering");
@@ -651,10 +671,113 @@ mod tests {
         }
         assert!(m.mud.len() >= 60, "petak lumpur: {}", m.mud.len());
         // pematang: ada titik kering di antara petak, dan jalan tani tengah kering
-        assert!(!m.in_mud(0.0, 60.0) && !m.in_mud(0.0, 14.0));
+        assert!(!m.in_mud(30.0, 60.0) && !m.in_mud(0.0, 4.0));
+        assert!(m.wall_between(-83.0, -66.0, -98.0, -66.0), "pagar bambu belakang sarang (barat) menahan serangan");
         let wet = (0..200).flat_map(|i| (0..200).map(move |j| (-100.0 + i as f32, -100.0 + j as f32))).filter(|&(x, z)| m.in_mud(x, z)).count();
         assert!((12_000..30_000).contains(&wet), "luas lumpur {wet} m²");
         assert!(map_for(Stage::Kebun).mud.is_empty() && !map_for(Stage::Kebun).in_mud(0.0, 0.0));
         assert_ne!(m.hash, map_for(Stage::Kebun).hash);
+    }
+
+    #[test]
+    fn gudang_map_loads() {
+        use crate::tuning::Stage;
+        let m = map_for(Stage::Gudang);
+        assert_eq!(m.bases.len(), 4, "4 spot");
+        assert_eq!((m.spawn.x, m.spawn.z), (46.0, 98.0));
+        assert_eq!((m.boss.x, m.boss.z), (-70.0, -92.0));
+        assert!(m.box_spots.len() >= 100 && m.boxes.len() == 15);
+        assert!(m.colliders.len() >= 120, "rintangan {}", m.colliders.len());
+        assert!(!m.col_hit(m.spawn.x, m.spawn.z, 0.75), "titik mulai bebas");
+        assert!(!m.col_hit(m.boss.x, m.boss.z + 4.0, 1.7), "titik muncul ratu bebas");
+        for b in &m.bases {
+            assert!(!m.col_hit(b.x, b.z, 0.75), "titik spot bebas");
+        }
+        assert!(m.mud.is_empty());
+        assert!(m.wall_between(-70.0, -93.0, -70.0, -108.0), "pagar balok belakang sarang menahan serangan");
+        assert_ne!(m.hash, map_for(Stage::Sawah).hash);
+    }
+
+    #[test]
+    fn rawa_map_loads() {
+        use crate::tuning::Stage;
+        let m = map_for(Stage::Rawa);
+        assert_eq!(m.bases.len(), 4, "4 spot");
+        assert_eq!((m.spawn.x, m.spawn.z), (-50.0, 98.0));
+        assert_eq!((m.boss.x, m.boss.z), (86.0, -50.0), "sarang di tepi kanan, menghadap barat");
+        assert!(m.box_spots.len() >= 100 && m.boxes.len() == 15);
+        assert!(m.colliders.len() >= 100, "rintangan {}", m.colliders.len());
+        assert!(!m.col_hit(m.spawn.x, m.spawn.z, 0.75), "titik mulai bebas");
+        assert!(!m.col_hit(m.boss.x, m.boss.z + 4.0, 1.7), "titik muncul ratu bebas");
+        for b in &m.bases {
+            assert!(!m.col_hit(b.x, b.z, 0.75), "titik spot bebas");
+        }
+        assert!(m.mud.is_empty());
+        assert!(m.wall_between(87.0, -50.0, 102.0, -50.0), "pagar kayu belakang sarang menahan serangan");
+        assert_ne!(m.hash, map_for(Stage::Gudang).hash);
+    }
+
+    #[test]
+    fn beras_map_loads() {
+        use crate::tuning::Stage;
+        let m = map_for(Stage::Beras);
+        assert_eq!(m.bases.len(), 4, "4 spot");
+        assert_eq!((m.spawn.x, m.spawn.z), (-24.0, 98.0));
+        assert_eq!((m.boss.x, m.boss.z), (-82.0, -24.0), "sarang di tepi kiri, menghadap timur");
+        assert!(m.box_spots.len() >= 100 && m.boxes.len() == 15);
+        assert!(m.colliders.len() >= 100, "rintangan {}", m.colliders.len());
+        assert!(!m.col_hit(m.spawn.x, m.spawn.z, 0.75), "titik mulai bebas");
+        assert!(!m.col_hit(m.boss.x, m.boss.z + 4.0, 1.7), "titik muncul ratu bebas");
+        for b in &m.bases {
+            assert!(!m.col_hit(b.x, b.z, 0.75), "titik spot bebas");
+        }
+        assert!(m.mud.is_empty());
+        assert!(m.wall_between(-83.0, -24.0, -98.0, -24.0), "dinding karung belakang sarang menahan serangan");
+        assert_ne!(m.hash, map_for(Stage::Rawa).hash);
+    }
+
+    #[test]
+    fn maps_8_to_20_load() {
+        use crate::tuning::Stage;
+        // (stage, spawn, ratu, arah bukaan sarang)
+        let list = [
+            (Stage::Kandang, (20.0, 98.0), (84.0, -84.0), 'W'),
+            (Stage::Malam, (-30.0, 98.0), (-20.0, -94.0), 'S'),
+            (Stage::Sampah, (60.0, 98.0), (-84.0, -70.0), 'E'),
+            (Stage::Bambu, (-64.0, 98.0), (52.0, -94.0), 'S'),
+            (Stage::Tebu, (-10.0, 98.0), (86.0, -20.0), 'W'),
+            (Stage::Pasar, (30.0, 98.0), (-36.0, -94.0), 'S'),
+            (Stage::Kopi, (-10.0, 98.0), (-86.0, -40.0), 'E'),
+            (Stage::Pantai, (-40.0, 98.0), (84.0, -84.0), 'W'),
+            (Stage::Gua, (-56.0, 98.0), (26.0, -94.0), 'S'),
+            (Stage::Kaktus, (10.0, 98.0), (86.0, -60.0), 'W'),
+            (Stage::Sawit, (58.0, 98.0), (-86.0, -84.0), 'E'),
+            (Stage::Kuil, (-20.0, 98.0), (-50.0, -94.0), 'S'),
+            (Stage::Kawah, (24.0, 98.0), (88.0, -30.0), 'W'),
+        ];
+        let mut hashes = vec![map_for(Stage::Beras).hash.clone()];
+        for (st, sp, bs, f) in list {
+            let m = map_for(st);
+            assert_eq!(m.bases.len(), 4, "{st:?}: 4 spot");
+            assert_eq!((m.spawn.x, m.spawn.z), sp, "{st:?}");
+            assert_eq!((m.boss.x, m.boss.z), bs, "{st:?}");
+            assert!(m.box_spots.len() >= 100 && m.boxes.len() == 15, "{st:?}");
+            assert!(m.colliders.len() >= 100, "{st:?}: rintangan {}", m.colliders.len());
+            assert!(!m.col_hit(m.spawn.x, m.spawn.z, 0.75), "{st:?}: titik mulai bebas");
+            assert!(!m.col_hit(m.boss.x, m.boss.z + 4.0, 1.7), "{st:?}: titik muncul ratu bebas");
+            for b in &m.bases {
+                assert!(!m.col_hit(b.x, b.z, 0.75), "{st:?}: titik spot bebas");
+            }
+            assert!(m.mud.is_empty());
+            let (x, z) = bs;
+            let behind = match f {
+                'S' => m.wall_between(x, z - 1.0, x, z - 16.0),
+                'E' => m.wall_between(x - 1.0, z, x - 16.0, z),
+                _ => m.wall_between(x + 1.0, z, x + 16.0, z),
+            };
+            assert!(behind, "{st:?}: pagar belakang sarang menahan serangan");
+            assert!(!hashes.contains(&m.hash), "{st:?}: hash unik");
+            hashes.push(m.hash.clone());
+        }
     }
 }

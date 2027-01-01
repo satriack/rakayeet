@@ -13,6 +13,7 @@ pub mod lobby;
 pub mod map;
 pub mod protocol;
 pub mod totp;
+pub mod tower;
 pub mod shop;
 pub mod tuning;
 pub mod ws;
@@ -70,7 +71,7 @@ pub fn build_with(
         allowed_origins: Arc::new(server.allowed_origins.clone()),
         cookie_secure: server.cookie_secure,
     };
-    let mut app = http::router(&server.client_dir, state).merge(accounts::router(api.clone())).merge(inventory::router(api.clone())).merge(stats::router(api.clone())).merge(talents::router(api.clone()));
+    let mut app = http::router(&server.client_dir, state).merge(accounts::router(api.clone())).merge(inventory::router(api.clone())).merge(stats::router(api.clone())).merge(talents::router(api.clone())).merge(tower::router(api.clone()));
     if let Some(db) = api.accounts.pg() {
         let html = std::fs::read_to_string(server.client_dir.join("admin.html")).unwrap_or_else(|_| "admin.html tidak ditemukan".into());
         app = app

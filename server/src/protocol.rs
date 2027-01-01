@@ -27,7 +27,7 @@ pub mod c2s {
     pub const TRANSFER_HOST: u8 = 0x05;
     /// `[0x07, seq u16, mx i8, mz i8, held u8, presses u8, (ax i8, az i8)]` — input co-op (±20×/detik).
     /// `ax,az` opsional: arah bidik client saat diam (0,0 = tidak ada).
-    /// held bit0 = tombol serang ditahan; presses bit0 serang, bit1 jurus, bit2 dash.
+    /// held bit0 = tombol serang ditahan; presses bit0 serang, bit1 jurus, bit2 dash, bit3 pasang/luncurkan Nuke Launcher.
     pub const CONTROL: u8 = 0x07;
     /// `[0x08, weapon u8, tier u8]` — ganti senjata (0 tombak, 1 pedang, 2 gada, 3 kapak,
     /// 4 panah, 5 gatling; tingkat 0–5) — hanya berlaku tanpa database.

@@ -106,7 +106,8 @@ async fn player_joins_and_receives_snapshots() {
     assert_eq!(w[10], 1, "satu pemain");
     assert_eq!(u16::from_be_bytes([w[11], w[12]]), id);
     assert_eq!(u16::from_be_bytes([w[19], w[20]]), 1000, "hp penuh");
-    let near = u16::from_be_bytes([w[11 + PLAYER_BYTES], w[12 + PLAYER_BYTES]]);
+    assert_eq!(w[11 + PLAYER_BYTES], 0, "belum ada tower");
+    let near = u16::from_be_bytes([w[12 + PLAYER_BYTES], w[13 + PLAYER_BYTES]]);
     assert!(
         near > 0 && near < 195,
         "WORLD hanya berisi semut di sekitar pemain: {near}"
